@@ -74,7 +74,7 @@ describe("migrations", () => {
   });
 
   it("a database that is behind gets only the newer migrations", async () => {
-    const behindFolder = mkdtempSync(join(tmpdir(), "migrations-behind-"));
+    const newerFolder = mkdtempSync(join(tmpdir(), "migrations-newer-"));
     const client = new PGlite();
     const count = async () => {
       const { rows } = await client.query<{ n: number }>(
@@ -83,22 +83,37 @@ describe("migrations", () => {
       return rows[0].n;
     };
     try {
-      cpSync(migrationsFolder, behindFolder, { recursive: true });
+      cpSync(migrationsFolder, newerFolder, { recursive: true });
+      const last = journal.entries[journal.entries.length - 1];
+      const extra = {
+        ...last,
+        idx: last.idx + 1,
+        when: last.when + 1,
+        tag: "99999999999999_newer",
+      };
       writeFileSync(
-        join(behindFolder, "meta", "_journal.json"),
-        JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }),
+        join(newerFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: [...journal.entries, extra] }),
       );
-      await migrate(drizzle(client), { migrationsFolder: behindFolder });
-      expect(await count()).toBe(journal.entries.length - 1);
-
+      writeFileSync(
+        join(newerFolder, `${extra.tag}.sql`),
+        'CREATE TABLE "newer" ("id" integer);',
+      );
       await migrate(drizzle(client), { migrationsFolder });
       expect(await count()).toBe(journal.entries.length);
 
-      await migrate(drizzle(client), { migrationsFolder });
-      expect(await count()).toBe(journal.entries.length);
+      await migrate(drizzle(client), { migrationsFolder: newerFolder });
+      expect(await count()).toBe(journal.entries.length + 1);
+      const { rows } = await client.query<{ there: boolean }>(
+        "select to_regclass('public.newer') is not null as there",
+      );
+      expect(rows[0].there).toBe(true);
+
+      await migrate(drizzle(client), { migrationsFolder: newerFolder });
+      expect(await count()).toBe(journal.entries.length + 1);
     } finally {
       await client.close();
-      rmSync(behindFolder, { recursive: true, force: true });
+      rmSync(newerFolder, { recursive: true, force: true });
     }
   }, 60_000);
 

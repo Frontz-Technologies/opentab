@@ -1,6 +1,6 @@
 {
-  "id": "43339a66-f204-4f2f-ac1a-32591484fa53",
-  "prevId": "58135dca-fee7-4efd-95e7-d41bdb17f846",
+  "id": "5ff85635-a0b3-40fd-96d2-99fa2a9ff7c5",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2143,20 +2143,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "expense_id": {
-          "name": "expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "related_expense_id": {
-          "name": "related_expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inbound_document_id": {
-          "name": "inbound_document_id",
+        "inbox_item_id": {
+          "name": "inbox_item_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -2202,6 +2190,27 @@
         }
       },
       "indexes": {
+        "document_flag_inbox_item_idx": {
+          "name": "document_flag_inbox_item_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "inbox_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_flag_document_idx": {
           "name": "document_flag_document_idx",
           "columns": [
@@ -2275,7 +2284,7 @@
               "nulls": "last"
             },
             {
-              "expression": "inbound_document_id",
+              "expression": "inbox_item_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2304,30 +2313,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "document_flag_expense_id_expense_id_fk": {
-          "name": "document_flag_expense_id_expense_id_fk",
+        "document_flag_inbox_item_fk": {
+          "name": "document_flag_inbox_item_fk",
           "tableFrom": "document_flag",
-          "tableTo": "expense",
-          "columnsFrom": ["expense_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "document_flag_related_expense_id_expense_id_fk": {
-          "name": "document_flag_related_expense_id_expense_id_fk",
-          "tableFrom": "document_flag",
-          "tableTo": "expense",
-          "columnsFrom": ["related_expense_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "document_flag_inbound_document_id_inbound_document_id_fk": {
-          "name": "document_flag_inbound_document_id_inbound_document_id_fk",
-          "tableFrom": "document_flag",
-          "tableTo": "inbound_document",
-          "columnsFrom": ["inbound_document_id"],
-          "columnsTo": ["id"],
+          "tableTo": "inbox_item",
+          "columnsFrom": ["org_id", "inbox_item_id"],
+          "columnsTo": ["org_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2849,24 +2840,15 @@
           "method": "btree",
           "with": {}
         },
-        "document_link_org_idx": {
-          "name": "document_link_org_idx",
+        "document_link_org_to_idx": {
+          "name": "document_link_org_to_idx",
           "columns": [
             {
               "expression": "org_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_link_to_idx": {
-          "name": "document_link_to_idx",
-          "columns": [
+            },
             {
               "expression": "to_document_id",
               "isExpression": false,
@@ -3745,166 +3727,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.expense_attachment": {
-      "name": "expense_attachment",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "expense_id": {
-          "name": "expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_path": {
-          "name": "file_path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_hash": {
-          "name": "file_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ai_status": {
-          "name": "ai_status",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "extracted_data": {
-          "name": "extracted_data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ai_confidence": {
-          "name": "ai_confidence",
-          "type": "numeric(3, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inbound_document_id": {
-          "name": "inbound_document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provenance": {
-          "name": "provenance",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'manual'"
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ai_processed_at": {
-          "name": "ai_processed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "expense_attachment_expense_id_idx": {
-          "name": "expense_attachment_expense_id_idx",
-          "columns": [
-            {
-              "expression": "expense_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_attachment_hash_idx": {
-          "name": "expense_attachment_hash_idx",
-          "columns": [
-            {
-              "expression": "file_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "expense_attachment_expense_id_expense_id_fk": {
-          "name": "expense_attachment_expense_id_expense_id_fk",
-          "tableFrom": "expense_attachment",
-          "tableTo": "expense",
-          "columnsFrom": ["expense_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "expense_attachment_inbound_document_id_inbound_document_id_fk": {
-          "name": "expense_attachment_inbound_document_id_inbound_document_id_fk",
-          "tableFrom": "expense_attachment",
-          "tableTo": "inbound_document",
-          "columnsFrom": ["inbound_document_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_attachment\".\"expense_id\")",
-          "withCheck": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_attachment\".\"expense_id\")"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.expense_category": {
       "name": "expense_category",
       "schema": "",
@@ -4184,442 +4006,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.expense_item": {
-      "name": "expense_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "expense_id": {
-          "name": "expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1'"
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_rate": {
-          "name": "tax_rate",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "line_total": {
-          "name": "line_total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "expense_item_expense_id_idx": {
-          "name": "expense_item_expense_id_idx",
-          "columns": [
-            {
-              "expression": "expense_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "expense_item_expense_id_expense_id_fk": {
-          "name": "expense_item_expense_id_expense_id_fk",
-          "tableFrom": "expense_item",
-          "tableTo": "expense",
-          "columnsFrom": ["expense_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_item\".\"expense_id\")",
-          "withCheck": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_item\".\"expense_id\")"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.expense": {
-      "name": "expense",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_id": {
-          "name": "category_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expense_number": {
-          "name": "expense_number",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supplier_invoice_number": {
-          "name": "supplier_invoice_number",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expense_date": {
-          "name": "expense_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_date": {
-          "name": "payment_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency_code": {
-          "name": "currency_code",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
-        },
-        "exchange_rate": {
-          "name": "exchange_rate",
-          "type": "numeric(12, 6)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1.000000'"
-        },
-        "subtotal": {
-          "name": "subtotal",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "uses_inclusive_tax": {
-          "name": "uses_inclusive_tax",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_vat_number": {
-          "name": "contact_vat_number",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'manual'"
-        },
-        "import_idempotency_key": {
-          "name": "import_idempotency_key",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "expense_org_id_idx": {
-          "name": "expense_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_org_contact_idx": {
-          "name": "expense_org_contact_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_org_category_idx": {
-          "name": "expense_org_category_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "category_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_org_date_idx": {
-          "name": "expense_org_date_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expense_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_org_number_idx": {
-          "name": "expense_org_number_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expense_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "expense_import_idempotency_idx": {
-          "name": "expense_import_idempotency_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "import_idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"expense\".\"import_idempotency_key\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "expense_org_id_organisation_id_fk": {
-          "name": "expense_org_id_organisation_id_fk",
-          "tableFrom": "expense",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "expense_contact_id_contact_id_fk": {
-          "name": "expense_contact_id_contact_id_fk",
-          "tableFrom": "expense",
-          "tableTo": "contact",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "expense_category_id_expense_category_id_fk": {
-          "name": "expense_category_id_expense_category_id_fk",
-          "tableFrom": "expense",
-          "tableTo": "expense_category",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "org_isolation": {
-          "name": "org_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "\"expense\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"expense\".\"org_id\" = current_setting('app.org_id')::uuid"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.file": {
       "name": "file",
       "schema": "",
@@ -4667,26 +4053,21 @@
           "primaryKey": false,
           "notNull": true
         },
-        "extraction_state": {
-          "name": "extraction_state",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "extracted_data": {
-          "name": "extracted_data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ai_confidence": {
-          "name": "ai_confidence",
-          "type": "numeric(3, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "stored_at": {
+          "name": "stored_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -4772,10 +4153,6 @@
         "file_size_nonneg": {
           "name": "file_size_nonneg",
           "value": "\"file\".\"size\" >= 0"
-        },
-        "file_ai_confidence_range": {
-          "name": "file_ai_confidence_range",
-          "value": "\"file\".\"ai_confidence\" IS NULL OR (\"file\".\"ai_confidence\" >= 0 AND \"file\".\"ai_confidence\" <= 1)"
         }
       },
       "isRLSEnabled": false
@@ -5080,8 +4457,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.inbound_document": {
-      "name": "inbound_document",
+    "public.inbox_item": {
+      "name": "inbox_item",
       "schema": "",
       "columns": {
         "id": {
@@ -5097,17 +4474,18 @@
           "primaryKey": false,
           "notNull": true
         },
-        "country_code": {
-          "name": "country_code",
-          "type": "varchar(2)",
+        "kind": {
+          "name": "kind",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true
         },
-        "kind": {
-          "name": "kind",
-          "type": "varchar(50)",
+        "is_receipt": {
+          "name": "is_receipt",
+          "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": false
         },
         "counterparty_tax_id": {
           "name": "counterparty_tax_id",
@@ -5118,6 +4496,12 @@
         "counterparty_name": {
           "name": "counterparty_name",
           "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterparty_country": {
+          "name": "counterparty_country",
+          "type": "char(2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -5218,33 +4602,9 @@
           "notNull": true,
           "default": "'mydata_received'"
         },
-        "content_sha256": {
-          "name": "content_sha256",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_path": {
-          "name": "file_path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "integer",
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -5316,12 +4676,6 @@
           "notNull": true,
           "default": 1
         },
-        "matched_expense_id": {
-          "name": "matched_expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "document_id": {
           "name": "document_id",
           "type": "uuid",
@@ -5344,8 +4698,8 @@
         }
       },
       "indexes": {
-        "inbound_document_document_idx": {
-          "name": "inbound_document_document_idx",
+        "inbox_item_document_idx": {
+          "name": "inbox_item_document_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -5365,8 +4719,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_status_idx": {
-          "name": "inbound_document_org_status_idx",
+        "inbox_item_org_status_idx": {
+          "name": "inbox_item_org_status_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -5386,23 +4740,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_matched_expense_idx": {
-          "name": "inbound_document_matched_expense_idx",
-          "columns": [
-            {
-              "expression": "matched_expense_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inbound_document_external_ref_idx": {
-          "name": "inbound_document_external_ref_idx",
+        "inbox_item_external_ref_idx": {
+          "name": "inbox_item_external_ref_idx",
           "columns": [
             {
               "expression": "external_ref",
@@ -5416,8 +4755,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_source_ref_idx": {
-          "name": "inbound_document_org_source_ref_idx",
+        "inbox_item_org_source_ref_idx": {
+          "name": "inbox_item_org_source_ref_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -5443,8 +4782,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_sha256_idx": {
-          "name": "inbound_document_org_sha256_idx",
+        "inbox_item_file_idx": {
+          "name": "inbox_item_file_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -5453,7 +4792,7 @@
               "nulls": "last"
             },
             {
-              "expression": "content_sha256",
+              "expression": "file_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5464,8 +4803,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_pdf_state_idx": {
-          "name": "inbound_document_pdf_state_idx",
+        "inbox_item_pdf_state_idx": {
+          "name": "inbox_item_pdf_state_idx",
           "columns": [
             {
               "expression": "pdf_state",
@@ -5487,166 +4826,70 @@
         }
       },
       "foreignKeys": {
-        "inbound_document_org_id_organisation_id_fk": {
-          "name": "inbound_document_org_id_organisation_id_fk",
-          "tableFrom": "inbound_document",
+        "inbox_item_org_id_organisation_id_fk": {
+          "name": "inbox_item_org_id_organisation_id_fk",
+          "tableFrom": "inbox_item",
           "tableTo": "organisation",
           "columnsFrom": ["org_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "inbound_document_matched_expense_id_expense_id_fk": {
-          "name": "inbound_document_matched_expense_id_expense_id_fk",
-          "tableFrom": "inbound_document",
-          "tableTo": "expense",
-          "columnsFrom": ["matched_expense_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inbound_document_document_fk": {
-          "name": "inbound_document_document_fk",
-          "tableFrom": "inbound_document",
+        "inbox_item_document_fk": {
+          "name": "inbox_item_document_fk",
+          "tableFrom": "inbox_item",
           "tableTo": "document",
           "columnsFrom": ["org_id", "document_id"],
           "columnsTo": ["org_id", "id"],
-          "onDelete": "set null",
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "inbox_item_file_fk": {
+          "name": "inbox_item_file_fk",
+          "tableFrom": "inbox_item",
+          "tableTo": "file",
+          "columnsFrom": ["org_id", "file_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "inbox_item_org_id_id_unique": {
+          "name": "inbox_item_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"inbox_item\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"inbox_item\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
       "checkConstraints": {
-        "inbound_document_direction_check": {
-          "name": "inbound_document_direction_check",
-          "value": "\"inbound_document\".\"direction\" IN ('purchase', 'sale')"
+        "inbox_item_direction_check": {
+          "name": "inbox_item_direction_check",
+          "value": "\"inbox_item\".\"direction\" IN ('purchase', 'sale')"
+        },
+        "inbox_item_kind_check": {
+          "name": "inbox_item_kind_check",
+          "value": "(\"inbox_item\".\"direction\" = 'purchase' AND \"inbox_item\".\"kind\" IN ('bill', 'supplier_credit')) OR (\"inbox_item\".\"direction\" = 'sale' AND \"inbox_item\".\"kind\" IN ('invoice', 'credit_note'))"
+        },
+        "inbox_item_status_check": {
+          "name": "inbox_item_status_check",
+          "value": "(\"inbox_item\".\"status\" = 1 AND \"inbox_item\".\"document_id\" IS NULL) OR (\"inbox_item\".\"status\" = 2 AND \"inbox_item\".\"document_id\" IS NOT NULL) OR \"inbox_item\".\"status\" = 3"
+        },
+        "inbox_item_receipt_check": {
+          "name": "inbox_item_receipt_check",
+          "value": "NOT \"inbox_item\".\"is_receipt\" OR \"inbox_item\".\"kind\" IN ('bill', 'invoice')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.invoice_number_sequence": {
-      "name": "invoice_number_sequence",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'INV-'"
-        },
-        "next_number": {
-          "name": "next_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "digit_count": {
-          "name": "digit_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 4
-        },
-        "include_year": {
-          "name": "include_year",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "pattern": {
-          "name": "pattern",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "invoice_seq_org_type_idx": {
-          "name": "invoice_seq_org_type_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invoice_number_sequence_org_id_organisation_id_fk": {
-          "name": "invoice_number_sequence_org_id_organisation_id_fk",
-          "tableFrom": "invoice_number_sequence",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "org_isolation": {
-          "name": "org_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "\"invoice_number_sequence\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"invoice_number_sequence\".\"org_id\" = current_setting('app.org_id')::uuid"
-        }
-      },
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.job_outbox": {
@@ -7045,12 +6288,6 @@
           "notNull": true,
           "default": "'owner'"
         },
-        "invited_at": {
-          "name": "invited_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "accepted_at": {
           "name": "accepted_at",
           "type": "timestamp",
@@ -7162,14 +6399,13 @@
           "name": "country_code",
           "type": "varchar(2)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "default_currency": {
           "name": "default_currency",
           "type": "varchar(3)",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
+          "notNull": true
         },
         "fiscal_year_start": {
           "name": "fiscal_year_start",
@@ -7217,12 +6453,6 @@
         "email": {
           "name": "email",
           "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "logo_url": {
-          "name": "logo_url",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -7539,6 +6769,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proof": {
+          "name": "proof",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auto_document_id": {
+          "name": "auto_document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "voided_at": {
           "name": "voided_at",
           "type": "timestamp with time zone",
@@ -7595,6 +6843,27 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "payment_auto_document_idx": {
+          "name": "payment_auto_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "auto_document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7614,6 +6883,15 @@
           "columnsFrom": ["org_id", "contact_id"],
           "columnsTo": ["org_id", "id"],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "payment_auto_document_fk": {
+          "name": "payment_auto_document_fk",
+          "tableFrom": "payment",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "auto_document_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -7659,6 +6937,18 @@
         "payment_reference_not_blank": {
           "name": "payment_reference_not_blank",
           "value": "\"payment\".\"reference\" IS NULL OR btrim(\"payment\".\"reference\") <> ''"
+        },
+        "payment_origin_valid": {
+          "name": "payment_origin_valid",
+          "value": "\"payment\".\"origin\" in ('manual','record','file')"
+        },
+        "payment_auto_document": {
+          "name": "payment_auto_document",
+          "value": "(\"payment\".\"origin\" = 'manual') = (\"payment\".\"auto_document_id\" IS NULL)"
+        },
+        "payment_proof": {
+          "name": "payment_proof",
+          "value": "(\"payment\".\"origin\" = 'file') = (\"payment\".\"proof\" IS NOT NULL) AND (\"payment\".\"proof\" IS NULL OR btrim(\"payment\".\"proof\") <> '')"
         }
       },
       "isRLSEnabled": false
@@ -8089,388 +7379,6 @@
           "value": "greatest(octet_length(\"proposal\".\"input\"::text), coalesce(octet_length(\"proposal\".\"edited_input\"::text), 0)) + octet_length(\"proposal\".\"diff\"::text) <= 32768"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.quote_item": {
-      "name": "quote_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "quote_id": {
-          "name": "quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1'"
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "unit": {
-          "name": "unit",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tax_category": {
-          "name": "tax_category",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'standard'"
-        },
-        "tax_rate": {
-          "name": "tax_rate",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "line_total": {
-          "name": "line_total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "quote_item_quote_id_idx": {
-          "name": "quote_item_quote_id_idx",
-          "columns": [
-            {
-              "expression": "quote_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "quote_item_quote_id_quote_id_fk": {
-          "name": "quote_item_quote_id_quote_id_fk",
-          "tableFrom": "quote_item",
-          "tableTo": "quote",
-          "columnsFrom": ["quote_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"quote\" where \"quote\".\"id\" = \"quote_item\".\"quote_id\")",
-          "withCheck": "exists (select 1 from \"quote\" where \"quote\".\"id\" = \"quote_item\".\"quote_id\")"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.quote": {
-      "name": "quote",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "quote_number": {
-          "name": "quote_number",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_date": {
-          "name": "issue_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_until": {
-          "name": "valid_until",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency_code": {
-          "name": "currency_code",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
-        },
-        "exchange_rate": {
-          "name": "exchange_rate",
-          "type": "numeric(12, 6)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1.000000'"
-        },
-        "subtotal": {
-          "name": "subtotal",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "uses_inclusive_tax": {
-          "name": "uses_inclusive_tax",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_email": {
-          "name": "contact_email",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_vat_number": {
-          "name": "contact_vat_number",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_address": {
-          "name": "contact_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "terms": {
-          "name": "terms",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "quote_org_id_idx": {
-          "name": "quote_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quote_org_status_idx": {
-          "name": "quote_org_status_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quote_org_number_idx": {
-          "name": "quote_org_number_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "quote_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "quote_org_id_organisation_id_fk": {
-          "name": "quote_org_id_organisation_id_fk",
-          "tableFrom": "quote",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "quote_contact_id_contact_id_fk": {
-          "name": "quote_contact_id_contact_id_fk",
-          "tableFrom": "quote",
-          "tableTo": "contact",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "org_isolation": {
-          "name": "org_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "\"quote\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"quote\".\"org_id\" = current_setting('app.org_id')::uuid"
-        }
-      },
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.session": {
