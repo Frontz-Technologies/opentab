@@ -88,25 +88,6 @@ export async function loadBills(
     .orderBy(asc(documents.createdAt), asc(documents.id));
 }
 
-/** True when `id` is a bill or supplier credit of the org. */
-export async function isBill(
-  db: Db,
-  orgId: string,
-  id: string,
-): Promise<boolean> {
-  const [found] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.orgId, orgId),
-        eq(documents.id, id),
-        inArray(documents.kind, [...PURCHASE_KINDS]),
-      ),
-    );
-  return !!found;
-}
-
 /** The ids among `ids` that are bills or supplier credits still booked: not void, not deleted. */
 export async function liveBillIds(
   db: Db,

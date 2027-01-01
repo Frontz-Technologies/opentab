@@ -275,20 +275,3 @@ export const updateDocument = (
   db: Db,
   input: Parameters<typeof updateDocumentWith>[1],
 ) => updateDocumentWith(db, input, {});
-
-/** Replaces the lines (and optionally moves the issue date): `updateDocument` with content. */
-export const saveDocumentContent = (
-  db: Db,
-  input: {
-    orgId: string;
-    documentId: string;
-    issueDate?: string;
-    content: ContentInput;
-  },
-): Promise<Totals> =>
-  updateDocument(db, {
-    orgId: input.orgId,
-    documentId: input.documentId,
-    changes: input.issueDate ? { issueDate: input.issueDate } : {},
-    content: input.content,
-  }) as Promise<Totals>;

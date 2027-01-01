@@ -11,10 +11,10 @@
 export { buildPackage } from "./build-package";
 export type { BuildResult } from "./build-package";
 export { getMonthChecklist } from "./checklist";
-export { EXPIRY_GRACE_HOURS, expirePackages } from "./expire";
+export { expirePackages } from "./expire";
 export type { ExpireResult } from "./expire";
 export { isPackageExpired } from "./is-expired";
-export type { MissingFileRow, MonthChecklist } from "./checklist";
+export type { MonthChecklist } from "./checklist";
 export {
   createBuildingPackage,
   getPackageForDownload,
@@ -31,7 +31,6 @@ export {
 export { packageStorageKey } from "./storage-key";
 export { sweepStrayPackageTempFiles } from "./temp-files";
 export { listShareEvents } from "./share-audit";
-export type { ShareEventRow } from "./share-audit";
 export {
   SHARE_COOKIE_NAME,
   SHARE_COOKIE_TTL_SECONDS,
@@ -53,10 +52,8 @@ export {
   SHARE_EXPIRY_DAYS,
   shareMatchesToken,
 } from "./share-manage";
-export type { CreatedShare } from "./share-manage";
 export { claimDownload, getShareView, releaseDownload } from "./share-public";
 export { hashShareToken, isWellFormedToken } from "./share-secrets";
 export { attemptUnlock } from "./share-unlock";
-export type { UnlockOutcome } from "./share-unlock";
 export { recordShareEvent, SHARE_EVENT } from "./share-audit";
 export { buildShareLink, getShareBaseUrl, isPrivateHost } from "./share-url";

@@ -138,7 +138,7 @@ export {
   InvalidLinkError,
   ReplayedDocumentError,
 } from "./errors";
-export { saveDocumentContent, updateDocument } from "./update";
+export { updateDocument } from "./update";
 export type { HeaderChanges } from "./update";
 export {
   assertFileFree,

@@ -39,23 +39,17 @@ export {
 export {
   bookRecordForSupplier,
   planRecordWithoutSupplier,
-  type NamedSupplier,
 } from "./record-supplier";
 export { asksPaidOnDocumentDate } from "./paid-question";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
-export { isBill } from "./bill-candidates";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
-export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
-export { diffIdentities } from "./differences";
 export { identityFromFields, identityOfRow } from "./identity";
 export { reconcileDocument } from "./reconcile";
 export { isExisting } from "./existing";
-export type { ExistingDecision } from "./existing";
 export { labelTargets } from "./label-targets";
-export type { TargetLabel } from "./label-targets";
 export type { Decision, Difference, DocumentIdentity } from "./reconcile-types";
 export { sameNumber, normalizeTaxId, contactNameKey } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
@@ -64,21 +58,19 @@ export { withinDays } from "./date-window";
 export { WINDOW_DAYS } from "./decide";
 export { listExceptions, listInbox } from "./exceptions";
 export { countExpenseIssues } from "./expense-issues";
-export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
+export type { ExpenseIssueKind } from "./expense-issues";
 export { documentIssueConditions } from "./document-issues";
 export { getScorecard } from "./scorecard";
 export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
-export type { ExceptionPeriod } from "./exceptions";
-export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export { searchDocuments, cleanSearchQuery } from "./search";
 export { standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
-export type { SearchOptions, SearchResult } from "./search";
+export type { SearchOptions } from "./search";
 export { describeExceptions } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
 export type { CardButton } from "./card-actions";
 export { groupKey } from "./group-exceptions";
-export type { GroupKey, KnownFlagKind } from "./group-exceptions";
 export {
   hasOpenAmountMismatch,
   isAmountLocked,
@@ -89,27 +81,17 @@ export {
   ignoreSourceRecord,
   planBillFromRecord,
 } from "./draft-source-record";
-export type {
-  CreateFromSourceResult,
-  NotDraftableReason,
-  PrepareFromRow,
-} from "./draft-source-record";
+export type { NotDraftableReason, PrepareFromRow } from "./draft-source-record";
 export { resolveFlag, planFlagBill, FLAG_ACTIONS } from "./flags";
 export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
-export type { ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
-export {
-  markSourceRecordsDeleted,
-  releaseSourceRecords,
-  updateRecordsAfterAct,
-} from "./delete-hook";
+export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
-export { NestedOrgLockError, OrgLockTimeoutError, takeOrgTurn } from "./lock";
+export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";
-export type { StageInput, StageOutcome } from "./stage";
 export {
   getStagedSource,
   setReadState,
@@ -123,13 +105,8 @@ export {
 } from "./staged";
 export { completeSourceRecord, fileCurrencyOf } from "./complete";
 export { orgCurrencyOf } from "./org-currency";
-export type { CompleteOutcome } from "./complete";
 export { classifyExtraction, usableFields } from "./classify-extraction";
-export type {
-  Classification,
-  ReadRecord,
-  UsableFields,
-} from "./classify-extraction";
+export type { ReadRecord } from "./classify-extraction";
 export { countOpenMailFiles } from "./read-counts";
 export {
   saveIncompleteReading,
@@ -137,16 +114,14 @@ export {
   savedPaymentQuote,
   savedTotal,
 } from "./incomplete";
-export { paidProofOf, proofQuoteOf, saysStillOwed } from "./paid-proof";
-export { readStateOf, storedReadState, READ_STATE } from "./read-state";
-export type { ReadState, StoredReadState } from "./read-state";
+export { paidProofOf, saysStillOwed } from "./paid-proof";
+export { storedReadState, READ_STATE } from "./read-state";
+export type { StoredReadState } from "./read-state";
 export type {
-  DocumentRow,
   ExceptionKind,
   ExceptionRow,
   FlagDetail,
   IngestOutcome,
-  SourceRecord,
   SourceRecordInput,
   SourceReviewReason,
 } from "./types";

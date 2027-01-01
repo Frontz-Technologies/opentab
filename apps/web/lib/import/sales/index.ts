@@ -1,1 +1,1 @@
-export { importSales, planSales, type SalesImport } from "./run";
+export { importSales, planSales } from "./run";
