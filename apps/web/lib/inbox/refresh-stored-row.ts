@@ -119,14 +119,19 @@ function newPayload(row: InboxItem, record: RefreshRecord) {
 
 /**
  * Returns what a new read changes on a stored row, or null when nothing. settle
- * is true when amount or review reason changed on an unlinked row.
+ * is true when a column a card asks about changed on an unlinked row.
  */
 function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   const unlinked = isUnlinked(row);
   const amountChanged = !sameMoney(row.amount, record.amount);
   const reason = record.reviewReason ?? null;
-  const settle = unlinked && (amountChanged || row.reviewReason !== reason);
   const stated = statedColumns(row, record, orgCountry);
+  // A card about the old number, day, currency or kind says nothing now.
+  const restated = (
+    ["documentNumber", "issueDate", "currency", "kind"] as const
+  ).some((column) => column in stated && row[column] !== stated[column]);
+  const settle =
+    unlinked && (amountChanged || row.reviewReason !== reason || restated);
   const sourceChanged = sourceDiffers(row, record, stated);
   const reasonChanged = row.reviewReason !== reason;
   const payload = newPayload(row, record);
@@ -175,9 +180,10 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
 /**
  * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
  * row always stores the new figures and payload and keeps its link. An unlinked
- * row whose amount or review reason changed loses its open cards and is settled again. A
- * linked bill is never changed silently (followOnBill). Returns what came of it,
- * or null. The caller holds the org's lock; never touches an expense.
+ * row whose amount, review reason, number, day, currency or kind changed loses
+ * its open cards and is settled again. A linked bill is never changed silently
+ * (followOnBill). Returns what came of it, or null. The caller holds the org's
+ * lock; never touches an expense.
  */
 export async function refreshStoredRowLocked(
   orgId: string,

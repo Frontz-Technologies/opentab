@@ -83,6 +83,7 @@ const {
   createBillFromRecord,
   bookRecordForSupplier,
   ingestSourceRecord,
+  listExceptions,
   planBillFromRecord,
   planRecordWithoutSupplier,
   refreshStoredRow,
@@ -95,6 +96,7 @@ const { processPage } = await import(`${base}/page-processor`);
 const { recordAttempt } = await import(`${base}/cursor-advance`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
+const { cardLines } = await import("@/app/(app)/documents/todo-list");
 const { getPdfStateForExpense } = await import("@/lib/document-fetch");
 
 let teardown: () => Promise<void>;
@@ -336,6 +338,34 @@ describe("a record read again", () => {
     expect(await cards()).toEqual([]);
   });
 
+  it("a carded record whose number is corrected loses the card and is booked", async () => {
+    await unbooked();
+    await carded();
+    await read(record({ aa: "7" }));
+    expect(await cards()).toEqual([]);
+    expect(await bills()).toMatchObject([{ number: "A 7" }]);
+  });
+
+  it("stores a kind that turns from invoice to credit", async () => {
+    await waiting();
+    const { id } = await row();
+    await refreshStoredRow(
+      orgId,
+      id,
+      { ...sourceOf(record()), kind: "credit_note" },
+      { manualOnly: true },
+    );
+    expect((await row()).kind).toBe("supplier_credit");
+  });
+
+  it("a booked record with a new date stores it, and gets no card", async () => {
+    await read(record());
+    await read(record({ date: "2026-03-11" }));
+    expect((await row()).issueDate).toBe("2026-03-11");
+    expect(await bills()).toMatchObject([{ issueDate: "2026-03-10" }]);
+    expect(await cards()).toEqual([]);
+  });
+
   it("stores a new number, day and currency beside the new lines", async () => {
     await waiting();
     const { id } = await row();
@@ -402,6 +432,18 @@ describe("a cancellation", () => {
     expect(await cards()).toMatchObject([
       { detailJson: { waiting: "period_closed" } },
     ]);
+    const card = (await listExceptions(orgId)).find(
+      (e) => e.flagKind === "cancelled_in_source",
+    )!;
+    expect(
+      cardLines(
+        ((key: string) => key) as Parameters<typeof cardLines>[0],
+        card as Parameters<typeof cardLines>[1],
+        null,
+        {} as Parameters<typeof cardLines>[3],
+        "cancelled_in_source",
+      ),
+    ).toEqual(["todo.cancelled.waiting"]);
   });
 
   it("D2: is kept on a booked record read again, with one card", async () => {
@@ -505,7 +547,7 @@ describe("a cancelled record is never booked by a person", () => {
 });
 
 describe("a stored cancellation that was not acted on", () => {
-  it("raises the card on a later run after a throw past the link", async () => {
+  it("C9: raises the card on a later run after a throw past the link", async () => {
     await read(record());
     const allow = await refuseCards();
     await cancel();
@@ -515,7 +557,24 @@ describe("a stored cancellation that was not acted on", () => {
     expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
   });
 
-  it("raises no card on a bill the person voided", async () => {
+  it("C9: takes a sale we issued too", async () => {
+    await sold();
+    await db()
+      .update(documents)
+      .set({ issuer: "opentab", origin: "manual", integration: null })
+      .where(eq(documents.orgId, orgId));
+    await db()
+      .update(inboxItems)
+      .set({
+        rawPayloadJson: { ...(await payload()), cancelledByMark: CANCEL_MARK },
+      })
+      .where(eq(inboxItems.orgId, orgId));
+    await sync();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+  });
+
+  it("C10: raises no card on a bill the person voided", async () => {
     await read(record());
     await db()
       .update(documents)
@@ -525,7 +584,7 @@ describe("a stored cancellation that was not acted on", () => {
     expect(await cards()).toEqual([]);
   });
 
-  it("leaves a sale whose card a person answered", async () => {
+  it("C11: leaves a sale whose card a person answered", async () => {
     await sold();
     await storedFlag("dismissed")();
     await cancel("transmitted");
