@@ -4,11 +4,8 @@
 import { asc } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
-import {
-  OrgLockTimeoutError,
-  resumeSourceRecord,
-  type IngestOutcome,
-} from "@/lib/inbox";
+import type { SourceRecords } from "@opentab/country-kit";
+import { OrgLockTimeoutError, type IngestOutcome } from "@/lib/inbox";
 import { confirmSentAttempts } from "./confirm-sent-attempts";
 import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
@@ -22,7 +19,7 @@ import {
   hasCancellableTarget,
   isWaiting,
   noteSourceFailure,
-  settleOptionsFor,
+  bookWith,
   sourceForDirection,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
@@ -65,6 +62,7 @@ function tallyRepair(
  * attempt counters.
  */
 export async function completeUnfinished(
+  records: SourceRecords,
   orgId: string,
   cursor: MydataCursor,
   counts: SyncCounts,
@@ -92,11 +90,7 @@ export async function completeUnfinished(
         received ? "received" : "issued",
       );
       // Matched and flagged like a new record before anything is created.
-      const outcome = await resumeSourceRecord(
-        orgId,
-        row.id,
-        settleOptionsFor(invoice, direction),
-      );
+      const outcome = await bookWith(records)(row.id);
       if (!outcome) continue;
       next = clearAttempt(next, mark);
       tallyRepair(counts, outcome, policy.kind === "credit_note");

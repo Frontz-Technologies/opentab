@@ -1,0 +1,12 @@
+import type { SourceRecords } from "@opentab/country-kit";
+import { runMydataSync as run } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync";
+import { sourceRecords } from "@/lib/worker/source-records";
+
+/** The books as the worker gives them to a sync. */
+export const records = (orgId: string): SourceRecords =>
+  sourceRecords(orgId, "integration-sync");
+
+export const runMydataSync = (
+  orgId: string,
+  opts: { trigger: Parameters<typeof run>[1]["trigger"] },
+) => run(orgId, { ...opts, records: records(orgId) });

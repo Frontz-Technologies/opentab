@@ -11,9 +11,9 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { BuildError } from "@/lib/inbox/client";
+import { BuildError } from "./build-error";
 
-const log = createLogger("mydata-build-failure");
+const log = createLogger("inbox-build-failure");
 
 const known = (code: string): code is InboxBuildFailure =>
   (INBOX_BUILD_FAILURE_CODES as readonly string[]).includes(code);

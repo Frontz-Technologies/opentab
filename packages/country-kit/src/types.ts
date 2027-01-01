@@ -1,3 +1,4 @@
+import type { SourceRecords } from "./host";
 import type { ZodType } from "zod";
 import type {
   TaxProjectionInput,
@@ -251,6 +252,7 @@ export interface IntegrationSync {
   run(
     orgId: string,
     trigger: IntegrationSyncTrigger,
+    records: SourceRecords,
   ): Promise<IntegrationSyncResult>;
 }
 

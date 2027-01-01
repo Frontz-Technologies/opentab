@@ -14,7 +14,7 @@ import { orgCurrencyOf } from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
 import { isCredit } from "./document-kind";
-import type { IngestOptions, StoredRow } from "./ingest";
+import type { IngestOptions } from "./ingest";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
@@ -117,45 +117,41 @@ async function hasOpenCard(db: Db, orgId: string, id: string) {
   return !!card;
 }
 
-/** Links or drafts a stored row in one write under the organisation's turn; null when it is not to be settled. */
-export async function settleStoredRow(
-  orgId: string,
-  given: StoredRow,
-  options: IngestOptions = {},
-  /** True for a later run: a row with an open card waits for the person. */
-  stopAtCard = false,
-): Promise<IngestOutcome | null> {
-  const pricing = await priceOf(orgId, given);
-  return inOrg({ orgId }, async (db) => {
-    await takeOrgTurn(db, orgId);
-    const row = await rowToSettle(db, orgId, given.id);
-    if (!row || (stopAtCard && (await hasOpenCard(db, orgId, row.id)))) {
-      return null;
-    }
-    if (
-      pricing &&
-      (row.currency !== pricing.currency ||
-        (row.issueDate ?? pricing.date) !== pricing.date ||
-        (await orgCurrencyOf(db, orgId)) !== pricing.base)
-    ) {
-      throw new RecordMovedError();
-    }
-    const outcome = await decide(db, orgId, row, pricing, options);
-    if (!outcome) return { kind: "unmatched", inboxItemId: row.id } as const;
-    await db
-      .update(inboxItems)
-      .set({ toBeSettled: false })
-      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, row.id)));
-    return outcome;
-  });
+/** The rate a stored row needs: a network call, so it runs before the write. Null for a sale or a decided row. */
+export async function priceStoredRow(orgId: string, id: string) {
+  const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, id));
+  return row ? priceOf(orgId, row) : null;
 }
 
-/** Settles a row an earlier run left behind (a crash, a busy turn, no rate). */
-export async function resumeSourceRecord(
+/** What the write made of a row; `unchanged` is one that is not to be settled. */
+export type SettleResult = IngestOutcome | { kind: "unchanged" };
+
+/** Links or drafts a stored row in one write under the organisation's turn; a row with an open card waits for the person. */
+export async function settleInTurn(
+  db: Db,
   orgId: string,
-  rowId: string,
-  options: IngestOptions = {},
-): Promise<IngestOutcome | null> {
-  const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, rowId));
-  return row ? settleStoredRow(orgId, row, options, true) : null;
+  id: string,
+  pricing: Pricing | null,
+  optionsFor: (row: InboxItem) => IngestOptions,
+): Promise<SettleResult> {
+  await takeOrgTurn(db, orgId);
+  const row = await rowToSettle(db, orgId, id);
+  if (!row || (await hasOpenCard(db, orgId, id))) return { kind: "unchanged" };
+  const priced = row.direction === INBOX_ITEM_DIRECTION.PURCHASE;
+  if (
+    priced &&
+    (!pricing ||
+      row.currency !== pricing.currency ||
+      (row.issueDate ?? pricing.date) !== pricing.date ||
+      (await orgCurrencyOf(db, orgId)) !== pricing.base)
+  ) {
+    throw new RecordMovedError();
+  }
+  const outcome = await decide(db, orgId, row, pricing, optionsFor(row));
+  if (!outcome) return { kind: "unmatched", inboxItemId: id };
+  await db
+    .update(inboxItems)
+    .set({ toBeSettled: false })
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id)));
+  return outcome;
 }

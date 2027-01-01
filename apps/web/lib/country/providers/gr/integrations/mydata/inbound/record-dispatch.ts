@@ -21,7 +21,10 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import {
   ingestSourceRecord,
+  noteBuildFailure,
+  OrgLockTimeoutError,
   refreshStoredRow,
+  type BookRow,
   type IngestOptions,
   type IngestOutcome,
   isDamagedRow,
@@ -48,9 +51,9 @@ import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
-import { noteBuildFailure } from "./build-failure";
 import { BuildError } from "@/lib/inbox/client";
-import { prepareReceived } from "./received-builder";
+import type { SourceRecords } from "@opentab/country-kit";
+import { payloadAsInvoice, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
@@ -62,9 +65,33 @@ export interface RecordContext {
   /** Read and count only; write nothing. */
   dryRun: boolean;
   counts: SyncCounts;
+  records: SourceRecords;
 }
 
-/** What settles a stored row: one place for the live sync and the repair. */
+/** Booking as the loop reads it: a busy turn and a refusal are thrown. */
+export const bookWith =
+  (records: SourceRecords): BookRow =>
+  async (inboxItemId) => {
+    const out = await records.book(inboxItemId);
+    if (out.kind === "busy") throw new OrgLockTimeoutError();
+    if (out.kind === "refused") throw new BuildError(out.code);
+    return out.kind === "unchanged" ? null : (out as IngestOutcome);
+  };
+
+/** What settles a stored myDATA row, read from its stored record. */
+export function settleOptionsOfRow(row: InboxItem): IngestOptions {
+  if (!row.rawPayloadJson) return {};
+  return settleOptionsFor(
+    payloadAsInvoice(row.rawPayloadJson),
+    row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED
+      ? "received"
+      : "transmitted",
+  );
+}
+
+/** What settles a stored row.
+ *
+ * @public Exported for its tests. */
 export function settleOptionsFor(
   invoice: ParsedInvoice,
   direction: MydataDirection,
@@ -365,7 +392,7 @@ async function dispatchKnown(
   invoice: ParsedInvoice,
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
-  settleOptions: IngestOptions,
+  options: IngestOptions,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
   // An ignored row is not refreshed, and keeps a cancellation all the same.
@@ -379,7 +406,8 @@ async function dispatchKnown(
     orgId,
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    settleOptions,
+    bookWith(ctx.records),
+    options,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
@@ -451,18 +479,21 @@ export async function dispatchInvoice(
   const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is not ingested again (repair finishes a half-written one): its figures
   // refresh from this read and changed ones resettle; nothing it links is changed.
-  const settleOptions = {
+  const intake: IngestOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
     manualOnly:
       policy.action !== creates ||
       sent.kind === "differs" ||
       sent.kind === "cancelled",
-    ...settleOptionsFor(invoice, direction),
   };
   if (known) {
-    await raiseSentCard(orgId, sent, known.id);
-    return dispatchKnown(ctx, invoice, known, policy, settleOptions);
+    await dispatchKnown(ctx, invoice, known, policy, {
+      ...intake,
+      afterLink: fillMissingVat,
+    });
+    // After the booking, which stops at an open card.
+    return raiseSentCard(orgId, sent, known.id);
   }
 
   // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
@@ -475,8 +506,9 @@ export async function dispatchInvoice(
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
     {
       ...(ignoreReason ? { ignoreReason } : {}),
-      ...settleOptions,
+      ...intake,
     },
+    bookWith(ctx.records),
   );
   await raiseSentCard(orgId, sent, outcome.inboxItemId);
   tally(

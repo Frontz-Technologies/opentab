@@ -49,3 +49,36 @@ export interface CountryHost {
   fetch(url: string, init?: HostFetchInit): Promise<HostFetchResponse>;
   log(name: string): HostLogger;
 }
+
+/** What a stored source record became: ids only. */
+export type SourceOutcome =
+  | { kind: "created"; inboxItemId: string; expenseId: string }
+  | { kind: "created_invoice"; inboxItemId: string; invoiceId: string }
+  | {
+      kind: "created_credit_note";
+      inboxItemId: string;
+      creditNoteId: string;
+    }
+  | {
+      kind: "linked";
+      inboxItemId: string;
+      expenseId?: string;
+      invoiceId?: string;
+      creditNoteId?: string;
+    }
+  | { kind: "flagged"; inboxItemId: string; flagIds: string[] }
+  | { kind: "duplicate"; inboxItemId: string }
+  | { kind: "ignored"; inboxItemId: string }
+  | { kind: "unmatched"; inboxItemId: string };
+
+export type BookOutcome =
+  | SourceOutcome
+  /** Not to be booked; or another write holds the turn, so the next run tries. */
+  | { kind: "unchanged" | "busy" }
+  | { kind: "refused"; code: string };
+
+/** The books as a sync writes them, bound to one organisation. */
+export interface SourceRecords {
+  /** Books a stored record; throws when the booking failed unexpectedly. */
+  book(inboxItemId: string): Promise<BookOutcome>;
+}

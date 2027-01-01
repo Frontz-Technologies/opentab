@@ -7,7 +7,12 @@ import {
 import { enabledIntegrations } from "@/lib/country";
 import { createLogger } from "@/lib/logging";
 import type { OrgJobContext } from "@/lib/jobs";
-import { enqueueIntegrationSync, unscheduleIntegrationSync } from "@/lib/jobs";
+import {
+  enqueueIntegrationSync,
+  QUEUE,
+  unscheduleIntegrationSync,
+} from "@/lib/jobs";
+import { sourceRecords } from "./source-records";
 
 const log = createLogger("job:integration-sync");
 
@@ -60,7 +65,11 @@ export async function processIntegrationSync(
     return { status: "not_enabled" };
   }
 
-  const result = await integration.sync.run(orgId, trigger);
+  const result = await integration.sync.run(
+    orgId,
+    trigger,
+    sourceRecords(orgId, QUEUE.INTEGRATION_SYNC),
+  );
   if (result.status === "credentials_removed") {
     await unscheduleIntegrationSync(kind, orgId);
     log.warn("integration scheduler stopped: credentials removed", {

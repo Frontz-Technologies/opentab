@@ -13,7 +13,6 @@ import type { AfterLink } from "./missing-vat";
 import type { SourceBill } from "./source-bill";
 import type { SourceSale } from "./source-sale";
 import { refreshStoredRow } from "./refresh-stored-row";
-import { settleStoredRow } from "./settle";
 import { takeOrgTurn } from "./lock";
 import { pdfStateAtIntake } from "./stored-payload";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
@@ -160,11 +159,15 @@ export function isStatedEuro(currency: string | null): boolean {
   return currency?.toUpperCase() === "EUR";
 }
 
-/** Stores one source record, then links or drafts it; a known `(source, externalRef)` is `duplicate`. */
+/** Books a stored row; null when it is not to be settled. */
+export type BookRow = (inboxItemId: string) => Promise<IngestOutcome | null>;
+
+/** Stores one source record, then has it booked; a known `(source, externalRef)` is `duplicate`. */
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
-  options: IngestOptions = {},
+  options: IngestOptions,
+  book: BookRow,
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
   // A row is never removed, so a record known now is still known in the turn. A
@@ -194,15 +197,14 @@ export async function ingestSourceRecord(
     if (status === INBOX_ITEM_STATUS.IGNORED) {
       return { kind: "ignored", inboxItemId: id };
     }
-    await refreshStoredRow(orgId, id, record, options);
+    await refreshStoredRow(orgId, id, record, book, options);
     return { kind: "duplicate", inboxItemId: id };
   }
   const { inserted } = stored;
   if (options.ignoreReason) {
     return { kind: "ignored", inboxItemId: inserted.id };
   }
-  const outcome = await settleStoredRow(orgId, inserted, options);
-  return outcome ?? settledMeanwhile(orgId, inserted);
+  return (await book(inserted.id)) ?? settledMeanwhile(orgId, inserted);
 }
 
 /** What another record's write made of a new row before its own settle. */

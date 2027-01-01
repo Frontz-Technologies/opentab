@@ -15,8 +15,10 @@
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
 export { ingestSourceRecord } from "./ingest";
-export { resumeSourceRecord } from "./settle";
-export type { IngestOptions } from "./ingest";
+export { MYDATA_SOURCES } from "./refresh-stored-row";
+export { priceStoredRow, settleInTurn } from "./settle";
+export { noteBuildFailure } from "./build-failure";
+export type { BookRow, IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";

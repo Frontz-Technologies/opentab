@@ -12,18 +12,17 @@ import {
 } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import { sameMoney } from "./draft-expense";
-import type { IngestOptions } from "./ingest";
+import type { BookRow, IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
 import { takeOrgTurn } from "./lock";
 import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
 import { followOnBill } from "./refresh-bill";
-import { settleStoredRow } from "./settle";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
 import { SOURCE_RECORD_KIND } from "./types";
 
-const MYDATA_SOURCES: string[] = [
+export const MYDATA_SOURCES: string[] = [
   INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
   INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
@@ -34,6 +33,8 @@ const SYNC_FLAG_KINDS = [
   DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
   DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
   DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+  // The booking after this decides a cancelled record again.
+  DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
 ];
 
 type RefreshRecord = Pick<
@@ -191,6 +192,7 @@ export async function refreshStoredRow(
   orgId: string,
   id: string,
   record: RefreshRecord,
+  book: BookRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome | null> {
   if (!MYDATA_SOURCES.includes(record.source)) return null;
@@ -223,7 +225,7 @@ export async function refreshStoredRow(
       .returning();
     if (again) {
       await dropSyncCards(tx, orgId, id);
-      return { resettle: updated };
+      return { resettle: true };
     }
     if (!changes || !bill) return null;
     const flagId = await followOnBill(
@@ -237,6 +239,6 @@ export async function refreshStoredRow(
     return flagId ? { flagId } : null;
   });
   if (!done) return null;
-  if (done.resettle) return settleStoredRow(orgId, done.resettle, options);
+  if (done.resettle) return book(id);
   return { kind: "flagged", inboxItemId: id, flagIds: [done.flagId!] };
 }
