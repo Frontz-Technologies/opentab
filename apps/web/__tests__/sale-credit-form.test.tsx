@@ -67,8 +67,8 @@ vi.mock("@/components/invoicing/line-items-builder", async (original) => {
     }: {
       items: Array<{
         id: string;
-        unit: string;
-        taxCategory: string;
+        unitCode: string;
+        categoryCode: string;
         taxAmount: string;
         lineTotal: string;
       }>;
