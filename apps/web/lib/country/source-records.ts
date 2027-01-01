@@ -1,8 +1,12 @@
-import type { InboxItem } from "@opentab/db/schema";
-import { MYDATA_SOURCES, type IngestOptions } from "@/lib/inbox";
-import { settleOptionsOfRow } from "./providers/gr/integrations/mydata";
+import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
+import type { IngestOptions } from "@/lib/inbox";
+import { mydataReader } from "./providers/gr/integrations/mydata";
 
 /** The reader of a stored row, by its source: what booking needs to build the document. */
 export function sourceSettleOptions(row: InboxItem): IngestOptions {
-  return MYDATA_SOURCES.includes(row.source) ? settleOptionsOfRow(row) : {};
+  // A mailed file is drafted from its own columns.
+  if (row.source === INBOX_ITEM_SOURCE.MAILBOX) return {};
+  const reader = [mydataReader].find((r) => r.sources.includes(row.source));
+  if (!reader) throw new Error(`No reader for the source ${row.source}`);
+  return reader.read(row);
 }

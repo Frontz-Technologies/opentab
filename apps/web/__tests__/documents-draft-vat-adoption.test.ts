@@ -25,7 +25,7 @@ import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 /**
  * A keyed draft is adopted only when its VAT matches the record's.
- * settleStoredRow re-checks VAT after the claim: vat_differs flags and unlinks.
+ * settleInTurn re-checks VAT after the claim: vat_differs flags and unlinks.
  * use_source cannot overwrite a disagreeing VAT, so it stays unsupported. keep
  * resolves and ignores the row.
  */
@@ -72,7 +72,7 @@ import {
 } from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
-describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
+describe("settleInTurn adopts a keyed draft only when the VAT agrees", () => {
   let teardown: () => Promise<void>;
   let orgCounter = 0;
   let orgId: string;

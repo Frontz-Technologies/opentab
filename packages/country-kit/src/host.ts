@@ -74,7 +74,8 @@ export type SourceOutcome =
 export type BookOutcome =
   | SourceOutcome
   /** Not to be booked; or another write holds the turn, so the next run tries. */
-  | { kind: "unchanged" | "busy" }
+  | { kind: "unchanged" }
+  | { kind: "busy" }
   | { kind: "refused"; code: string };
 
 /** The books as a sync writes them, bound to one organisation. */

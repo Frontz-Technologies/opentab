@@ -32,17 +32,20 @@ export async function noteBuildFailure(
 ): Promise<void> {
   const code = err instanceof BuildError ? err.code : "";
   try {
-    await db
-      .update(inboxItems)
-      .set({ buildFailure: known(code) ? code : null })
-      .where(
-        and(
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.source, source),
-          eq(inboxItems.externalRef, mark),
-          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+    // A savepoint: a failed note must not abort the caller's transaction.
+    await db.transaction((tx) =>
+      tx
+        .update(inboxItems)
+        .set({ buildFailure: known(code) ? code : null })
+        .where(
+          and(
+            eq(inboxItems.orgId, orgId),
+            eq(inboxItems.source, source),
+            eq(inboxItems.externalRef, mark),
+            eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+          ),
         ),
-      );
+    );
   } catch {
     log.warn("build failure not noted");
   }

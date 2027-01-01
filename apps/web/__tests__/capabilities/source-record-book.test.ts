@@ -15,17 +15,52 @@ vi.mock("@/lib/tenancy/pool", async () =>
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
+// `held`: another write has the turn. `refuse`: the booking writes, then refuses.
+const { state } = vi.hoisted(() => ({
+  state: { held: false, refuse: false },
+}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (state.held) throw new real.OrgLockTimeoutError();
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
+vi.mock("@/lib/inbox", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox")>();
+  const schema = await import("@opentab/db/schema");
+  const { eq } = await import("drizzle-orm");
+  return {
+    ...real,
+    settleInTurn: async (...args: Parameters<typeof real.settleInTurn>) => {
+      if (!state.refuse) return real.settleInTurn(...args);
+      const [tx, , id, , optionsFor] = args;
+      const [row] = await tx
+        .update(schema.inboxItems)
+        .set({ counterpartyName: "Half written" })
+        .where(eq(schema.inboxItems.id, id))
+        .returning();
+      optionsFor(row!);
+      throw new real.BuildError("period_closed");
+    },
+  };
+});
 
 import { eq, sql } from "drizzle-orm";
 import {
   auditEvents,
   documentLines,
   documents,
+  inboxItems,
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { testOrg } from "@opentab/db/test-utils";
 import { contextForJob, execute } from "@/lib/capabilities";
+import { SOURCE_REVIEW_REASON } from "@/lib/inbox/types";
 import { ingestSourceRecord } from "@/lib/inbox";
 import { QUEUE } from "@/lib/jobs";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -56,6 +91,8 @@ beforeAll(async () => {
 afterAll(() => teardown());
 beforeEach(async () => {
   await db.execute(sql`delete from audit_event`);
+  state.held = false;
+  state.refuse = false;
 });
 
 const rows = () => db.select().from(auditEvents);
@@ -63,12 +100,19 @@ const job = (orgId = ORG) =>
   contextForJob(orgId, QUEUE.PROCESS_SOURCE_RECORD, db);
 
 /** A record stored and not booked yet. */
-async function stored() {
+async function stored(
+  over: Parameters<typeof sourceRecord>[0] = {},
+  options: Parameters<typeof ingestSourceRecord>[2] = {},
+) {
   const ref = randomUUID();
   const out = await ingestSourceRecord(
     ORG,
-    sourceRecord({ externalRef: ref, documentNumber: ref.slice(0, 8) }),
-    {},
+    sourceRecord({
+      externalRef: ref,
+      documentNumber: ref.slice(0, 8),
+      ...over,
+    }),
+    options,
     async () => null,
   );
   return { inboxItemId: out.inboxItemId };
@@ -94,6 +138,59 @@ describe(NAME, () => {
         outcome: "ok",
       },
     ]);
+  });
+
+  const rowOf = async (id: string) =>
+    (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0]!;
+
+  it("answers a refusal, undoes its writes, notes it and writes no audit row", async () => {
+    const input = await stored();
+    state.refuse = true;
+    expect(await execute(NAME, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "refused", code: "period_closed" },
+    });
+    expect(await rowOf(input.inboxItemId)).toMatchObject({
+      counterpartyName: "Supplier SA",
+      buildFailure: "period_closed",
+      toBeSettled: true,
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers busy while another write holds the turn, with no audit row", async () => {
+    const input = await stored();
+    state.held = true;
+    expect(await execute(NAME, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "busy" },
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers flagged for a record that asks a person, with the record as the audit row", async () => {
+    const input = await stored({
+      reviewReason: SOURCE_REVIEW_REASON.TOTALS_DIFFER,
+    });
+    expect(await execute(NAME, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "flagged" },
+    });
+    expect(await rows()).toMatchObject([
+      { entity: "source_record", entityId: input.inboxItemId },
+    ]);
+  });
+
+  it("answers ignored for a cancelled record that matches nothing", async () => {
+    const record = invoice("400000000000002");
+    const input = await stored({
+      externalRef: record.mark,
+      rawPayload: { ...record, cancelledByMark: "500000000000002" },
+    });
+    expect(await execute(NAME, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "ignored" },
+    });
   });
 
   it.each(["web", "agent", "mcp"] as const)(

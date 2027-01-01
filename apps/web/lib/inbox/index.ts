@@ -15,7 +15,6 @@
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
 export { ingestSourceRecord } from "./ingest";
-export { MYDATA_SOURCES } from "./refresh-stored-row";
 export { priceStoredRow, settleInTurn } from "./settle";
 export { noteBuildFailure } from "./build-failure";
 export type { BookRow, IngestOptions } from "./ingest";

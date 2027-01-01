@@ -75,11 +75,11 @@ export const bookWith =
     const out = await records.book(inboxItemId);
     if (out.kind === "busy") throw new OrgLockTimeoutError();
     if (out.kind === "refused") throw new BuildError(out.code);
-    return out.kind === "unchanged" ? null : (out as IngestOutcome);
+    return out.kind === "unchanged" ? null : out;
   };
 
 /** What settles a stored myDATA row, read from its stored record. */
-export function settleOptionsOfRow(row: InboxItem): IngestOptions {
+function settleOptionsOfRow(row: InboxItem): IngestOptions {
   if (!row.rawPayloadJson) return {};
   return settleOptionsFor(
     payloadAsInvoice(row.rawPayloadJson),
@@ -89,9 +89,19 @@ export function settleOptionsOfRow(row: InboxItem): IngestOptions {
   );
 }
 
-/** What settles a stored row.
- *
- * @public Exported for its tests. */
+/** The myDATA rows and how each is read. */
+export const mydataReader: {
+  sources: readonly InboxItemSource[];
+  read: (row: InboxItem) => IngestOptions;
+} = {
+  sources: [
+    INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+    INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
+  ],
+  read: settleOptionsOfRow,
+};
+
+/** What settles a stored row. @public Exported for its tests. */
 export function settleOptionsFor(
   invoice: ParsedInvoice,
   direction: MydataDirection,
@@ -393,6 +403,7 @@ async function dispatchKnown(
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
   options: IngestOptions,
+  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
   // An ignored row is not refreshed, and keeps a cancellation all the same.
@@ -411,6 +422,9 @@ async function dispatchKnown(
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
+  // After the booking, which stops at an open card; before the cancellation,
+  // whose card would not name our document.
+  await raiseSentCard(orgId, sent, known.id);
   if (!invoice.cancelledByMark) return;
   if (settled) {
     if (hasCancellableTarget(settled))
@@ -488,12 +502,8 @@ export async function dispatchInvoice(
       sent.kind === "cancelled",
   };
   if (known) {
-    await dispatchKnown(ctx, invoice, known, policy, {
-      ...intake,
-      afterLink: fillMissingVat,
-    });
-    // After the booking, which stops at an open card.
-    return raiseSentCard(orgId, sent, known.id);
+    const options = { ...intake, afterLink: fillMissingVat };
+    return dispatchKnown(ctx, invoice, known, policy, options, sent);
   }
 
   // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.

@@ -68,7 +68,7 @@ export async function processIntegrationSync(
   const result = await integration.sync.run(
     orgId,
     trigger,
-    sourceRecords(orgId, QUEUE.INTEGRATION_SYNC),
+    await sourceRecords(orgId, QUEUE.INTEGRATION_SYNC),
   );
   if (result.status === "credentials_removed") {
     await unscheduleIntegrationSync(kind, orgId);

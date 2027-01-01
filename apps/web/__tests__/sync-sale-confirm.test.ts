@@ -530,6 +530,38 @@ describe("our own document that the record cancels", () => {
     expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
   });
 
+  it("48b: a record already stored gets its card with our document", async () => {
+    const port = (kind: "unchanged" | "unmatched") => ({
+      book: async (inboxItemId: string) => ({ kind, inboxItemId }),
+    });
+    await dispatchInvoice(
+      { ...ctx(), records: port("unchanged") },
+      record({ lines: [{ net: "200.00", vat: "48.00", cat: "1" }] }),
+    );
+    const d = await own();
+    await attempt(d.id, { status: STATUS.STATED });
+    // The booking runs first: an open card would stop it.
+    const atBooking: number[] = [];
+    const booking = port("unmatched");
+    await dispatchInvoice(
+      {
+        ...ctx(),
+        records: {
+          book: async (id: string) => {
+            atBooking.push((await flags()).length);
+            return booking.book(id);
+          },
+        },
+      },
+      cancelledRecord(),
+    );
+    expect(atBooking).toEqual([0]);
+    const cards = (await flags()).filter(
+      (f) => f.kind === "cancelled_in_source",
+    );
+    expect(cards).toMatchObject([{ documentId: d.id }]);
+  });
+
   it("49: a cancelled record of another client does not touch an own number that only looks alike", async () => {
     await attempt((await own({ number: "A 0040" })).id, unclearSend);
     await dispatchInvoice(

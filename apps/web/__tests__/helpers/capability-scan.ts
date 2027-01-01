@@ -370,7 +370,7 @@ export function queueProblems(
 
 /** What background code may take of `BOOK_MODULE`; the rest writes. */
 const HARMLESS = new Set(
-  `BOOKED_KINDS MYDATA_SOURCES COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
+  `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
   PeriodClosedError OrgLockTimeoutError Money assertPeriodOpen closedPeriodsOn computeDocument
   contentOf creditedAmount defaultDueDate firstNonPositiveQuantity

@@ -4,8 +4,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
-import { auditEvents, documents, organisations } from "@opentab/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  auditEvents,
+  documents,
+  inboxItems,
+  organisations,
+} from "@opentab/db/schema";
 import { testOrg, type TestDatabase } from "@opentab/db/test-utils";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -14,6 +19,25 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
   throw new Error("TENANCY_PG=1 is required in CI");
 });
 
+// `refuse`: the reader of the record refuses it.
+const { state } = vi.hoisted(() => ({ state: { refuse: false } }));
+vi.mock("@/lib/country", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/country")>();
+  const { BuildError } = await import("@/lib/inbox/build-error");
+  return {
+    ...real,
+    sourceSettleOptions: (
+      ...args: Parameters<typeof real.sourceSettleOptions>
+    ) =>
+      state.refuse
+        ? {
+            prepare: () => {
+              throw new BuildError("period_closed");
+            },
+          }
+        : real.sourceSettleOptions(...args),
+  };
+});
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -74,4 +98,49 @@ describe.skipIf(!enabled)("book_source_record on several connections", () => {
       ).toHaveLength(1);
     }
   }, 60_000);
+
+  // A real database aborts a transaction on the first failed statement.
+  it("answers refused when the note of the refusal cannot be written", async () => {
+    const slug = `book-note-${randomUUID()}`;
+    const [org] = await db
+      .insert(organisations)
+      .values(testOrg({ name: slug, slug, countryCode: "GR" }))
+      .returning({ id: organisations.id });
+    orgs.push(org.id);
+    const stored = await ingestSourceRecord(
+      org.id,
+      sourceRecord({ externalRef: slug, documentNumber: "NOTE-1" }),
+      {},
+      async () => null,
+    );
+    await db.execute(
+      sql.raw(`create or replace function refuse_note() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db.execute(
+      sql.raw(`create trigger refuse_note before update of build_failure on inbox_item
+        for each row when (new.org_id = '${org.id}')
+        execute function refuse_note()`),
+    );
+    state.refuse = true;
+    try {
+      const result = await execute(
+        "book_source_record",
+        { inboxItemId: stored.inboxItemId },
+        await contextForJob(org.id, QUEUE.INTEGRATION_SYNC),
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        data: { kind: "refused", code: "period_closed" },
+      });
+    } finally {
+      state.refuse = false;
+      await db.execute(sql`drop trigger refuse_note on inbox_item`);
+    }
+    const [row] = await db
+      .select()
+      .from(inboxItems)
+      .where(eq(inboxItems.id, stored.inboxItemId));
+    expect(row).toMatchObject({ toBeSettled: true, documentId: null });
+  }, 30_000);
 });

@@ -22,7 +22,7 @@ import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
 import { SOURCE_RECORD_KIND } from "./types";
 
-export const MYDATA_SOURCES: string[] = [
+const MYDATA_SOURCES: string[] = [
   INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
   INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
@@ -33,8 +33,6 @@ const SYNC_FLAG_KINDS = [
   DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
   DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
   DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-  // The booking after this decides a cancelled record again.
-  DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
 ];
 
 type RefreshRecord = Pick<

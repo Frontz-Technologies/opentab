@@ -147,7 +147,7 @@ export async function processSourceRecord(
 
 /** A refusal is noted on the row, which the person sees: the job is done. */
 async function book(orgId: string, id: string): Promise<"busy" | "done"> {
-  const records = sourceRecords(orgId, QUEUE.PROCESS_SOURCE_RECORD);
+  const records = await sourceRecords(orgId, QUEUE.PROCESS_SOURCE_RECORD);
   const { kind } = await records.book(id);
   return kind === "busy" ? "busy" : "done";
 }

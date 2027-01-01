@@ -3,8 +3,9 @@ import { runMydataSync as run } from "@/lib/country/providers/gr/integrations/my
 import { sourceRecords } from "@/lib/worker/source-records";
 
 /** The books as the worker gives them to a sync. */
-export const records = (orgId: string): SourceRecords =>
-  sourceRecords(orgId, "integration-sync");
+export const records = (orgId: string): SourceRecords => ({
+  book: async (id) => (await sourceRecords(orgId, "integration-sync")).book(id),
+});
 
 export const runMydataSync = (
   orgId: string,

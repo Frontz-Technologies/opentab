@@ -155,6 +155,27 @@ const close = () => closePeriod(db(), orgId, "2026-01-01", "2026-03-31");
 const reopen = () =>
   db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
 
+describe("a cancellation card of an unbooked record", () => {
+  const busy = { book: async () => ({ kind: "busy" as const }) };
+
+  it("survives a changed read whose booking is busy, until a booking decides", async () => {
+    await close();
+    await read(record());
+    await cancel();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+
+    await expect(
+      dispatchInvoice({ ...context(), records: busy }, record(doubled)),
+    ).rejects.toThrow();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+
+    await reopen();
+    await sync();
+    expect((await row()).status).toBe(INBOX_ITEM_STATUS.IGNORED);
+    expect(await cards()).toEqual([]);
+  });
+});
+
 /** A record that arrived in a closed period and waits, the period open again. */
 async function unbooked() {
   await close();

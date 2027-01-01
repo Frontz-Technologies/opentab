@@ -1,6 +1,7 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   documentFlags,
+  DOCUMENT_FLAG_KIND,
   inboxItems,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_DIRECTION,
@@ -102,6 +103,15 @@ async function rowToSettle(db: Db, orgId: string, id: string) {
   return row ?? null;
 }
 
+/** The card the booking itself answers: it neither waits for it nor keeps it once decided. */
+const cancelCard = (orgId: string, id: string) =>
+  and(
+    eq(documentFlags.orgId, orgId),
+    eq(documentFlags.inboxItemId, id),
+    eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+    eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+  );
+
 async function hasOpenCard(db: Db, orgId: string, id: string) {
   const [card] = await db
     .select({ id: documentFlags.id })
@@ -111,6 +121,7 @@ async function hasOpenCard(db: Db, orgId: string, id: string) {
         eq(documentFlags.orgId, orgId),
         eq(documentFlags.inboxItemId, id),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        ne(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
       ),
     )
     .limit(1);
@@ -153,5 +164,9 @@ export async function settleInTurn(
     .update(inboxItems)
     .set({ toBeSettled: false })
     .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id)));
+  // A row left as it is keeps its card.
+  if (outcome.kind !== "unmatched" && outcome.kind !== "flagged") {
+    await db.delete(documentFlags).where(cancelCard(orgId, id));
+  }
   return outcome;
 }

@@ -208,7 +208,7 @@ describe("a settle that cannot run at once", () => {
       if (++turns !== 1) return;
       await (tx as ReturnType<typeof db>)
         .insert(documentFlags)
-        .values({ orgId, kind: "cancelled_in_source", inboxItemId: row.id });
+        .values({ orgId, kind: "possible_duplicate", inboxItemId: row.id });
     };
     expect(await resumeSourceRecord(orgId, row.id)).toBeNull();
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
