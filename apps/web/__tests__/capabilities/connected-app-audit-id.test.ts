@@ -6,8 +6,9 @@ vi.mock("@/lib/db", async () =>
 
 import { registry } from "@/lib/capabilities";
 
-const auditId = registry.get("disconnect_connected_app")!.auditId!;
-const named = (id: string, found = true) => auditId({ id }, { id, found });
+const audit = registry.get("disconnect_connected_app")!.audit!;
+const named = (id: string, found = true) =>
+  audit({ id }, { id, found })!.entityId;
 
 describe("the audit id of disconnect_connected_app", () => {
   it.each([

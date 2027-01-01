@@ -6,7 +6,7 @@ import { updateUserPreferencesSchema } from "@/lib/entities";
 import { THEME_COOKIE_NAME } from "@/lib/theme";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
-import type { HandlerContext } from "../core/context";
+import { type HandlerContext, userOf } from "../core/context";
 
 const userPreferencesEntity = defineEntity({
   name: "user_preferences",
@@ -59,7 +59,7 @@ async function savePrefs(ctx: HandlerContext, patch: Record<string, unknown>) {
     // A first save of another field must not turn the language to English:
     // the new row stores the language the page shows now.
     .values({
-      userId: ctx.principal.userId,
+      userId: userOf(ctx),
       locale: await shownLocale(ctx),
       ...patch,
     })
@@ -103,7 +103,7 @@ const getUserPreferences = defineCapability({
     const [row] = await ctx.db
       .select()
       .from(userPreferences)
-      .where(eq(userPreferences.userId, ctx.principal.userId))
+      .where(eq(userPreferences.userId, userOf(ctx)))
       .limit(1);
     return row ? toPrefs(row) : null;
   },

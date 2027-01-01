@@ -6,6 +6,7 @@ import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { COUNTRY_INTEGRATION_SUBMISSION_STATUS } from "@opentab/db/schema";
 import type { SessionContext } from "@/lib/session";
+import { inOrg } from "@/lib/tenancy";
 import { loadSale } from "../sale-load";
 import type { SaleKind } from "../sale-screen";
 import { MydataQr } from "./mydata-qr";
@@ -31,9 +32,13 @@ export async function SaleDetailPage({
     !quote &&
     isDirectSubmissionEnabled() &&
     hasMydata &&
-    (await enabledIntegrations((await contextForWeb()).db, session.org)).some(
-      (i) => i.kind === "mydata",
-    );
+    (
+      await inOrg(
+        { orgId: session.org.id, userId: session.user.id },
+        (db) => enabledIntegrations(db, session.org),
+        { readOnly: true },
+      )
+    ).some((i) => i.kind === "mydata");
   const copy = quote
     ? undefined
     : sale.submissions.find((s) => s.integration === "mydata" && s.current);

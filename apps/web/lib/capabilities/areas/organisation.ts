@@ -11,6 +11,7 @@ import {
 import { mergedTaxSettings } from "@/lib/reports";
 import { orgHasRecords } from "@/lib/books";
 import { detectCountryFromTaxId } from "@/lib/utils";
+import { type ExecutionContext, userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";
 
@@ -81,7 +82,7 @@ function taxColumns(data: OrganisationFields) {
 /** Writes the columns and the setup steps that the saved fields complete. */
 async function save(
   db: Db,
-  ctx: { principal: { orgId: string; userId: string }; now: () => Date },
+  ctx: Pick<ExecutionContext, "principal" | "now">,
   columns: Record<string, unknown>,
   data: { name?: string; taxId?: string },
 ) {
@@ -94,7 +95,7 @@ async function save(
   const [user] = await db
     .select({ name: users.name })
     .from(users)
-    .where(eq(users.id, ctx.principal.userId));
+    .where(eq(users.id, userOf(ctx)));
 
   const steps = new Set(org.steps ?? []);
   if (data.name && data.name !== `${user?.name}'s Company`) {

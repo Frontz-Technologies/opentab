@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { currentTraceId } from "@/lib/logging";
-import { inUser } from "@/lib/tenancy";
+import { companyZone } from "@/lib/inbox";
+import type { QueueName } from "@/lib/jobs";
+import { inOrg, inUser } from "@/lib/tenancy";
 import type { Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
@@ -14,6 +16,15 @@ export type Actor =
   | { kind: "agent"; threadId: string | null }
   | { kind: "mcp_client"; clientId: string }
   | { kind: "system"; job: string };
+
+/** The signed-in person behind the call. A job has none: its call is refused. */
+export function userOf(ctx: Pick<ExecutionContext, "principal">): string {
+  const { userId } = ctx.principal;
+  if (!userId) {
+    throw new CapabilityError("forbidden", "This needs a signed-in user");
+  }
+  return userId;
+}
 
 /** Who runs a capability, from where, and the facts it needs. */
 export type ExecutionContext = {
@@ -171,6 +182,42 @@ export async function contextForMcp(
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
     timeZone: org.timeZone,
+    traceId: currentTraceId() ?? null,
+    db: testDb,
+  });
+}
+
+/**
+ * Context of a job for one organisation: no user, role `system`, channel `job`.
+ * It opens a transaction: a run over many records builds it once.
+ */
+export async function contextForJob(
+  orgId: string,
+  job: QueueName,
+  testDb?: Db,
+): Promise<ExecutionContext> {
+  const { org, timeZone } = await inOrg(
+    { orgId },
+    async (conn) => {
+      const [org] = await conn
+        .select()
+        .from(organisations)
+        .where(eq(organisations.id, orgId));
+      if (!org) {
+        throw new Error(`contextForJob: organisation ${orgId} does not exist`);
+      }
+      return { org, timeZone: await companyZone(conn, orgId) };
+    },
+    { base: testDb, readOnly: true },
+  );
+  return buildContext({
+    principal: { orgId, userId: null, role: "system", demo: org.isDemo },
+    actor: { kind: "system", job },
+    channel: "job",
+    countryCode: org.countryCode,
+    baseCurrency: org.defaultCurrency,
+    locale: "en",
+    timeZone,
     traceId: currentTraceId() ?? null,
     db: testDb,
   });

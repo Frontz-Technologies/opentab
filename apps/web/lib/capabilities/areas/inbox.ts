@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fillMissingVat, prepareReceivedFromRow } from "@/lib/country";
+import { KINDS } from "@/lib/books";
 import { confirmedPaymentsSchema, sourceChangeSchema } from "@/lib/entities";
 import {
   confirmNoVatWith,
@@ -10,11 +11,14 @@ import {
   planBillFromRecord,
   planFlagBill,
   resolveFlag,
+  type CardSubject,
   type NotDraftableReason,
 } from "@/lib/inbox";
+import { userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { CapabilityError, reasonError } from "../core/errors";
 import { translate } from "./documents/errors";
+import { kindOf } from "./documents/kind-of";
 
 const base = {
   entity: "bill",
@@ -63,6 +67,12 @@ const outcome = <const K extends readonly [string, ...string[]]>(kinds: K) =>
     reason: z.string().optional(),
   });
 
+/** An answer that left no document names its card. */
+const cardRef = (flagId: string) => ({
+  entityId: flagId,
+  entity: "inbox_flag",
+});
+
 export const resolveInboxFlag = defineCapability({
   ...base,
   name: "resolve_inbox_flag",
@@ -94,14 +104,27 @@ export const resolveInboxFlag = defineCapability({
     "carded",
     "needs_supplier",
     "busy",
-  ]),
-  auditId: (input) => (input as { flagId: string }).flagId,
+  ]).extend({
+    /** The card's record, and the bill or sale the answer left it on. */
+    inboxItemId: z.uuid().optional(),
+    documentId: z.uuid().optional(),
+    documentKind: z.enum(KINDS).optional(),
+  }),
+  audit: ({ flagId }, out) => ({
+    ...(out.documentId
+      ? { entityId: out.documentId, entity: out.documentKind }
+      : cardRef(flagId)),
+    inboxItemId: out.inboxItemId,
+  }),
+  refused: ({ flagId }) => cardRef(flagId),
   prepare: (input, orgId) =>
     input.action === "not_duplicate"
       ? planFlagBill(orgId, input.flagId, prepareReceivedFromRow)
       : Promise.resolve(null),
   handler: async (ctx, { flagId, action, shown, confirmed }, plan) => {
-    const { orgId, userId } = ctx.principal;
+    const { orgId } = ctx.principal;
+    const userId = userOf(ctx);
+    let about: CardSubject = {};
     try {
       const out = await resolveFlag(ctx.db, orgId, flagId, action, {
         userId,
@@ -109,9 +132,13 @@ export const resolveInboxFlag = defineCapability({
         confirmed,
         afterLink: fillMissingVat,
         plan,
+        settled: (subject) => {
+          about = subject;
+        },
       });
       if (out.kind === "not_found") throw notFound();
-      return out.kind === "unsupported" ? notBooked(out.reason) : out;
+      const answer = out.kind === "unsupported" ? notBooked(out.reason) : out;
+      return { ...answer, ...about };
     } catch (e) {
       return busy(e);
     }
@@ -126,7 +153,7 @@ export const confirmNoVat = defineCapability({
   description: "Records that a bill with zero VAT is correct.",
   input: z.object({ documentId: z.uuid() }),
   output: outcome(["confirmed"]),
-  auditId: (input) => (input as { documentId: string }).documentId,
+  audit: ({ documentId }) => ({ entityId: documentId }),
   handler: async (ctx, { documentId }) => {
     const out = await confirmNoVatWith(ctx.db, ctx.principal.orgId, documentId);
     if (out.kind === "not_found") throw notFound();
@@ -151,8 +178,12 @@ export const createBillFromInboxRecord = defineCapability({
     "carded",
     "needs_supplier",
     "busy",
-  ]),
-  auditId: (input) => (input as { inboxItemId: string }).inboxItemId,
+  ]).extend({ documentKind: z.enum(KINDS).optional() }),
+  cause: ({ inboxItemId }) => inboxItemId,
+  audit: (_input, out) => ({
+    entityId: out.expenseId ?? null,
+    entity: out.documentKind,
+  }),
   prepare: (input, orgId) =>
     planBillFromRecord(orgId, input.inboxItemId, prepareReceivedFromRow),
   handler: async (ctx, { inboxItemId }, plan) => {
@@ -165,9 +196,13 @@ export const createBillFromInboxRecord = defineCapability({
       );
       if (out.kind === "not_found") throw notFound();
       if (out.kind === "unsupported") return notBooked(out.reason);
-      return out.kind === "exists"
-        ? { kind: "linked" as const, expenseId: out.expenseId }
-        : out;
+      if (out.kind === "changed") return out;
+      return {
+        kind:
+          out.kind === "exists" ? ("linked" as const) : ("created" as const),
+        expenseId: out.expenseId,
+        documentKind: await kindOf(ctx, out.expenseId),
+      };
     } catch (e) {
       return busy(e);
     }
@@ -182,7 +217,8 @@ export const ignoreInboxItem = defineCapability({
   description: "Takes a record off the inbox without booking it.",
   input: z.object({ inboxItemId: z.uuid() }),
   output: outcome(["ignored", "busy"]),
-  auditId: (input) => (input as { inboxItemId: string }).inboxItemId,
+  cause: ({ inboxItemId }) => inboxItemId,
+  audit: () => ({ entityId: null }),
   handler: async (ctx, { inboxItemId }) => {
     try {
       const out = await ignoreSourceRecord(

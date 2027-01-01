@@ -283,6 +283,8 @@ export const searchBillsSchema = searchDocumentsSchema.extend({
   needs: z.enum(["any", ...NEED_KINDS]).optional(),
   /** Also answer how many expenses need each fix. */
   withNeedsCounts: z.boolean().optional(),
+  /** Also answer the categories a row can be given. */
+  withCategories: z.boolean().optional(),
 });
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });

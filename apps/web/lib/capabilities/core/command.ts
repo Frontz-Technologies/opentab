@@ -20,7 +20,7 @@ import {
   invalidOutput,
   notAvailable,
 } from "./failure";
-import { entityIdOf } from "./audit";
+import { auditRefOf } from "./audit";
 import { diffOf, sameDiff, type Diff } from "./diff";
 import { finish, lookup, replayOf, type KeyId } from "./idempotency";
 import { checkDecision, proposalIsOpen } from "./approval";
@@ -252,7 +252,8 @@ export async function afterRun(
   if (!result.ok || def.effect === "read") return result;
   const ran = await runHooks(registry, def, ctx, pending.hooks);
   // A keyed failure says the change was saved: a retry replays it as it is.
-  const hookError = ran && pending.key ? savedNote(def, ran, pending) : ran;
+  const hookError =
+    ran && pending.key ? savedNote(def, ctx, ran, pending) : ran;
   if (pending.key && pending.hooks.length) {
     await finishKey(def, ctx, pending.key, hookError);
   }
@@ -266,11 +267,12 @@ export async function afterRun(
 /** A hook's failure, with what a caller must know before it tries again. */
 function savedNote(
   def: Capability,
+  ctx: ExecutionContext,
   error: CapabilityErrorDto,
   pending: Pending,
 ): CapabilityErrorDto {
   const { input, output } = pending.committed ?? {};
-  const id = entityIdOf(def, input, output);
+  const id = auditRefOf(def, ctx, input, output)?.entityId;
   const record = id ? `${def.entity} ${id}` : `the ${def.entity}`;
   return {
     ...error,
