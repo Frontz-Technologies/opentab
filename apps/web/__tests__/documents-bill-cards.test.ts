@@ -49,13 +49,12 @@ import { applyReconciled } from "./helpers/apply-reconciled";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
-let orgA: string;
 let orgB: string;
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   dbHolder.current = db;
-  orgA = await seedOrg(db, "bc-a");
+  await seedOrg(db, "bc-a");
   orgB = await seedOrg(db, "bc-b");
 });
 afterAll(async () => {

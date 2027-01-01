@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PgSelectBase } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, documentLinks, documents } from "@opentab/db/schema";
+import { contacts, documentLinks } from "@opentab/db/schema";
 import { searchDocuments, searchQuery, type SearchInput } from "@/lib/books";
 import { asApp, createDocument, createOrg } from "./writer-fixtures";
 

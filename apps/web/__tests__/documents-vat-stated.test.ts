@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { and, eq } from "drizzle-orm";
+import { and } from "drizzle-orm";
 import {
   documents,
   inboxItems,

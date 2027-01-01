@@ -236,7 +236,7 @@ describe("expirePackages", () => {
       ["a path that climbs out of the uploads folder", (id) => `../${own(id)}`],
       [
         "a climbing path inside the org folder",
-        (id) => `${orgA.orgId}/packages/../expenses/receipt.pdf`,
+        () => `${orgA.orgId}/packages/../expenses/receipt.pdf`,
       ],
       ["an absolute path", (id) => `/${own(id)}`],
       ["the key with a trailing slash", (id) => `${own(id)}/`],

@@ -35,7 +35,7 @@ import type { IngestOptions } from "./ingest";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
 import { prepareSlot, type AfterLink } from "./missing-vat";
-import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
+import { isReceivedCreditNoteRow } from "./purchase";
 import { reconcileDocument } from "./reconcile";
 import { candidatesOf, type FlagCandidate } from "./create-flag";
 import type {

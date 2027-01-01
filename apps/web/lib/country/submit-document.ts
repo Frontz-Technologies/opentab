@@ -6,7 +6,6 @@ import type {
   DocumentLineTax,
 } from "@opentab/db/schema";
 import {
-  countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentLineTaxes,
@@ -44,7 +43,6 @@ import { loadCredentials } from "./load-credentials";
 import { sendingIntegrations } from "./send-destination";
 import { persistPreflightFailure } from "./preflight-failure";
 import {
-  NO_ERROR,
   notSendableResult,
   openAttempt,
   sentIssuerOf,

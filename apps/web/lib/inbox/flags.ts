@@ -1,10 +1,8 @@
 import type { ConfirmedPayments } from "@/lib/books";
 import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
-  contacts,
   documentFlags,
   inboxItems,
-  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_LINK_METHOD,

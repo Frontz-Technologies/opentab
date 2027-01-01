@@ -8,15 +8,8 @@ import {
   inboxItems,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "@/lib/books";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import {
-  saleRow,
-  seedCreditNote,
-  seedFlag,
-  seedInvoice,
-  seedOrg,
-} from "./helpers/documents-fixtures";
+import { saleRow, seedFlag, seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 

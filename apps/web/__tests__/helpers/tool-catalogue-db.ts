@@ -98,7 +98,7 @@ export async function runCatalogueTool(
 }
 
 /** Every query the chat's named tools serve. */
-export const agentTools = registry.capabilities.filter(
+const agentTools = registry.capabilities.filter(
   (c) => c.effect === "read" && c.surfaces.includes("agent"),
 );
 

@@ -155,7 +155,7 @@ describe("useSaleSubmit", () => {
     "$name: opens the document after a successful publish save",
     async ({ target, values, draft, publish, path }) => {
       publish.mockResolvedValue(ok("inv2", "issued"));
-      const { result, save } = mount(target);
+      const { save } = mount(target);
 
       await save(true, values);
       await vi.waitFor(

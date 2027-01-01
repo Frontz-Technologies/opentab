@@ -57,7 +57,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
 import {
   ingestSourceRecord,
   resumeSourceRecord,
@@ -928,11 +927,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   // One lock order: the document, then its records, then the card. Each case
   // pairs two writers that took the same two locks in opposite orders before.
   describe("one lock order", () => {
-    const asUser = (orgId: string) =>
-      vi.mocked(getSession).mockResolvedValue({
-        org: { id: orgId },
-        user: { id: randomUUID() },
-      } as never);
     const attach = (orgId: string, rowId: string) =>
       storeAndAttachFile(
         orgId,
