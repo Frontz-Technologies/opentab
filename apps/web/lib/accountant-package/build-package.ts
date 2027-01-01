@@ -118,16 +118,11 @@ async function creatorLocale(
 }
 
 /**
- * Builds the ZIP for a package row and marks it ready. Documents stream one at
- * a time to keep memory flat for large months. Render failure throws for retry;
- * a vanished file goes to MISSING.txt.
+ * Everything the build reads, in one short scope; rendering, storage and zip run
+ * outside it. Null when the package is no longer building.
  */
-export async function buildPackage(
-  orgId: string,
-  packageId: string,
-): Promise<BuildResult> {
-  // One short scope reads everything; rendering, storage and zip run outside.
-  const read = await inOrg(
+async function readBuildInput(orgId: string, packageId: string) {
+  return inOrg(
     { orgId },
     async (db) => {
       const [pkg] = await db
@@ -156,6 +151,18 @@ export async function buildPackage(
     },
     { readOnly: true },
   );
+}
+
+/**
+ * Builds the ZIP for a package row and marks it ready. Documents stream one at
+ * a time to keep memory flat for large months. Render failure throws for retry;
+ * a vanished file goes to MISSING.txt.
+ */
+export async function buildPackage(
+  orgId: string,
+  packageId: string,
+): Promise<BuildResult> {
+  const read = await readBuildInput(orgId, packageId);
   if (!read) return { entryCount: 0, missingCount: 0, fileSize: 0 };
 
   const { entries } = read;
