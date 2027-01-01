@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { testOrg } from "../test-utils";
 
 describe("testOrg", () => {
-  it("fills the country and the currency", () => {
+  it("fills the country, the currency and the zone", () => {
     expect(testOrg({ name: "A" })).toEqual({
       name: "A",
       countryCode: "CH",
       defaultCurrency: "EUR",
+      timeZone: "UTC",
     });
   });
 
@@ -18,6 +19,7 @@ describe("testOrg", () => {
       name: "A",
       countryCode: "GR",
       defaultCurrency: "CHF",
+      timeZone: "UTC",
     });
     expect(testOrg({ countryCode: null }).countryCode).toBeNull();
   });
