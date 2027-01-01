@@ -4,7 +4,7 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { readStateOf } from "./read-state";
 
 /**
@@ -13,6 +13,7 @@ import { readStateOf } from "./read-state";
  */
 export async function countOpenMailFiles(
   orgId: string,
+  db: Db,
   now: Date = new Date(),
 ): Promise<{ waiting: number; needsAttention: number }> {
   const rows = await db

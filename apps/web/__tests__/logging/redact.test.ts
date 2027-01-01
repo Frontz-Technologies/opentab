@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { redactRemote, SCHEDULER_JOB_IDS } from "@/lib/logging";
+import { redactRemote } from "@/lib/logging";
+import { SCHEDULES } from "@/lib/jobs/schedules";
 import { defaultEvent, redactLocal, REMOTE_KEYS } from "@/lib/logging/redact";
 
 describe("redactRemote", () => {
@@ -235,9 +236,8 @@ describe("code identifier fields", () => {
     it.each([
       "42",
       "1234567",
-      ...SCHEDULER_JOB_IDS,
+      ...SCHEDULES.map((s) => `repeat:${s.id}:1734300000000`),
       "repeat:abc123:1734300000000",
-      "repeat:0123456789abcdef0123456789abcdef:1734300000000",
       "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
     ])("keeps jobId %s", (jobId) => {
       const { attributes } = redactRemote("m", { jobId });

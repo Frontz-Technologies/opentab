@@ -85,7 +85,7 @@ async function withProducer<T>(
   }
 }
 
-function getWorkerQueue(name: QueueName): Queue {
+export function getWorkerQueue(name: QueueName): Queue {
   let q = queueRegistry.get(name);
   if (!q) {
     q = new Queue(name, { connection: getRedisConnection() });
@@ -280,72 +280,6 @@ export function enqueueSourceRead(
       deduplication: { id: `process-source-${inboxItemId}` },
       backoff: { type: "exponential", delay: 60_000 },
     },
-  );
-}
-
-export const MAILBOX_TICK_INTERVAL_MS = 10 * 60 * 1000;
-
-/** One repeating tick for all mailboxes; it queues a poll per mailbox that is due. */
-export async function scheduleMailboxTick(): Promise<void> {
-  await withQueue(QUEUE.MAILBOX_POLL_TICK, (q) =>
-    q.upsertJobScheduler(
-      "mailbox-poll-tick",
-      { every: MAILBOX_TICK_INTERVAL_MS },
-      {
-        name: QUEUE.MAILBOX_POLL_TICK,
-        data: {},
-        opts: {
-          attempts: 1,
-          removeOnComplete: { age: 60 * 60, count: 20 },
-          removeOnFail: { age: 60 * 60 * 24, count: 100 },
-        },
-      },
-    ),
-  );
-}
-
-export const INTEGRATION_RECONCILE_INTERVAL_MS = 15 * 60 * 1000;
-
-/**
- * Heals integration schedulers left missing when a save happened while Redis
- * was down, without a restart.
- */
-export async function scheduleIntegrationReconcile(): Promise<void> {
-  await withQueue(QUEUE.INTEGRATION_RECONCILE, (q) =>
-    q.upsertJobScheduler(
-      "integration-reconcile",
-      { every: INTEGRATION_RECONCILE_INTERVAL_MS },
-      {
-        name: QUEUE.INTEGRATION_RECONCILE,
-        data: {},
-        opts: {
-          attempts: 1,
-          removeOnComplete: { age: 60 * 60, count: 20 },
-          removeOnFail: { age: 60 * 60 * 24, count: 100 },
-        },
-      },
-    ),
-  );
-}
-
-export const OUTBOX_DRAIN_INTERVAL_MS = 60 * 1000;
-
-/** One repeating job that moves saved outbox rows to their queues. */
-export async function scheduleOutboxDrain(): Promise<void> {
-  await withQueue(QUEUE.OUTBOX_DRAIN, (q) =>
-    q.upsertJobScheduler(
-      "outbox-drain",
-      { every: OUTBOX_DRAIN_INTERVAL_MS },
-      {
-        name: QUEUE.OUTBOX_DRAIN,
-        data: {},
-        opts: {
-          attempts: 1,
-          removeOnComplete: { age: 60 * 60, count: 20 },
-          removeOnFail: { age: 60 * 60 * 24, count: 100 },
-        },
-      },
-    ),
   );
 }
 

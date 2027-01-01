@@ -9,12 +9,12 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { isUuid } from "./ids";
 
 /** The database or a transaction handle: reads inside a transaction must use the latter. */
-type Reader = Pick<typeof db, "select">;
+type Reader = Pick<Db, "select">;
 
 /**
  * True when amounts come from a source and must not be edited in the app: a
@@ -26,7 +26,7 @@ type Reader = Pick<typeof db, "select">;
 export async function isAmountLocked(
   orgId: string,
   documentId: string,
-  reader: Reader = db,
+  reader: Reader,
 ): Promise<boolean> {
   if (!isUuid(documentId)) return false;
   const [doc] = await reader
@@ -54,7 +54,7 @@ const TAX_RECORD_SOURCES = [
 export async function lockingSource(
   orgId: string,
   documentId: string,
-  reader: Reader = db,
+  reader: Reader,
 ): Promise<(typeof TAX_RECORD_SOURCES)[number] | null> {
   if (!isUuid(documentId)) return null;
   const [link] = await reader
@@ -83,7 +83,7 @@ export async function lockingSource(
 export async function hasOpenAmountMismatch(
   orgId: string,
   expenseId: string,
-  reader: Reader = db,
+  reader: Reader,
 ): Promise<boolean> {
   if (!isUuid(expenseId)) return false;
   const [flag] = await reader
