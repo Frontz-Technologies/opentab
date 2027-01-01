@@ -11,7 +11,7 @@ import {
   proposals,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { createTools } from "@/lib/ai/tools";
+import { createTools } from "@/lib/assistant/tools";
 import {
   buildContext,
   createExecutor,

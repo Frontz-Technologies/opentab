@@ -63,7 +63,13 @@ const LAYERS = {
     "accountant-package",
     "mcp",
   ],
-  application: ["auth-server", "session", "authorize", "capabilities"],
+  application: [
+    "auth-server",
+    "session",
+    "authorize",
+    "capabilities",
+    "assistant",
+  ],
   composition: ["dashboard-widgets"],
 };
 
@@ -71,10 +77,6 @@ const ORDER = Object.values(LAYERS).flat();
 
 // Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
 const ALLOWED = [
-  "ai > capabilities",
-  "ai > country",
-  "ai > invoicing",
-  "ai > session",
   "books > entities",
   "country > components",
   "demo > auth-server",

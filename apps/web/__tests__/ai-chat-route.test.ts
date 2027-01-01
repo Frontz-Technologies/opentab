@@ -61,7 +61,7 @@ vi.mock("@/lib/ai/provider", async (importOriginal) => ({
   createChatModel: createChatModelMock,
 }));
 
-vi.mock("@/lib/ai/system-prompt", () => ({
+vi.mock("@/lib/assistant/system-prompt", () => ({
   getSystemPrompt: getSystemPromptMock,
 }));
 

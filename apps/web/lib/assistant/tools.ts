@@ -1,6 +1,6 @@
 import type { SessionContext } from "@/lib/session";
-import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
-import { createBookExpenseTool } from "@/lib/ai/tools/book-expense";
+import { createCreateDraftInvoiceTool } from "./tools/create-draft-invoice";
+import { createBookExpenseTool } from "./tools/book-expense";
 import { can } from "@/lib/permissions";
 import {
   createGenericTools,

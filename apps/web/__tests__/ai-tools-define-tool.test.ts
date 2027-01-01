@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { defineTool } from "@/lib/ai/tools/define-tool";
+import { defineTool } from "@/lib/assistant/tools/define-tool";
 
 const schema = z.object({ name: z.string() });
 

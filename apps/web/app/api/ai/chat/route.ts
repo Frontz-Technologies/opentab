@@ -22,9 +22,7 @@ import {
 import { findAiLimitError } from "@/lib/ai-usage";
 import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
-import { getSystemPrompt } from "@/lib/ai/system-prompt";
-import { chatStepOptions } from "@/lib/ai/chat-steps";
-import { createTools } from "@/lib/ai/tools";
+import { chatStepOptions, createTools, getSystemPrompt } from "@/lib/assistant";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import {
   contextForAgent,
