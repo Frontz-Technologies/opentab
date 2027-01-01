@@ -41,6 +41,5 @@ export {
   TAX_ID_MAX_LENGTH,
   TAX_ID_SEPARATORS,
   taxIdDisplay,
-  taxIdKey,
   taxIdText,
 } from "./tax-id";

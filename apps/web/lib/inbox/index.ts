@@ -30,7 +30,7 @@ export {
   type SourceSale,
 } from "./source-sale";
 export { linkCredit, parentsOfMarks, type CreditKind } from "./source-credits";
-export { planSourceBill, type SourceBill } from "./source-bill";
+export { planSourceBill } from "./source-bill";
 export {
   getInboxDraft,
   linkInboxItemToBill,
