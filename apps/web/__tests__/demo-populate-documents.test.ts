@@ -26,6 +26,7 @@ async function newOrg(slug: string) {
     .values({
       name: DEMO_ORG.name,
       slug,
+      timeZone: "UTC",
       countryCode: DEMO_ORG.countryCode,
       defaultCurrency: DEMO_ORG.defaultCurrency,
     })

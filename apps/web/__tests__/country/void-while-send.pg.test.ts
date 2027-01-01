@@ -146,6 +146,7 @@ describe.skipIf(!enabled)("a void that crosses a send", () => {
       id: ORG,
       name: "Org",
       slug: `void-${ORG}`,
+      timeZone: "Europe/Athens",
       countryCode: "GR",
       defaultCurrency: "EUR",
     });

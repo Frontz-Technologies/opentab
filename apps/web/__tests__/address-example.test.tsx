@@ -46,6 +46,7 @@ describe("address examples of one country", () => {
           initialData={{
             name: "Acme",
             defaultCurrency: "SEK",
+            timeZone: "UTC",
             fiscalYearStart: 1,
             taxId: "",
             taxAuthority: "",

@@ -64,6 +64,7 @@ function ctx(
           : undefined,
     countryCode: "GR",
     baseCurrency: "EUR",
+    timeZone: "Europe/Athens",
     locale: "en",
     now: () => new Date("2026-07-15T12:00:00Z"),
     db: db as unknown as Db,

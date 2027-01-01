@@ -117,7 +117,11 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
   };
 
   it("keeps the chosen currency whatever the country suggests", async () => {
-    await signUp("dk@example.com", { country: "DK", currency: "EUR" });
+    await signUp("dk@example.com", {
+      country: "DK",
+      currency: "EUR",
+      timeZone: "UTC",
+    });
     const [org] = await testDb.db
       .select()
       .from(organisations)
@@ -128,7 +132,10 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
   it.each([
     ["without a country", { currency: "EUR" }],
     ["without a currency", { country: "GR" }],
-    ["with an unknown country", { country: "XX", currency: "EUR" }],
+    [
+      "with an unknown country",
+      { country: "XX", currency: "EUR", timeZone: "UTC" },
+    ],
   ])("refuses a sign-up %s and leaves no user", async (label, company) => {
     const email = `${label.replaceAll(" ", "-")}@example.com`;
     await expect(signUp(email, company)).rejects.toMatchObject({

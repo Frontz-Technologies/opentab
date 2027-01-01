@@ -89,6 +89,7 @@ function ctx(
     actor: { kind: "agent", threadId: null },
     countryCode: "GR",
     baseCurrency: over.baseCurrency ?? "EUR",
+    timeZone: "Europe/Athens",
     locale: "en",
     now: () => new Date("2026-12-10T12:00:00Z"),
     db,
