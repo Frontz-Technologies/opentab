@@ -18,7 +18,6 @@ import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
-import { ignoreStillUnmatched } from "./ignore-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";

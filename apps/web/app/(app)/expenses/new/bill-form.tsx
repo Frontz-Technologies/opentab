@@ -183,7 +183,6 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
   const tForm = useTranslations("saleForm");
-  const router = useRouter();
   const { saving, receipt } = form;
   const uploadingText = receipt.uploading ? t("uploading") : t("save");
   return (

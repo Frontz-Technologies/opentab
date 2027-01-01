@@ -2,7 +2,7 @@
 // Skipped unless REDIS_URL is reachable; dedup and locking live in BullMQ.
 
 import { describe, it, expect, afterAll, vi } from "vitest";
-import { Queue, Worker } from "bullmq";
+import { Worker } from "bullmq";
 import IORedis from "ioredis";
 
 const url = process.env.REDIS_URL;

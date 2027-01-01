@@ -17,7 +17,7 @@ import {
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
+import { storedRecord } from "./helpers/bill-matching-fixtures";
 
 const enabled = process.env.TENANCY_PG === "1";
 

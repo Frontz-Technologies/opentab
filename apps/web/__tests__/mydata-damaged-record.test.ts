@@ -26,7 +26,6 @@ import {
   invoice,
   page,
   refuseStoring,
-  token,
 } from "./helpers/mydata-sync-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 

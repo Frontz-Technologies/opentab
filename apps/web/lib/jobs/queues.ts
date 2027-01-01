@@ -1,6 +1,5 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import { createLogger } from "../logging";
 import {
   ENQUEUE_DEADLINE_MS,
   QueueUnavailableError,
@@ -8,8 +7,6 @@ import {
 } from "./deadline";
 import { getFailFastRedis, requireRedisUrl, waitForReady } from "../redis";
 import { QUEUE, type QueueName, type JobPayload } from "./types";
-
-const log = createLogger("jobs");
 
 // Shared by workers and schedulers in worker.ts. maxRetriesPerRequest: null
 // makes BullMQ wait for Redis forever; lazy so importing never connects.

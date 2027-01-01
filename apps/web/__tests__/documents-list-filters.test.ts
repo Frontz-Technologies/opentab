@@ -30,7 +30,6 @@ describe("document list rows", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
-  let linkedExpenseId: string;
   let uploadedExpenseId: string;
 
   beforeAll(async () => {
@@ -49,7 +48,6 @@ describe("document list rows", () => {
       expenseDate: "2026-02-10",
       fromTaxOffice: true,
     });
-    linkedExpenseId = linked.id;
     const uploaded = await seedBill(db, orgId, {
       expenseDate: "2026-03-10",
     });

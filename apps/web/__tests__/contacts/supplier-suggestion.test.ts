@@ -4,7 +4,7 @@ import {
   type TestDatabase,
   testOrg,
 } from "@opentab/db/test-utils";
-import { contacts, organisations } from "@opentab/db/schema";
+import { organisations } from "@opentab/db/schema";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { insertContact } from "../helpers/contact-tax";
 

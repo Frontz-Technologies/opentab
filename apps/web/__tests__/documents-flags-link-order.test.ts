@@ -103,7 +103,7 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, type AfterLink } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */

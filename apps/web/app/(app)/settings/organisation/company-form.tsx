@@ -37,9 +37,6 @@ const MONTHS = [
   "December",
 ];
 
-const selectClass =
-  "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface focus:outline-none focus:bg-surface-container-high transition-colors appearance-none cursor-pointer";
-
 export interface CompanyFormData {
   name: string;
   defaultCurrency: string;

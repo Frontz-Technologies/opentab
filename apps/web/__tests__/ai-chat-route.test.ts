@@ -251,8 +251,6 @@ function send(message: unknown, id = threadId) {
   return post({ id, message });
 }
 
-type StoredPart = Record<string, unknown>;
-
 /** A refused request never streams from any model it may have set up. */
 function expectModelNotRun() {
   const streamed = createChatModelMock.mock.results.flatMap(

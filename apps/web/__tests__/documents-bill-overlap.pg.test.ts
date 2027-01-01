@@ -21,7 +21,7 @@ import type { Db } from "@opentab/db";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { lockDocuments, recordPayment } from "@/lib/books";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
+import { storedRecord } from "./helpers/bill-matching-fixtures";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";

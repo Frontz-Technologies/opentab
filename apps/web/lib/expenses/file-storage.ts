@@ -1,10 +1,5 @@
 import { createLogger } from "@/lib/logging";
-import {
-  putObject,
-  isOrgStorageKey,
-  resolveLocalPath,
-  safeExtension,
-} from "@/lib/storage";
+import { putObject, resolveLocalPath, safeExtension } from "@/lib/storage";
 
 const log = createLogger("file-storage");
 

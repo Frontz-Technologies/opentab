@@ -13,7 +13,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   countryIntegrationSubmissions,
-  documentFlags,
   inboxItems,
   documentLines,
   type InboxItem,
@@ -114,8 +113,6 @@ const itemRows = async (documentId: string) =>
     lineTotal: (Number(l.netAmount) + Number(t.amount)).toFixed(2),
     description: l.description,
   }));
-const flagRows = () =>
-  db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
 beforeAll(async () => {
   const ctx = await createTestDb();
