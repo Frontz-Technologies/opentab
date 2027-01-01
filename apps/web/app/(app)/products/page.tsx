@@ -43,6 +43,7 @@ export default async function ProductsPage({
         .where(eq(products.orgId, session.org.id));
       return { allProducts, total };
     },
+    { readOnly: true },
   );
 
   return (

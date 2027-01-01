@@ -27,6 +27,7 @@ export default async function EditProductPage({
         .from(products)
         .where(and(eq(products.id, id), eq(products.orgId, session.org.id)))
         .limit(1),
+    { readOnly: true },
   );
 
   if (!product) notFound();
