@@ -5,9 +5,6 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
-vi.mock("@/lib/db", () => ({
-  db: { select: () => ({ from: () => ({ where: async () => [] }) }) },
-}));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u" },

@@ -5,7 +5,9 @@ import {
   inArray,
   isNull,
   ne,
+  not,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import {
@@ -14,15 +16,17 @@ import {
   paymentAllocations,
   payments,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { MovedPayment } from "@/lib/books";
 import { savedPaymentDemand } from "./incomplete";
 
 /** The live payments of a bill. */
 const livePayments = (db: Db, orgId: string, billId: string) =>
   db
-    .select({ origin: payments.origin, proof: payments.proof })
+    .select({ id: payments.id, origin: payments.origin, proof: payments.proof })
     .from(payments)
     .innerJoin(
       paymentAllocations,
@@ -95,7 +99,7 @@ export async function raisePaymentDoubt(
       kind: DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED,
       documentId: billId,
       inboxItemId: rowId,
-      detailJson: { quote: live[0].proof },
+      detailJson: { quote: live[0].proof, paymentId: live[0].id },
     })
     .onConflictDoNothing();
 }
@@ -105,12 +109,29 @@ export async function raiseDoubtsAfterMerge(
   db: Db,
   orgId: string,
   billId: string,
+  moved: MovedPayment | null,
 ): Promise<void> {
+  // The doubt asks about the same money under its new id; a dismissed one too.
+  if (moved) {
+    await db
+      .update(documentFlags)
+      .set({
+        detailJson: sql`jsonb_set(${documentFlags.detailJson}, '{paymentId}', to_jsonb(${moved.to}::text))`,
+      })
+      .where(
+        and(
+          eq(documentFlags.orgId, orgId),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED),
+          sql`${documentFlags.detailJson}->>'paymentId' = ${moved.from}`,
+        ),
+      );
+  }
   const rows = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
     .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, billId)))
     .orderBy(inboxItems.id);
+  await closeStaleDoubts(db, orgId);
   for (const { id } of rows) await raisePaymentDoubt(db, orgId, id, billId);
 }
 
@@ -171,37 +192,6 @@ export async function mergePayments(
   return { quotes, bothTyped };
 }
 
-/** For each bill, the payment a file's words made: what "Undo" on a card takes back. */
-export async function filePayments(
-  db: Db,
-  orgId: string,
-  billIds: string[],
-): Promise<Map<string, string>> {
-  if (billIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      billId: paymentAllocations.documentId,
-      paymentId: payments.id,
-    })
-    .from(payments)
-    .innerJoin(
-      paymentAllocations,
-      and(
-        eq(paymentAllocations.orgId, payments.orgId),
-        eq(paymentAllocations.paymentId, payments.id),
-      ),
-    )
-    .where(
-      and(
-        eq(payments.orgId, orgId),
-        inArray(paymentAllocations.documentId, billIds),
-        eq(payments.origin, "file"),
-        isNull(payments.voidedAt),
-      ),
-    );
-  return new Map(rows.map((r) => [r.billId, r.paymentId]));
-}
-
 /** The payments that stand on each of these expenses, oldest first. */
 export async function standingPayments(
   db: Db,
@@ -235,6 +225,39 @@ export async function standingPayments(
     .orderBy(payments.paidOn, payments.createdAt);
 }
 
+/**
+ * Closes the doubts whose payment is undone. Call it after a void, in the same
+ * transaction: the bills are still locked, so a link raising one has committed.
+ */
+export async function closeStaleDoubts(db: Db, orgId: string): Promise<void> {
+  // Locked in id order, so two transactions cannot take the same ones crosswise.
+  const stale = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        not(doubtStillStands(db, orgId)),
+      ),
+    )
+    .orderBy(documentFlags.id)
+    .for("update");
+  if (stale.length === 0) return;
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        inArray(
+          documentFlags.id,
+          stale.map((f) => f.id),
+        ),
+      ),
+    );
+}
+
 /** A doubt is about a payment: once that is undone, its card has nothing to ask. */
 export const doubtStillStands = (db: Db, orgId: string): SQL =>
   or(
@@ -254,7 +277,7 @@ export const doubtStillStands = (db: Db, orgId: string): SQL =>
           and(
             eq(payments.orgId, orgId),
             eq(paymentAllocations.documentId, documentFlags.documentId),
-            eq(payments.origin, "file"),
+            sql`${payments.id}::text = ${documentFlags.detailJson}->>'paymentId'`,
             isNull(payments.voidedAt),
           ),
         ),

@@ -1,5 +1,6 @@
 import "server-only";
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
+import { inOrg } from "@/lib/tenancy";
 
 export interface MailboxAiState {
   /** Mail files would be sent to the provider now. */
@@ -28,7 +29,9 @@ function hostOf(url: string | null | undefined): string | null {
 export async function getMailboxAiState(
   orgId: string,
 ): Promise<MailboxAiState> {
-  const settings = await getAiSettings(orgId);
+  const settings = await inOrg({ orgId }, (db) => getAiSettings(orgId, db), {
+    readOnly: true,
+  });
   const allowed =
     isFeatureEnabled("extraction") &&
     (!settings || (settings.enabled && settings.receiptExtractionEnabled));

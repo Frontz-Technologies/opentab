@@ -18,8 +18,8 @@ const { dbHolder, failing, revenueCalls, logError } = vi.hoisted(() => ({
   failing: new Set<string>(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));

@@ -26,8 +26,8 @@ import { seedBill } from "./helpers/purchase-view";
 
 // `getVatReport` (the VAT page action) and `listExceptions` read the global
 // db and the session; both are pointed at the same PGlite database.
-vi.mock("@/lib/db", async () =>
-  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({

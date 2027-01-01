@@ -11,6 +11,7 @@ import { toSaleRow } from "@/lib/invoicing";
 import { can } from "@/lib/permissions";
 import { DEFAULT_PAGE_SIZE, clampPage, parsePage } from "@/lib/pagination";
 import type { SessionContext } from "@/lib/session";
+import { inOrg } from "@/lib/tenancy";
 import { SaleList } from "./sale-list";
 import { loadSaleList } from "./sale-load";
 import { saleChip } from "./sale-params";
@@ -56,9 +57,13 @@ export async function SaleListPage({
   const showMyData =
     kind !== "quote" &&
     isDirectSubmissionEnabled() &&
-    (await enabledIntegrations(ctx.db, session.org)).some(
-      (i) => i.kind === "mydata",
-    );
+    (
+      await inOrg(
+        { orgId: session.org.id, userId: session.user.id },
+        (db) => enabledIntegrations(db, session.org),
+        { readOnly: true },
+      )
+    ).some((i) => i.kind === "mydata");
   const copyById = Object.fromEntries(
     page.items.map((i) => [i.id, i.copyStatus]),
   );

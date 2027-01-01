@@ -19,8 +19,8 @@ import { setSharedDb } from "./helpers/shared-db-mock";
 
 // The P&L page action reads the global db and the session, so both are
 // replaced; the tool reads the same PGlite database through its context.
-vi.mock("@/lib/db", async () =>
-  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({

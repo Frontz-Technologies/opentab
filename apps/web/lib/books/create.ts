@@ -23,10 +23,15 @@ import {
 } from "./input";
 import { assertExemptionCodes, assertExemptionReasons } from "./exemption";
 import { assertHasLines } from "./state";
-import { DIRECTION, TYPE_CODE, isRecordStatus, type Kind } from "./kinds";
+import {
+  DIRECTION,
+  KIND_STATUSES,
+  TYPE_CODE,
+  isRecordStatus,
+  type Kind,
+} from "./kinds";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
-import { KIND_STATUSES } from "./transitions";
 import type { Totals } from "./totals";
 
 /** Header columns a caller may set; kind decides direction and type code. */

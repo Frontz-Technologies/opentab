@@ -43,9 +43,6 @@ vi.mock("@/lib/invoicing", () => ({
   loadInvoiceCredit: async () => null,
   toSaleRow: (d: { id: string }) => d,
 }));
-vi.mock("@/app/(app)/documents/user-number-format", () => ({
-  getUserNumberFormat: async () => "eu",
-}));
 // Records every table a query reads; each query resolves to an empty page.
 vi.mock("@/lib/db", () => {
   const chain = (): unknown =>

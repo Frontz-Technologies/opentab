@@ -70,7 +70,7 @@ export { getScorecard } from "./scorecard";
 export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
 export { searchDocuments, cleanSearchQuery } from "./search";
-export { standingPayments } from "./payment-doubt";
+export { closeStaleDoubts, standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions } from "./search";
 export { describeExceptions } from "./describe-exceptions";

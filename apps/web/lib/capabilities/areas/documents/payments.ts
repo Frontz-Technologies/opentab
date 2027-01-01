@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { closeStaleDoubts } from "@/lib/inbox";
 import {
   and,
   count,
@@ -215,6 +216,7 @@ export function paymentCapabilities(spec: { surfaces: readonly Surface[] }) {
       const { orgId } = ctx.principal;
       try {
         await voidPayment(ctx.db, { orgId, paymentId: id, now: ctx.now() });
+        await closeStaleDoubts(ctx.db, orgId);
         const view = await paymentOf(ctx.db, orgId, id);
         // Every document the payment paid gets its own history row.
         for (const share of view.allocations) {

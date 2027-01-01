@@ -170,13 +170,17 @@ export async function mergeSuggestedBills(
   let edited = false;
   return db
     .transaction(async (tx): Promise<ResolveFlagResult> => {
-      await mergeBills(tx, { orgId, ...ids, confirmed }, async () => {
-        // Read under the locks: an edit saved just now is seen.
-        edited = await amountsEditedByPerson(tx, orgId, ids.dropId);
-        if (edited) tx.rollback();
-        await moveWithin(tx, orgId, ids, afterLink);
-      });
-      await raiseDoubtsAfterMerge(tx, orgId, ids.keepId);
+      const moved = await mergeBills(
+        tx,
+        { orgId, ...ids, confirmed },
+        async () => {
+          // Read under the locks: an edit saved just now is seen.
+          edited = await amountsEditedByPerson(tx, orgId, ids.dropId);
+          if (edited) tx.rollback();
+          await moveWithin(tx, orgId, ids, afterLink);
+        },
+      );
+      await raiseDoubtsAfterMerge(tx, orgId, ids.keepId, moved);
       const closed = await closeFlag(
         tx,
         orgId,

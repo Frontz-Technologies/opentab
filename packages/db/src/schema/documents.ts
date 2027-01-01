@@ -21,83 +21,10 @@ import { documentSeries } from "./document-series";
 import { expenseCategories } from "./expense-categories";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
-
-// Kind rules the CHECKs spell out. The same lists live in apps/web/lib/books (kinds.ts,
-// transitions.ts); apps/web/__tests__/db/document-kind-lists.test.ts fails when
-// the lists in the CHECKs and in the code differ, in either direction.
-type KindRule = {
-  statuses: string[];
-  sale: boolean;
-  typeCode: string | null;
-  due: boolean;
-  validUntil: "required" | "optional" | "forbidden";
-  reason: "required" | "optional" | "forbidden";
-  numberAlways?: boolean;
-};
-
-const KIND_RULES: Record<string, KindRule> = {
-  invoice: {
-    statuses: ["draft", "issued", "void"],
-    sale: true,
-    typeCode: "380",
-    due: true,
-    validUntil: "forbidden",
-    reason: "forbidden",
-  },
-  credit_note: {
-    statuses: ["draft", "issued", "void"],
-    sale: true,
-    typeCode: "381",
-    due: false,
-    validUntil: "forbidden",
-    reason: "required",
-  },
-  debit_note: {
-    statuses: ["draft", "issued", "void"],
-    sale: true,
-    typeCode: "383",
-    due: true,
-    validUntil: "forbidden",
-    reason: "forbidden",
-  },
-  proforma: {
-    statuses: ["draft", "issued", "converted", "void"],
-    sale: true,
-    typeCode: "325",
-    due: false,
-    validUntil: "optional",
-    reason: "forbidden",
-  },
-  quote: {
-    statuses: ["draft", "sent", "accepted", "rejected", "converted"],
-    sale: true,
-    typeCode: null,
-    due: false,
-    validUntil: "required",
-    reason: "forbidden",
-    numberAlways: true,
-  },
-  bill: {
-    statuses: ["booked", "void"],
-    sale: false,
-    typeCode: "380",
-    due: true,
-    validUntil: "forbidden",
-    reason: "forbidden",
-  },
-  supplier_credit: {
-    statuses: ["booked", "void"],
-    sale: false,
-    typeCode: "381",
-    due: false,
-    validUntil: "forbidden",
-    reason: "optional",
-  },
-};
-
-const list = (values: string[]) => values.map((v) => `'${v}'`).join(", ");
+import { KIND_RULES, KINDS, quoted, type KindRule } from "../rules";
 
 const kindShape = (kind: string, r: KindRule): string => {
+  const sale = r.direction === "sale";
   const parts = [
     r.typeCode === null ? "type_code IS NULL" : `type_code = '${r.typeCode}'`,
     r.due ? null : "due_date IS NULL",
@@ -105,12 +32,12 @@ const kindShape = (kind: string, r: KindRule): string => {
     r.validUntil === "forbidden" ? "valid_until IS NULL" : null,
     r.numberAlways
       ? "number IS NOT NULL"
-      : r.sale
+      : sale
         ? "(number IS NOT NULL OR status = 'draft')"
         : null,
     r.reason === "required" ? "reason IS NOT NULL" : null,
     r.reason === "forbidden" ? "reason IS NULL AND reason_note IS NULL" : null,
-    r.sale
+    sale
       ? "category_id IS NULL AND (issuer = 'external' OR contact_id IS NOT NULL)"
       : "issuer = 'external'",
   ].filter((p): p is string => p !== null);
@@ -118,7 +45,7 @@ const kindShape = (kind: string, r: KindRule): string => {
 };
 
 const statusCase = `CASE kind ${Object.entries(KIND_RULES)
-  .map(([k, r]) => `WHEN '${k}' THEN status IN (${list(r.statuses)})`)
+  .map(([k, r]) => `WHEN '${k}' THEN status IN (${quoted(r.statuses)})`)
   .join(" ")} ELSE false END`;
 
 /** One booked record of any kind: invoice, credit note, quote, bill and the rest. */
@@ -246,18 +173,11 @@ export const documents = pgTable(
     uniqueIndex("document_import_idempotency_idx")
       .on(t.orgId, t.importIdempotencyKey)
       .where(sql`${t.importIdempotencyKey} IS NOT NULL`),
-    check(
-      "document_kind_valid",
-      sql.raw(`kind IN (${list(Object.keys(KIND_RULES))})`),
-    ),
+    check("document_kind_valid", sql.raw(`kind IN (${quoted(KINDS)})`)),
     check(
       "document_direction_matches_kind",
       sql.raw(
-        `direction = CASE WHEN kind IN (${list(
-          Object.entries(KIND_RULES)
-            .filter(([, r]) => !r.sale)
-            .map(([k]) => k),
-        )}) THEN 'purchase' ELSE 'sale' END`,
+        `direction = CASE WHEN kind IN (${quoted(KINDS.filter((k) => KIND_RULES[k].direction === "purchase"))}) THEN 'purchase' ELSE 'sale' END`,
       ),
     ),
     check("document_status_valid", sql.raw(statusCase)),

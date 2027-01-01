@@ -6,7 +6,6 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const rule = require("../../eslint-rules/no-shared-db-import.cjs");
-const listed: string[] = require("../../eslint-rules/legacy-shared-db-importers.json");
 
 const WEB_ROOT = path.resolve(__dirname, "..", "..");
 const at = (rel: string) => path.join(WEB_ROOT, rel);
@@ -36,11 +35,6 @@ ruleTester.run("no-shared-db-import", rule, {
       ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],
     ].map(([file, code]) => ({ code, filename: at(file) })),
     {
-      code: `export { db } from "@/lib/db"; import("@/lib/db");`,
-      filename: at(listed[0]),
-    },
-    { code: `import { db } from "@/lib/db";`, filename: at(listed[0]) },
-    {
       code: `import { db } from "@/lib/db";`,
       filename: at("lib/tenancy/pool.ts"),
     },
@@ -52,6 +46,10 @@ ruleTester.run("no-shared-db-import", rule, {
       code: `import { inOrg } from "@/lib/tenancy";`,
       filename: at("lib/new-module/index.ts"),
     },
+    ...["app/api/healthz/route.ts", "lib/auth-server.ts"].map((file) => ({
+      code: `import { db } from "@/lib/db";`,
+      filename: at(file),
+    })),
     // The bridge may import the pool.
     {
       code: `export { appDb as db } from "@/lib/tenancy/pool";`,
@@ -99,12 +97,6 @@ ruleTester.run("no-shared-db-import", rule, {
         errors: [{ messageId: "backupLookups" as const }],
       }),
     ),
-    // A legacy shared-db file gets no system access.
-    {
-      code: `import { system } from "@/lib/tenancy";`,
-      filename: at(listed[0]),
-      errors: [{ messageId: "systemLookups" as const }],
-    },
     ...[
       `import { db } from "@/lib/db";`,
       `import { db } from "../db";`,
@@ -132,5 +124,17 @@ describe("tenancy barrel", () => {
   it("does not export the system role", () => {
     const text = fs.readFileSync(at("lib/tenancy/index.ts"), "utf8");
     expect(text).not.toMatch(/system/);
+  });
+});
+
+describe("fixed shared-db importers", () => {
+  it("each still imports the shared db", () => {
+    const stale = Object.keys(rule.FIXED).filter((file) => {
+      const text = fs.readFileSync(at(file), "utf8");
+      return ![...text.matchAll(/from\s+["']([^"']+)["']/g)].some((m) =>
+        rule.isSharedDbSource(m[1], at(file)),
+      );
+    });
+    expect(stale).toEqual([]);
   });
 });

@@ -1,5 +1,4 @@
-import { KINDS, isRecordStatus, type Kind } from "./kinds";
-import { KIND_STATUSES } from "./transitions";
+import { KIND_STATUSES, KINDS, isRecordStatus, type Kind } from "./kinds";
 
 /** Sale kinds that count as revenue (the sign comes from SIGN). */
 export const REVENUE_KINDS: readonly Kind[] = [

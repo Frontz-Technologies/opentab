@@ -14,7 +14,7 @@ vi.mock("@/app/(app)/documents/exception-actions", () => ({
 
 import { cardLines } from "@/app/(app)/documents/todo-list";
 import { cardButtons, allowsAction } from "@/lib/inbox/card-actions";
-import { groupKey, sortByGroup } from "@/lib/inbox/group-exceptions";
+import { groupKey, groupRank } from "@/lib/inbox/group-exceptions";
 import type { ExceptionView } from "@/lib/inbox";
 
 type Messages = Record<string, unknown>;
@@ -55,6 +55,9 @@ const view = (over: Partial<ExceptionView> = {}) =>
     ...over,
   }) as ExceptionView;
 const fmt = { numberFormat: undefined, day: (d: string | null) => d };
+
+const sortByGroup = <T extends Parameters<typeof groupRank>[0]>(rows: T[]) =>
+  [...rows].sort((a, b) => groupRank(a) - groupRank(b));
 
 describe("suggested_match card", () => {
   it("SG-16 says which expense it may be, and nothing else", () => {
