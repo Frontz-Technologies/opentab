@@ -9,7 +9,6 @@ import {
   InvalidContentError,
   recordPayment,
   restoreDocument,
-  searchDocuments,
   softDeleteDocument,
   voidBill,
   type HeaderChanges,
@@ -21,7 +20,6 @@ import {
   documentActSchema,
   documentIdSchema,
   recordPaymentSchema,
-  searchDocumentsSchema,
   updateDocumentSchema,
   voidBillSchema,
   voidDocumentSchema,
@@ -33,7 +31,6 @@ import {
   type Capability,
   type Surface,
 } from "../../core/define";
-import { todayFor } from "../../core/context";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { makeDocument } from "./make";
@@ -42,7 +39,7 @@ import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
 import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { refreshOf } from "./refresh";
-import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
+import { queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import {
   AGENT_CREATES,
@@ -51,8 +48,9 @@ import {
   type OfferedKind,
 } from "./surfaces";
 import { saveEdit } from "./save-edit";
+import { searchBillsCap, searchCap } from "./search";
 import { PURCHASE_TEXTS, actDescription } from "./texts";
-import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
+import { detail, rowOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -118,45 +116,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   };
   return { kind, noun: kind.replace(/_/g, " "), surfaces, reads, writes, act };
 }
-type Kit = ReturnType<typeof kitFor>;
-
-function searchCap(k: Kit) {
-  const { kind, noun, reads } = k;
-  return defineCapability({
-    ...reads,
-    name: `search_${kind}s`,
-    operation: "search",
-    title: `Search ${noun}s`,
-    description: `Finds ${noun}s by number or name, status, contact and issue date, newest first. One page (limit up to 50) with the open balance of each and the total of the whole filter; pass nextCursor back as cursor for the next page.`,
-    input: searchDocumentsSchema,
-    output: z.object({
-      items: z.array(searchItem),
-      total: z.number().int(),
-      nextCursor: z.string().nullable(),
-    }),
-    handler: async (ctx, input) => {
-      try {
-        const page = await searchDocuments(ctx.db, {
-          ...input,
-          today: input.today ?? todayFor(ctx),
-          orgId: ctx.principal.orgId,
-          kind,
-        });
-        const words = await copyWords(ctx.db, ctx.principal.orgId, page.rows);
-        return {
-          items: page.rows.map((r, i) => ({
-            ...summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
-            copyStatus: words[i],
-          })),
-          total: page.total,
-          nextCursor: page.nextCursor,
-        };
-      } catch (e) {
-        throw translate(e, kind);
-      }
-    },
-  });
-}
+export type Kit = ReturnType<typeof kitFor>;
 
 function getCap(k: Kit) {
   const { kind, noun, reads } = k;
@@ -478,7 +438,7 @@ export function documentKindCapabilities(
   );
   if (actions.includes("delete")) idActs.push("restore");
   const caps: Capability[] = [
-    searchCap(k),
+    kind === "bill" ? searchBillsCap(k) : searchCap(k),
     getCap(k),
     createCap(k),
   ] as Capability[];

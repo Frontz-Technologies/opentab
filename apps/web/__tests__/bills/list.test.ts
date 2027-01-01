@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { expenseCategories, files } from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
+  attachFile,
   createBill,
   createDocument,
   createSale,
@@ -8,7 +11,9 @@ import {
   voidBill,
   type NewDocument,
 } from "@/lib/books";
-import { countBillNeeds, listBills } from "@/lib/expenses/bill-list";
+import { buildContext, execute } from "@/lib/capabilities";
+import { billState } from "@/app/(app)/expenses/bill-state";
+import { billSearchInput } from "@/app/(app)/expenses/bill-params";
 import { asApp, createOrg } from "../books/writer-fixtures";
 
 let db: TestDatabase;
@@ -55,6 +60,29 @@ const bill = (
     (made) => made.id,
   );
 
+async function attach(orgId: string, documentId: string) {
+  const [file] = await db
+    .insert(files)
+    .values({
+      orgId,
+      storageKey: randomUUID(),
+      sha256: randomUUID().replace(/-/g, "").repeat(2),
+      mimeType: "application/pdf",
+      size: 1,
+      originalName: "bill.pdf",
+      storedAt: new Date(),
+    })
+    .returning();
+  await run(orgId, (tx) =>
+    attachFile(tx, {
+      orgId,
+      documentId,
+      fileId: file.id,
+      provenance: "manual",
+    }),
+  );
+}
+
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   org = await createOrg(db);
@@ -93,15 +121,35 @@ afterAll(async () => {
   await teardown();
 });
 
-const page = (over: Partial<Parameters<typeof listBills>[2]> = {}) =>
-  run(org, (tx) => listBills(tx, org, { chip: "all", ...over }));
+type Search = Extract<
+  Awaited<ReturnType<typeof execute<"search_bills">>>,
+  { ok: true }
+>["data"];
+
+async function search(orgId: string, input: object = {}): Promise<Search> {
+  const ctx = buildContext({
+    principal: { orgId, userId: randomUUID(), role: "owner", demo: false },
+    countryCode: "GR",
+    baseCurrency: "EUR",
+    locale: "en",
+    timeZone: "UTC",
+    now: () => new Date("2026-12-20T12:00:00Z"),
+    db: db as unknown as Tx,
+  });
+  const result = await execute("search_bills", input, ctx);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.data;
+}
+/** The list the page asks for. */
+const page = (over: Partial<Parameters<typeof billSearchInput>[0]> = {}) =>
+  search(org, billSearchInput({ chip: "all", q: "", page: 1, ...over }));
 const idsOf = async (over: Parameters<typeof page>[0]) =>
-  (await page(over)).rows.map((r) => r.id);
+  (await page(over)).items.map((r) => r.id);
 
 describe("the expense list", () => {
   it("shows bills and credits of the organisation, newest first, without void ones", async () => {
-    const { rows, total } = await page();
-    expect(rows.map((r) => r.id)).toEqual([
+    const { items, total } = await page();
+    expect(items.map((r) => r.id)).toEqual([
       ids.open,
       ids.part,
       ids.paid,
@@ -111,8 +159,8 @@ describe("the expense list", () => {
   });
 
   it("gives what is open for a bill and nothing for a credit", async () => {
-    const { rows } = await page();
-    expect(rows.map((r) => [r.state, r.openBalance])).toEqual([
+    const { items } = await page();
+    expect(items.map((r) => [billState(r), r.openBalance])).toEqual([
       ["unpaid", "124.00"],
       ["partly_paid", "74.00"],
       ["paid", "0.00"],
@@ -124,7 +172,7 @@ describe("the expense list", () => {
     expect(await idsOf({ chip: "unpaid" })).toEqual([ids.open, ids.part]);
     expect(await idsOf({ chip: "paid" })).toEqual([ids.paid]);
     expect(await idsOf({ chip: "void" })).toEqual([ids.voided]);
-    expect((await page({ chip: "void" })).rows[0].state).toBe("void");
+    expect(billState((await page({ chip: "void" })).items[0])).toBe("void");
   });
 
   it("searches by supplier and number without case or accents", async () => {
@@ -133,26 +181,84 @@ describe("the expense list", () => {
     expect(await idsOf({ q: "%" })).toEqual([]);
   });
 
-  it("pages", async () => {
-    const second = await page({ limit: 1, offset: 1 });
-    expect([second.rows[0].id, second.total]).toEqual([ids.part, 4]);
+  it("pages by offset and by cursor, the later entry of one day first", async () => {
+    const third = await createOrg(db);
+    const made: string[] = [];
+    for (let i = 0; i < 27; i++) {
+      made.push(
+        await run(third, (tx) => createBill(tx, { document: doc(third) })).then(
+          (b) => b.id,
+        ),
+      );
+    }
+    const newestFirst = [...made].reverse();
+    const ids = (p: Search) => p.items.map((r) => r.id);
+    const first = await search(
+      third,
+      billSearchInput({ chip: "all", q: "", page: 1 }),
+    );
+    const second = await search(
+      third,
+      billSearchInput({ chip: "all", q: "", page: 2 }),
+    );
+    expect([...ids(first), ...ids(second)]).toEqual(newestFirst);
+    expect([first.total, second.total, second.needsCounts.any]).toEqual([
+      27, 27, 27,
+    ]);
+    const next = await search(third, { cursor: first.nextCursor, limit: 25 });
+    expect(ids(next)).toEqual(ids(second));
   });
 
-  it("counts what still needs a fix and lists only those", async () => {
-    const counts = await run(org, (tx) => countBillNeeds(tx, org));
-    expect(counts).toEqual({ any: 4, receipt: 4, category: 4, vat: 0 });
-    const { rows } = await page({ needs: "receipt" });
-    expect(rows.map((r) => r.needs)).toEqual(
-      Array(4).fill(["receipt", "category"]),
-    );
-    expect(await idsOf({ needs: "vat" })).toEqual([]);
+  it("counts what still needs a fix, whatever the filter", async () => {
+    const { needsCounts } = await page({ chip: "paid", q: "nothing" });
+    expect(needsCounts).toEqual({ any: 4, receipt: 4, category: 4, vat: 0 });
+  });
+
+  it("lists only what needs each fix", async () => {
+    const third = await createOrg(db);
+    const [category] = await db
+      .insert(expenseCategories)
+      .values({ orgId: third, groupCode: "other", code: "rent", name: "Rent" })
+      .returning();
+    const make = (over: Partial<NewDocument>, price?: string) =>
+      run(third, (tx) =>
+        createBill(tx, { document: doc(third, over, price) }),
+      ).then((b) => b.id);
+    const filed = { categoryId: category.id };
+    const noFile = await make({ ...filed, issueDate: "2026-12-03" });
+    const noCategory = await make({ issueDate: "2026-12-02" });
+    const noVat = await make({
+      ...filed,
+      issueDate: "2026-12-01",
+      content: {
+        mode: "computed",
+        lines: [{ name: "Fee", quantity: "1", unitPrice: "10", taxes: [] }],
+      },
+    });
+    for (const documentId of [noCategory, noVat]) {
+      await attach(third, documentId);
+    }
+    const listed = async (needs: "any" | "receipt" | "category" | "vat") => {
+      const found = await search(third, { needs });
+      expect(found.total).toBe(found.needsCounts[needs]);
+      return found.items.map((r) => [r.id, r.needs]);
+    };
+    expect(await listed("receipt")).toEqual([[noFile, ["receipt"]]]);
+    expect(await listed("category")).toEqual([[noCategory, ["category"]]]);
+    expect(await listed("vat")).toEqual([[noVat, ["vat"]]]);
+    expect((await listed("any")).map(([id]) => id)).toEqual([
+      noFile,
+      noCategory,
+      noVat,
+    ]);
+    expect((await search(third)).items[0].categoryName).toBe("Rent");
   });
 
   it("shows nothing of another organisation", async () => {
-    const theirs = await run(other, (tx) =>
-      listBills(tx, other, { chip: "all" }),
-    );
+    const theirs = await search(other);
     expect(theirs.total).toBe(1);
+    expect(theirs.needsCounts.any).toBe(1);
+    expect(theirs.items.map((r) => r.id)).not.toContain(ids.open);
   });
 });
 
@@ -175,10 +281,8 @@ describe("the state of an expense", () => {
         document: doc(third, { issueDate: "2026-12-01" }, "0"),
       }),
     );
-    const { rows } = await run(third, (tx) =>
-      listBills(tx, third, { chip: "all" }),
-    );
-    const states = new Map(rows.map((r) => [r.id, r.state]));
+    const { items } = await search(third);
+    const states = new Map(items.map((r) => [r.id, billState(r)]));
     expect(states.get(settled.id)).toBe("credited");
     expect(states.get(free.id)).toBe("nothing_due");
   });
@@ -192,9 +296,7 @@ describe("searching expenses", () => {
         document: doc(third, { notes: "Συνδρομή γραφείου" }),
       }),
     );
-    const { rows } = await run(third, (tx) =>
-      listBills(tx, third, { chip: "all", q: "συνδρομη" }),
-    );
-    expect(rows.map((r) => r.id)).toEqual([made.id]);
+    const { items } = await search(third, { query: "συνδρομη" });
+    expect(items.map((r) => r.id)).toEqual([made.id]);
   });
 });

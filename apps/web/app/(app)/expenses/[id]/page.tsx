@@ -20,7 +20,7 @@ import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
 import { activeCategories } from "../active-categories";
-import { BILL_STATE_COLORS } from "../bill-state";
+import { BILL_STATE_COLORS, billState } from "../bill-state";
 import { BillCreditLinks } from "./bill-credit-links";
 import { BillFacts, BillNotices } from "./bill-facts";
 import { BillFiles } from "./bill-files";
@@ -30,7 +30,6 @@ import { ExpensePdfStatus } from "./expense-pdf-status";
 import { PaidQuestion } from "./paid-question";
 import { formatDay } from "@/app/(app)/documents/format-day";
 import { SaveSupplierBanner } from "./save-supplier-banner";
-import { billState } from "@/lib/expenses/bill-list";
 
 async function Notes({ bill }: { bill: BillDetail }) {
   const t = await getTranslations("expenses");
@@ -88,7 +87,7 @@ export default async function ExpenseDetailPage({
     ? await activeCategories(orgId, session.org.countryCode)
     : undefined;
   const supplier = bill.contactName ?? bill.counterpartyName;
-  const state = billState(bill, () => bill.paymentState ?? "unpaid");
+  const state = billState(bill);
 
   return (
     <div className="p-6 space-y-6">

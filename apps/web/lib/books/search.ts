@@ -1,4 +1,16 @@
-import { and, count, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   contacts,
@@ -22,19 +34,23 @@ import { KIND_STATUSES, allowedActions } from "./transitions";
 export type SearchInput = {
   orgId: string;
   kind: Kind;
+  /** Kinds listed along with `kind`; a `view` keeps to `kind`. */
+  alsoKinds?: readonly Kind[];
+  /** A condition on `document` from a module above this one. */
+  where?: SQL;
   status?: string;
   contactId?: string;
-  /** Part of the number, the counterparty's name or the contact's name; case and accents do not matter. */
+  /** Part of the number, a name or, on a purchase, the notes; case and accents do not matter. */
   query?: string;
   /** Issue date range, both ends included. */
   from?: string;
   to?: string;
   /**
-   * `draft`; `open` (issued or booked, something left to pay, not overdue); `paid`
+   * `draft`; `unpaid` (issued or booked, something left to pay); `open` (unpaid, not overdue); `paid`
    * (a payment was made and nothing is left); `overdue` (something left, due before `today`).
    * Whole-list filters in SQL, with the same open balance as `get`.
    */
-  view?: "draft" | "open" | "paid" | "overdue";
+  view?: "draft" | "unpaid" | "open" | "paid" | "overdue";
   /** The organisation's day (YYYY-MM-DD); `open` and `overdue` need it. */
   today?: string;
   /** Rows to skip; not together with `cursor`. */
@@ -59,6 +75,7 @@ function viewFilter({ view, today, kind }: SearchInput) {
   if (view === "paid") {
     return sql`${counted} and ${documents.payableTotal} > 0 and ${documents.paidTotal} > 0 and ${open} = 0`;
   }
+  if (view === "unpaid") return sql`${counted} and ${open} > 0`;
   if (!today || !DAY.test(today))
     throw new InvalidSearchError("today_required");
   const late = sql`${documents.dueDate} < ${today}::date`;
@@ -114,7 +131,10 @@ function filterOf(input: SearchInput) {
   return and(
     eq(documents.orgId, orgId),
     eq(documents.direction, DIRECTION[kind]),
-    eq(documents.kind, kind),
+    inArray(documents.kind, [
+      kind,
+      ...((!input.view && input.alsoKinds) || []),
+    ]),
     isNull(documents.deletedAt),
     input.status ? eq(documents.status, input.status) : undefined,
     viewFilter(input),
@@ -126,8 +146,10 @@ function filterOf(input: SearchInput) {
           matches(documents.number),
           matches(documents.counterpartyName),
           matches(contacts.displayName),
+          DIRECTION[kind] === "purchase" ? matches(documents.notes) : undefined,
         )
       : undefined,
+    input.where,
   );
 }
 
@@ -148,17 +170,21 @@ async function searchTotal(db: Db, input: SearchInput) {
 
 /**
  * One page (and one more row, to know whether another follows) of the
- * documents of one kind, newest issue date first (id breaks a tie), with the
- * contact's name and each row's credits as a correlated subquery. The
+ * documents, newest issue date first (a purchase entered later, then the id,
+ * breaks a tie), with the contact's name and each row's credits as a correlated subquery. The
  * organisation is in every join, so each lookup uses an index.
  */
 export function searchQuery(db: Db, input: SearchInput) {
   const filter = filterOf(input);
   if (input.offset && input.cursor) throw new InvalidSearchError("bad_cursor");
   const at = input.cursor ? decode(input.cursor) : null;
-  const after = at
-    ? sql`(${documents.issueDate}, ${documents.id}) < (${at[0]}, ${at[1]})`
-    : undefined;
+  const purchases = DIRECTION[input.kind] === "purchase";
+  // The cursor names a row, so its creation time is read back at full precision.
+  const after = !at
+    ? undefined
+    : purchases
+      ? sql`(${documents.issueDate}, ${documents.createdAt}, ${documents.id}) < (${at[0]}, (select c.created_at from document c where c.org_id = ${input.orgId} and c.id = ${at[1]}), ${at[1]})`
+      : sql`(${documents.issueDate}, ${documents.id}) < (${at[0]}, ${at[1]})`;
   return db
     .select({
       doc: documents,
@@ -170,7 +196,11 @@ export function searchQuery(db: Db, input: SearchInput) {
     .from(documents)
     .leftJoin(contacts, join)
     .where(and(filter, after))
-    .orderBy(desc(documents.issueDate), desc(documents.id))
+    .orderBy(
+      desc(documents.issueDate),
+      ...(purchases ? [desc(documents.createdAt)] : []),
+      desc(documents.id),
+    )
     .limit(Math.min(Math.max(input.limit ?? 20, 1), 100) + 1)
     .offset(input.offset ?? 0);
 }

@@ -4,18 +4,13 @@ import { getTranslations } from "next-intl/server";
 import { FolderTree, Plus, Upload } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { countBillNeeds, listBills } from "@/lib/expenses/bill-list";
+import { runAction } from "@/lib/capabilities";
 import { can } from "@/lib/permissions";
-import {
-  clampPage,
-  DEFAULT_PAGE_SIZE,
-  paginationOffset,
-} from "@/lib/pagination";
+import { clampPage, DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getSession } from "@/lib/session";
-import { inOrg } from "@/lib/tenancy";
 import { activeCategories } from "./active-categories";
 import { BillList } from "./bill-list";
-import { billParams } from "./bill-params";
+import { billParams, billSearchInput } from "./bill-params";
 import { NeedsBar } from "./needs-bar";
 
 const LINK =
@@ -31,27 +26,24 @@ export default async function ExpensesPage({
 
   const t = await getTranslations("expenses");
   const params = billParams(await searchParams);
-  const orgId = session.org.id;
-  const tenant = { orgId, userId: session.user.id };
-  const load = (page: number) =>
-    inOrg(tenant, async (db) => ({
-      list: await listBills(db, orgId, {
-        ...params,
-        offset: paginationOffset(page),
-        limit: DEFAULT_PAGE_SIZE,
-      }),
-      counts: await countBillNeeds(db, orgId),
-    }));
+  const load = async (page: number) => {
+    const result = await runAction(
+      "search_bills",
+      billSearchInput({ ...params, page }),
+    );
+    if (!result.ok) throw new Error(`search_bills: ${result.error.code}`);
+    return result.data;
+  };
 
-  let { list, counts } = await load(params.page);
+  let list = await load(params.page);
   // A fix can empty the last page: show the last page that still has rows.
   const page = clampPage(params.page, list.total);
-  if (page !== params.page) ({ list, counts } = await load(page));
+  if (page !== params.page) list = await load(page);
 
   const canWrite = can(session.role, "books.write");
   const categories =
     params.needs && canWrite
-      ? await activeCategories(orgId, session.org.countryCode)
+      ? await activeCategories(session.org.id, session.org.countryCode)
       : undefined;
 
   return (
@@ -94,10 +86,10 @@ export default async function ExpensesPage({
         }
       />
       <div className="px-6 py-6">
-        <NeedsBar params={params} counts={counts} />
+        <NeedsBar params={params} counts={list.needsCounts} />
         <BillList
           key={`${params.chip}:${params.q}:${params.needs}`}
-          rows={list.rows}
+          rows={list.items}
           params={{ ...params, page }}
           baseCurrency={session.org.defaultCurrency}
           canWrite={canWrite}

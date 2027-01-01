@@ -80,7 +80,6 @@ const ALLOWED = [
   "ai > session",
   "books > entities",
   "demo > auth-server",
-  "expenses > inbox",
   "inbox > country",
   "mailbox > country",
   "permissions > session",

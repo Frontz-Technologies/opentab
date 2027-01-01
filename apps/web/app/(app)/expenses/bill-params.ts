@@ -3,6 +3,7 @@ import {
   type BillChip,
   type BillNeedFilter,
 } from "@/lib/expenses/bill-chips";
+import { DEFAULT_PAGE_SIZE, paginationOffset } from "@/lib/pagination";
 
 export interface BillListParams {
   chip: BillChip;
@@ -30,7 +31,28 @@ export function billParams(raw: Raw): BillListParams {
     chip: BILL_CHIPS.find((c) => c === status) ?? "all",
     ...(needs && { needs }),
     q: (first(raw.q) ?? "").trim().slice(0, 100),
-    page: Math.max(1, Math.floor(Number(first(raw.page)) || 1)),
+    page: Math.min(
+      Math.max(1, Math.floor(Number(first(raw.page)) || 1)),
+      100_000,
+    ),
+  };
+}
+
+const CHIP_FILTERS = {
+  all: { status: "booked" },
+  unpaid: { view: "unpaid" },
+  paid: { view: "paid" },
+  void: { status: "void" },
+} as const;
+
+/** The input of `search_bills` for one page of the list. */
+export function billSearchInput({ chip, needs, q, page }: BillListParams) {
+  return {
+    ...CHIP_FILTERS[chip],
+    ...(needs && { needs }),
+    ...(q && { query: q }),
+    limit: DEFAULT_PAGE_SIZE,
+    offset: paginationOffset(page),
   };
 }
 

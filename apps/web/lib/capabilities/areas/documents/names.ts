@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { ActionName, Kind } from "@/lib/books";
 import type { OfferedKind } from "./surfaces";
 import type { paymentView } from "./payments";
+import type { billSearchOutput } from "./search";
 import type { detail, searchItem } from "./view";
 
 type IdActs<K extends Kind> =
@@ -39,19 +40,21 @@ export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
     ? { invoiceId: string; created: boolean }
     : N extends "search_payments"
       ? { items: z.infer<typeof paymentView>[]; total: number }
-      : N extends `search_${Kind}s`
-        ? {
-            items: z.infer<typeof searchItem>[];
-            total: number;
-            nextCursor: string | null;
-          }
-        : N extends "get_payment" | "void_payment"
-          ? z.infer<typeof paymentView>
-          : N extends `record_payment_${string}`
-            ? z.infer<typeof detail> & {
-                paymentId: string;
-                notice: "payer_differs" | null;
-              }
-            : N extends `create_${string}`
-              ? z.infer<typeof detail> & { replayed: boolean }
-              : z.infer<typeof detail>;
+      : N extends "search_bills"
+        ? z.infer<typeof billSearchOutput>
+        : N extends `search_${Kind}s`
+          ? {
+              items: z.infer<typeof searchItem>[];
+              total: number;
+              nextCursor: string | null;
+            }
+          : N extends "get_payment" | "void_payment"
+            ? z.infer<typeof paymentView>
+            : N extends `record_payment_${string}`
+              ? z.infer<typeof detail> & {
+                  paymentId: string;
+                  notice: "payer_differs" | null;
+                }
+              : N extends `create_${string}`
+                ? z.infer<typeof detail> & { replayed: boolean }
+                : z.infer<typeof detail>;

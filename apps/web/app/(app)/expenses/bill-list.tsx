@@ -10,12 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { BILL_CHIPS } from "@/lib/expenses/bill-chips";
-import type { BillRow } from "@/lib/expenses/bill-list";
+import type { CapabilityOutput } from "@/lib/capabilities";
 import type { ExpenseIssueKind } from "@/lib/inbox";
 import type { CategoryOption } from "../documents/category-picker";
 import { billHref, type BillListParams } from "./bill-params";
-import { BILL_STATE_COLORS } from "./bill-state";
+import { BILL_STATE_COLORS, billState } from "./bill-state";
 import { ExpenseFixes } from "./expense-fixes";
+
+export type BillRow = CapabilityOutput<"search_bills">["items"][number];
 
 interface Props {
   rows: BillRow[];
@@ -47,7 +49,7 @@ function Total({
 }) {
   return (
     <MoneyWithBase
-      amount={row.total}
+      amount={row.totals.payableTotal}
       currencyCode={row.currencyCode}
       exchangeRate={row.exchangeRate}
       baseCurrency={baseCurrency}
@@ -60,14 +62,15 @@ function Total({
 /** The state, and under it what is still open when that is not the whole total. */
 function State({ row, baseCurrency }: { row: BillRow; baseCurrency: string }) {
   const t = useTranslations("expenses");
+  const state = billState(row);
   const partly =
     row.openBalance !== null &&
     Number(row.openBalance) > 0 &&
-    Number(row.openBalance) !== Number(row.total);
+    Number(row.openBalance) !== Number(row.totals.payableTotal);
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
-      <Badge className={BILL_STATE_COLORS[row.state]} variant="outline">
-        {t(`state.${row.state}`)}
+      <Badge className={BILL_STATE_COLORS[state]} variant="outline">
+        {t(`state.${state}`)}
       </Badge>
       {row.paidByFile && (
         <span data-testid="paid-by-file" className="text-xs text-on-surface/60">
@@ -168,7 +171,7 @@ function Filters({ params }: { params: BillListParams }) {
 function useRowTexts() {
   const t = useTranslations("expenses");
   return (row: BillRow) => ({
-    supplier: row.supplier ?? t("noSupplier"),
+    supplier: row.contactName ?? row.counterpartyName ?? t("noSupplier"),
     href: `/expenses/${row.id}`,
   });
 }
