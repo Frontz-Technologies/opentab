@@ -146,7 +146,8 @@
         "basis": "{amounts}, por {field}",
         "amounts": {
           "gross_incl_vat": "importes con IVA",
-          "net_excl_vat": "importes sin IVA"
+          "net_excl_vat": "importes sin IVA",
+          "vat_amounts": "importes de IVA"
         },
         "dateField": {
           "issue_date": "fecha de emisión",

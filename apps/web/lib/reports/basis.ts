@@ -2,12 +2,11 @@ import { PURCHASE_KINDS, REVENUE_KINDS, type Kind } from "@/lib/books";
 import { OWED_KINDS, statusesOf } from "./document-sql";
 
 /** What the report queries count, built from the constants their SQL uses. The tool catalogue reads it. */
-
 export type ReportBasis = {
   /** Column that decides which period a document falls in. */
   dateField: "issue_date" | "due_date";
-  /** `gross_incl_vat` is the open balance for unpaid invoices. */
-  amounts: "gross_incl_vat" | "net_excl_vat";
+  /** `gross_incl_vat` is the open balance for unpaid invoices; `vat_amounts` is VAT itself. */
+  amounts: "gross_incl_vat" | "net_excl_vat" | "vat_amounts";
   /** Document kinds counted, and the statuses in which they count. */
   kinds: Kind[];
   statuses: string[];
@@ -31,6 +30,16 @@ export const REVENUE_BASIS: ReportBasis = {
   amounts: "net_excl_vat",
   creditNotes: "netted",
   creditNoteStatuses: statusesOf(["credit_note"]),
+  conversion: "exchange_rate_stored_on_each_document",
+};
+
+/** Basis of the VAT position: sales and purchases, each credit note subtracted. */
+export const VAT_BASIS: ReportBasis = {
+  ...counted([...REVENUE_KINDS, ...PURCHASE_KINDS]),
+  dateField: "issue_date",
+  amounts: "vat_amounts",
+  creditNotes: "netted",
+  creditNoteStatuses: statusesOf(["credit_note", "supplier_credit"]),
   conversion: "exchange_rate_stored_on_each_document",
 };
 
@@ -58,13 +67,20 @@ export function expenseBasis(reclaimsVat: boolean): ReportBasis {
 
 /** One-line plain text of a basis, for tool descriptions. */
 export function describeBasis(basis: ReportBasis): string {
-  const amounts =
-    basis.amounts === "gross_incl_vat" ? "including VAT" : "excluding VAT";
+  const vat = basis.amounts === "vat_amounts";
+  const amounts = vat
+    ? "VAT amounts per rate"
+    : basis.amounts === "gross_incl_vat"
+      ? "including VAT"
+      : "excluding VAT";
   const credits =
     basis.creditNotes === "netted"
       ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted; a void invoice counts only when credit notes cover it in full`
       : basis.creditNotes === "negative_expenses"
         ? "supplier credit notes are expenses with negative amounts and are subtracted"
         : `credit notes (${basis.creditNoteStatuses.join(", ")}) reduce each invoice's open balance, never below zero; a fully credited invoice is not listed`;
-  return `Amounts are ${amounts}; counted: ${basis.kinds.join(", ")} in status ${basis.statuses.join(", ")}; dated by ${basis.dateField}; ${credits}.`;
+  const dated = vat
+    ? "Sales and purchases are dated by issue date."
+    : `dated by ${basis.dateField};`;
+  return `Amounts are ${amounts}; counted: ${basis.kinds.join(", ")} in status ${basis.statuses.join(", ")}; ${dated} ${credits}.`;
 }

@@ -70,15 +70,18 @@ export const metaSchema = z.object({
   asOfDate: z.iso.date(),
   timeZone: z.string(),
   currency: z.string().length(3),
-  basis: z.object({
-    dateField: z.enum(["issue_date", "due_date"]),
-    amounts: z.enum(["gross_incl_vat", "net_excl_vat"]),
-    kinds: z.array(z.string()),
-    statuses: z.array(z.string()),
-    creditNotes: z.enum(["netted", "reduce_balance", "negative_expenses"]),
-    creditNoteStatuses: z.array(z.string()),
-    conversion: z.literal("exchange_rate_stored_on_each_document"),
-  }),
+  /** Null for a tool whose output is no total by a date. */
+  basis: z
+    .object({
+      dateField: z.enum(["issue_date", "due_date"]),
+      amounts: z.enum(["gross_incl_vat", "net_excl_vat", "vat_amounts"]),
+      kinds: z.array(z.string()),
+      statuses: z.array(z.string()),
+      creditNotes: z.enum(["netted", "reduce_balance", "negative_expenses"]),
+      creditNoteStatuses: z.array(z.string()),
+      conversion: z.literal("exchange_rate_stored_on_each_document"),
+    })
+    .nullable(),
   sources: z
     .array(
       z.object({
@@ -120,10 +123,10 @@ async function oldestSync(ctx: ExecutionContext): Promise<string | null> {
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
 }
 
-/** Meta block for a tool output. `basis` comes from the reports module. */
+/** Meta block for a tool output. `basis` comes from the reports module, or is null. */
 export async function buildMeta(
   ctx: ExecutionContext,
-  basis: ReportBasis,
+  basis: ReportBasis | null,
   sources: MetaSource[],
   sourceCount: number = sources.length,
   caveats: CaveatCode[] = [],

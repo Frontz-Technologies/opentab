@@ -368,7 +368,7 @@ describe("generic card", () => {
   });
 
   it("shows the amounts basis only on cards about amounts", () => {
-    const basis = /by (expense|issue) date/;
+    const basis = /by issue date/;
     for (const [tool, out] of [
       ["get_sync_status", sync],
       ["search_documents", search],

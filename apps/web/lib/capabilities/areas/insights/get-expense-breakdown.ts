@@ -77,7 +77,7 @@ export const getExpenseBreakdown = defineCapability({
     "Expenses without a category are in `uncategorised`; otherTotal is the total of the categories cut off by the limit plus any rounding cent, so categories, uncategorised and otherTotal add up to total. " +
     "deltaPercent is null when the earlier total is zero: say there is nothing to compare. " +
     "Amounts exclude VAT when the business reclaims it and include it otherwise (see meta.basis.amounts). " +
-    "Every booked expense issued in the period counts (a void one does not); supplier credit notes synced from the tax office are negative expenses and lower the totals.",
+    "Every booked expense issued in the period counts (a void one does not); supplier credit notes are negative expenses and lower the totals.",
   input: inputSchema,
   output: outputSchema,
   handler: async (ctx, input) => {
