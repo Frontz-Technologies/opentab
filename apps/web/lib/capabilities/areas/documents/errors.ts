@@ -9,6 +9,7 @@ import {
   InvalidSearchError,
   InvalidTotalsInputError,
   InvalidTransitionError,
+  PayerPeriodClosedError,
   PaymentRefusedError,
   PeriodClosedError,
   ReplayedDocumentError,
@@ -92,7 +93,13 @@ function refusePeriod(e: PeriodClosedError) {
     `Refused: the period ${e.startsOn} to ${e.endsOn} is closed`,
     {
       issues: [
-        { path: "reason", message: "period_closed" },
+        {
+          path: "reason",
+          message:
+            e instanceof PayerPeriodClosedError
+              ? "payment_period_closed"
+              : "period_closed",
+        },
         { path: "periodStart", message: e.startsOn },
         { path: "periodEnd", message: e.endsOn },
       ],
