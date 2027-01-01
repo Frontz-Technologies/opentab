@@ -56,13 +56,7 @@ export { isExisting } from "./existing";
 export type { ExistingDecision } from "./existing";
 export { labelTargets } from "./label-targets";
 export type { TargetLabel } from "./label-targets";
-export type {
-  Decision,
-  Difference,
-  DocumentIdentity,
-  Target,
-} from "./reconcile-types";
-export type { MatchTarget } from "./match";
+export type { Decision, Difference, DocumentIdentity } from "./reconcile-types";
 export { sameNumber, normalizeTaxId, contactNameKey } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
 export { billsOfSupplier } from "./same-bill";

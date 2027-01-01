@@ -130,21 +130,20 @@ export async function liveBillIds(
 }
 
 /**
- * The bill an earlier call of this same document made under this key: the
- * bill, when the document's stored record is linked to it (or has none).
+ * The bill an earlier write of this stored record made under this key: the
+ * bill, when the record is linked to it.
  */
 export async function billReplay(
   db: Db,
   orgId: string,
   key: string,
-  identity: DocumentIdentity,
+  rowId: string,
 ): Promise<string | null> {
   const found = await billHeldBy(db, orgId, key);
   if (!found) return null;
-  if (!identity.rowId) return found.id;
   const [row] = await db
     .select({ documentId: inboxItems.documentId })
     .from(inboxItems)
-    .where(and(eq(inboxItems.id, identity.rowId), eq(inboxItems.orgId, orgId)));
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
   return row?.documentId === found.id ? found.id : null;
 }

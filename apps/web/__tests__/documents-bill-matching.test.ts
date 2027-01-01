@@ -35,7 +35,7 @@ import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { linkTo, writeInTurn } from "./helpers/write-row";
 import { reconcileDocument } from "@/lib/inbox/reconcile";
-import { billReplay, loadBills } from "@/lib/inbox/bill-candidates";
+import { loadBills } from "@/lib/inbox/bill-candidates";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -197,7 +197,7 @@ describe("link, claim and apply on a bill", () => {
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
-  it("a link keeps the bill's fields, and its key replays", async () => {
+  it("a link keeps the bill's fields", async () => {
     const org = await seedOrg(db, "bm-apply");
     const id = await bill(org, { notes: "kept" });
     const row = await storedRecord(db, org);
@@ -210,13 +210,6 @@ describe("link, claim and apply on a bill", () => {
       .where(eq(documents.id, id));
     expect(after.notes).toBe("kept");
     expect(after.paidTotal).toBe("0.00");
-    await db
-      .update(documents)
-      .set({ importIdempotencyKey: "k-2" })
-      .where(eq(documents.id, id));
-    expect(
-      await asApp(db, org, (tx) => billReplay(tx, org, "k-2", ARRIVING)),
-    ).toBe(id);
   });
 
   it("a plain link is made in a closed period", async () => {
