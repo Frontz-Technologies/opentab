@@ -1,5 +1,7 @@
 import { LINE_CATEGORIES, SALE_CATEGORIES } from "@opentab/db/rules";
 
+export { LINE_CATEGORIES, SALE_CATEGORIES };
+
 /**
  * Reasons for a line without VAT, the same for every EU country. Codes follow
  * VATEX (EU). printed is the English text for the PDF.
@@ -132,5 +134,3 @@ export function exemptionCodeFault(tax: {
     return "exemption_reason_unknown";
   return undefined;
 }
-
-export { LINE_CATEGORIES, SALE_CATEGORIES };

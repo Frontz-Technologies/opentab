@@ -155,7 +155,11 @@ export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier, orgCurrencyOf } from "./input";
 export { createBill } from "./create-bill";
-export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
+export {
+  mergeBills,
+  typedPaymentAMergeVoids,
+  type MovedPayment,
+} from "./merge-bills";
 export type { ConfirmedPayments } from "./merge-bills";
 export { recordAutomaticPayment } from "./automatic-payment";
 export type { AutoProof, PaymentChange } from "./automatic-payment";

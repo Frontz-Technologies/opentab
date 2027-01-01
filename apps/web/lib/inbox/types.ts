@@ -216,6 +216,8 @@ export type FlagDetail = {
   reason?: string;
   /** `payment_doubted`: the words of the file that paid the bill. */
   quote?: string;
+  /** `payment_doubted`: the payment asked about. */
+  paymentId?: string;
   /** `several`: how many documents fit; `candidates` keeps only the first. */
   candidateCount?: number;
   candidates?: {
