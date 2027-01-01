@@ -10,6 +10,7 @@ type MoneyDisplayProps = {
   currencyCode: string;
   align?: "left" | "right";
   compact?: boolean;
+  unitPrice?: boolean;
   className?: string;
 } & Omit<ComponentPropsWithoutRef<"span">, "className" | "children">;
 
@@ -18,6 +19,7 @@ export function MoneyDisplay({
   currencyCode,
   align = "left",
   compact = false,
+  unitPrice,
   className,
   ...rest
 }: MoneyDisplayProps) {
@@ -35,6 +37,7 @@ export function MoneyDisplay({
 
   const localized = formatMoney(n, currencyCode, {
     compact,
+    unitPrice,
     numberFormat: fmt,
   });
 

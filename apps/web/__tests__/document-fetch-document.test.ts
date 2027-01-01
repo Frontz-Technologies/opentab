@@ -89,6 +89,7 @@ describe("fetchDocumentPdf", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId,
         kind: "bill",
         externalRef: `4000${n}`,

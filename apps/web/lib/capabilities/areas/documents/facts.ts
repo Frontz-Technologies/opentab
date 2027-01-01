@@ -27,6 +27,7 @@ import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
 import { writesNothing } from "./make";
 import { sameBills, type NewBill } from "./same-bill";
+import { taxLabel } from "./tax-label";
 import { waiting } from "./send-queue";
 import { viewOf } from "./view";
 
@@ -67,18 +68,7 @@ export const ALWAYS_SHOWN = [
 ] as const;
 
 type View = Awaited<ReturnType<typeof viewOf>>;
-type Tax = View["lines"][number]["taxes"][number];
 
-const taxLabel = (t: Tax) =>
-  [
-    `${t.taxType === "vat" ? "VAT" : t.taxType}${t.rate ? ` ${Number(t.rate)}%` : ""}`,
-    t.categoryCode && `(${t.categoryCode})`,
-    (t.exemptionReasonCode || t.exemptionReasonText) &&
-      `exempt ${t.exemptionReasonCode ?? ""}: ${t.exemptionReasonText ?? ""}`,
-    `base ${t.baseAmount} tax ${t.amount}`,
-  ]
-    .filter(Boolean)
-    .join(" ");
 const named = (kind: string, number: string | null) =>
   `${kind} ${number ?? "no number"}`;
 

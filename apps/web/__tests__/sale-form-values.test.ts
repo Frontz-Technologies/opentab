@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   exemptionMissing,
+  saleFormLines,
   saleDueBefore,
   saleDueDate,
   saleFormValues,
@@ -29,8 +30,8 @@ const baseState: SaleFormState = {
       description: "",
       quantity: "2",
       unitPrice: "50.00",
-      unit: "",
-      taxCategory: "standard",
+      unitCode: "",
+      categoryCode: "S",
       taxRate: "24",
       taxAmount: "24.00",
       lineTotal: "124.00",
@@ -78,8 +79,8 @@ describe("saleFormValues", () => {
         description: null,
         quantity: "2",
         unitPrice: "50.00",
-        unit: null,
-        taxCategory: "standard",
+        unitCode: null,
+        categoryCode: "S",
         taxRate: "24",
       },
     ]);
@@ -119,7 +120,7 @@ describe("saleFormValues", () => {
             ...baseState.items[0],
             productId: "3f1c0c52-6d0b-4a3e-9d4b-0e2b8d1f7a12",
             description: "Hosting",
-            unit: "month",
+            unitCode: "MON",
           },
         ],
       },
@@ -128,7 +129,7 @@ describe("saleFormValues", () => {
     expect(result.lines[0]).toMatchObject({
       productId: "3f1c0c52-6d0b-4a3e-9d4b-0e2b8d1f7a12",
       description: "Hosting",
-      unit: "month",
+      unitCode: "MON",
     });
     expect(result.pricesIncludeTax).toBe(true);
     expect(result.notes).toBe("Thanks");
@@ -148,21 +149,21 @@ describe("saleFormValues", () => {
       i1: { reason: "exportGoods", text: "" },
     };
     const zero = saleFormValues(
-      itemState({ taxCategory: "standard", taxRate: "0" }, exemptions),
+      itemState({ categoryCode: "S", taxRate: "0" }, exemptions),
       "EUR",
     ).lines[0];
     expect(zero.exemptionReasonCode).toBe("VATEX-EU-G");
     expect(zero.exemptionReasonText).toBe(null);
 
     const std = saleFormValues(
-      itemState({ taxCategory: "standard", taxRate: "24" }, exemptions),
+      itemState({ categoryCode: "S", taxRate: "24" }, exemptions),
       "EUR",
     ).lines[0];
     expect("exemptionReasonCode" in std).toBe(false);
     expect("exemptionReasonText" in std).toBe(false);
 
     const zeroAgain = saleFormValues(
-      itemState({ taxCategory: "standard", taxRate: "0" }, exemptions),
+      itemState({ categoryCode: "S", taxRate: "0" }, exemptions),
       "EUR",
     ).lines[0];
     expect(zeroAgain.exemptionReasonCode).toBe("VATEX-EU-G");
@@ -170,7 +171,7 @@ describe("saleFormValues", () => {
 
   it("sends neither exemption key for a zero rated line at rate 0", () => {
     const line = saleFormValues(
-      itemState({ taxCategory: "zero_rated", taxRate: "0" }),
+      itemState({ categoryCode: "Z", taxRate: "0" }),
       "EUR",
     ).lines[0];
     expect("exemptionReasonCode" in line).toBe(false);
@@ -179,7 +180,7 @@ describe("saleFormValues", () => {
 
   it("fixes the reverse charge reason and keeps its stored text", () => {
     const fixed = saleFormValues(
-      itemState({ taxCategory: "reverse_charge", taxRate: "0" }),
+      itemState({ categoryCode: "AE", taxRate: "0" }),
       "EUR",
     ).lines[0];
     expect(fixed.exemptionReasonCode).toBe("VATEX-EU-AE");
@@ -187,7 +188,7 @@ describe("saleFormValues", () => {
 
     const withText = saleFormValues(
       itemState(
-        { taxCategory: "reverse_charge", taxRate: "0" },
+        { categoryCode: "AE", taxRate: "0" },
         { i1: { reason: "", text: "Article 44" } },
       ),
       "EUR",
@@ -199,7 +200,7 @@ describe("saleFormValues", () => {
   it("sends a null code and the trimmed text for own", () => {
     const line = saleFormValues(
       itemState(
-        { taxCategory: "standard", taxRate: "0" },
+        { categoryCode: "S", taxRate: "0" },
         { i1: { reason: "own", text: "  Άρθρο 22 " } },
       ),
       "EUR",
@@ -211,7 +212,7 @@ describe("saleFormValues", () => {
   it("sends a null code and the text for small business", () => {
     const line = saleFormValues(
       itemState(
-        { taxCategory: "standard", taxRate: "0" },
+        { categoryCode: "S", taxRate: "0" },
         { i1: { reason: "smallBusiness", text: "Small business" } },
       ),
       "EUR",
@@ -222,7 +223,7 @@ describe("saleFormValues", () => {
 
   it("sends null code and null text at rate 0 with no choice", () => {
     const line = saleFormValues(
-      itemState({ taxCategory: "standard", taxRate: "0" }),
+      itemState({ categoryCode: "S", taxRate: "0" }),
       "EUR",
     ).lines[0];
     expect(line.exemptionReasonCode).toBe(null);
@@ -232,9 +233,9 @@ describe("saleFormValues", () => {
   it("gives each line its own code and keeps them when the middle is removed", () => {
     const base = baseState.items[0];
     const items: LineItem[] = [
-      { ...base, id: "a", taxCategory: "reverse_charge", taxRate: "0" },
-      { ...base, id: "b", taxCategory: "standard", taxRate: "0" },
-      { ...base, id: "c", taxCategory: "standard", taxRate: "24" },
+      { ...base, id: "a", categoryCode: "AE", taxRate: "0" },
+      { ...base, id: "b", categoryCode: "S", taxRate: "0" },
+      { ...base, id: "c", categoryCode: "S", taxRate: "24" },
     ];
     const exemptions: SaleFormState["exemptions"] = {
       b: { reason: "exportGoods", text: "" },
@@ -256,7 +257,7 @@ describe("saleFormValues", () => {
   });
 
   it("exemptionMissing reflects the choice rules", () => {
-    const std = { ...baseState.items[0], taxCategory: "standard" };
+    const std = { ...baseState.items[0], categoryCode: "S" as const };
     expect(exemptionMissing({ ...std, taxRate: "24" }, {})).toBe(false);
     expect(exemptionMissing({ ...std, taxRate: "0" }, {})).toBe(true);
     expect(
@@ -278,15 +279,34 @@ describe("saleFormValues", () => {
       ),
     ).toBe(false);
     expect(
-      exemptionMissing(
-        { ...std, taxCategory: "reverse_charge", taxRate: "0" },
-        {},
-      ),
+      exemptionMissing({ ...std, categoryCode: "AE", taxRate: "0" }, {}),
     ).toBe(false);
     expect(
-      exemptionMissing({ ...std, taxCategory: "zero_rated", taxRate: "0" }, {}),
+      exemptionMissing({ ...std, categoryCode: "Z", taxRate: "0" }, {}),
     ).toBe(false);
   });
+});
+
+describe("a category with one reason (AE, K, G, O)", () => {
+  it.each([
+    ["AE", "VATEX-EU-AE"],
+    ["K", "VATEX-EU-IC"],
+    ["G", "VATEX-EU-G"],
+    ["O", "VATEX-EU-O"],
+  ] as const)(
+    "%s keeps it whatever was chosen, with the own text",
+    (categoryCode, code) => {
+      const items = [{ ...baseState.items[0], categoryCode, taxRate: "0" }];
+      const [line] = saleFormLines(items, {
+        i1: { reason: "smallBusiness", text: "Own words" },
+      });
+      expect(line).toMatchObject({
+        categoryCode,
+        exemptionReasonCode: code,
+        exemptionReasonText: "Own words",
+      });
+    },
+  );
 });
 
 describe("saleDueBefore and saleRateMissing", () => {

@@ -27,7 +27,7 @@ import type { Prim } from "./proposal-model";
 const NOTE_FIELD = /notes?$|description|memo|comment/i;
 /** What a person does not type: ids, and the type and category of a line's tax. */
 const NOT_EDITED =
-  /(^|\.)(id|contactId|productId|categoryId|fileId|taxType|categoryCode)$/;
+  /(^|\.)(id|contactId|productId|categoryId|fileId|taxType|taxes\.\d+\.categoryCode)$/;
 const QUANTITY_FIELD = /quantity$/i;
 /** A number as typed: one run of digits or groups of three, then at most one decimal part. "1.2.3" is none. */
 const NUMBER_TEXT = /^-?(\d+|\d{1,3}([.,'\s\u00A0\u202F]\d{3})+)([.,]\d+)?$/;
@@ -95,6 +95,7 @@ export function ProposalEdit({
     const was = fields[k];
     if (text === shown(k)) return { value: was };
     if (!isNumber(k)) return { value: text };
+    if (RATE_FIELD.test(k) && text.trim() === "") return { value: null };
     if (!NUMBER_TEXT.test(text.trim())) return null;
     const plain = readMoneyText(
       text,

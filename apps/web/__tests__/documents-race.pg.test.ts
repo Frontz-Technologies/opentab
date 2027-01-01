@@ -95,7 +95,7 @@ let n = 0;
 const record = (overrides: Record<string, unknown> = {}) => {
   n += 1;
   return {
-    source: "mydata_received",
+    source: "mydata_received" as const,
     direction: "purchase" as const,
     externalRef: `RACE-${randomUUID()}-${n}`,
     kind: "invoice" as const,
@@ -144,8 +144,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
       const outcomes = await Promise.all([
-        ingestSourceRecord(orgId, record({ source: "mydata_received" })),
-        ingestSourceRecord(orgId, record({ source: "mailbox" })),
+        ingestSourceRecord(
+          orgId,
+          record({ source: "mydata_received" as const }),
+        ),
+        ingestSourceRecord(orgId, record({ source: "mailbox" as const })),
       ]);
 
       expect(await liveOf(orgId)).toHaveLength(1);
@@ -159,11 +162,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       const outcomes = await Promise.all([
         ingestSourceRecord(
           orgId,
-          record({ source: "mydata_received", documentNumber: null }),
+          record({ source: "mydata_received" as const, documentNumber: null }),
         ),
         ingestSourceRecord(
           orgId,
-          record({ source: "mailbox", documentNumber: null }),
+          record({ source: "mailbox" as const, documentNumber: null }),
         ),
       ]);
 
@@ -570,7 +573,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         for (const ref of [`mail-${randomUUID()}`, `mail-${randomUUID()}`]) {
           const out = await ingestSourceRecord(
             orgId,
-            record({ source: "mailbox", externalRef: ref }),
+            record({ source: "mailbox" as const, externalRef: ref }),
             { manualOnly: true },
           );
           expect(out.kind).toBe("unmatched");
@@ -1096,7 +1099,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .values({
             orgId,
             kind: "bill",
-            source: "mydata_received",
+            source: "mydata_received" as const,
             direction: "purchase",
             externalRef: `RACE-${randomUUID()}`,
             amount: "90.00",

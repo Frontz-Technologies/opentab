@@ -28,7 +28,6 @@ const createDraftInvoiceParameters = z
         salesLineSchema.omit({
           sortOrder: true,
           productId: true,
-          taxCategory: true,
         }),
       )
       .min(1)
@@ -65,7 +64,7 @@ function invoiceInput(
     currencyCode: args.currencyCode ?? baseCurrency,
     pricesIncludeTax: args.usesInclusiveTax ?? false,
     lines: toDocumentLines(
-      args.items.map((item) => ({ ...item, taxCategory: "standard" })),
+      args.items.map((item) => ({ ...item, categoryCode: "S" })),
     ),
   };
 }

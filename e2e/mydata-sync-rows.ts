@@ -129,9 +129,9 @@ export async function seedMydataStatus(
     for (let i = 0; i < seed.unmatchedDocuments; i++) {
       await sql`
         insert into inbox_item
-          (org_id, kind, direction, external_ref, status,
+          (org_id, kind, source, direction, external_ref, status,
            raw_payload_json, issue_date)
-        values (${orgId}, 'bill', 'purchase', ${`e2e-sync-${i}`}, 1, '{}'::jsonb,
+        values (${orgId}, 'bill', 'mydata_received', 'purchase', ${`e2e-sync-${i}`}, 1, '{}'::jsonb,
           '2026-02-01')`;
     }
   } finally {

@@ -16,6 +16,7 @@ import {
   inboxItems,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
+  type DocumentFlagStatus,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
@@ -203,7 +204,7 @@ async function refuseCards() {
   );
   return () => db().execute(sql`drop trigger refuse_card on document_flag`);
 }
-const storedFlag = (status: string) => async () => {
+const storedFlag = (status: DocumentFlagStatus) => async () => {
   const { id, documentId } = await row();
   await db().insert(documentFlags).values({
     orgId,
@@ -640,7 +641,7 @@ describe("the card of a waiting cancellation", () => {
 
 describe("mark all as paid", () => {
   const marked = async (card?: {
-    status: string;
+    status: DocumentFlagStatus;
     detailJson?: { waiting: string };
   }) => {
     await sold();

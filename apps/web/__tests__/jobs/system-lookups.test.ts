@@ -105,7 +105,7 @@ describe("system lookups", () => {
       orgId,
       kind: "bill" as const,
       direction: "purchase" as const,
-      source: "mydata_received",
+      source: "mydata_received" as const,
       status: INBOX_ITEM_STATUS.MATCHED,
       documentId: null as string | null,
       pdfNextAttemptAt,

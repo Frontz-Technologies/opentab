@@ -43,7 +43,7 @@ const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
       unitPrice: "100",
       netAmount: "100.00",
       vatAmount: "24.00",
-      taxCategory: "standard",
+      categoryCode: "S",
       taxRate: "24",
     },
   ],
@@ -122,10 +122,9 @@ describe("numbers of the stored tax rows", () => {
     amount: "-2.50",
     baseAmount: "-100.00",
   };
-  const vat = { categoryCode: "S", rate: "24.0000" };
   const [line] = form().lines;
   const withRows = (over: {
-    storedVat?: object;
+    line?: object;
     other?: object;
     document?: object;
   }) =>
@@ -134,7 +133,7 @@ describe("numbers of the stored tax rows", () => {
       lines: [
         {
           ...line,
-          storedVat: { ...vat, ...over.storedVat },
+          ...over.line,
           otherTaxes: [{ ...row, ...over.other }],
         },
       ],
@@ -146,7 +145,7 @@ describe("numbers of the stored tax rows", () => {
 
   const huge = "1e400000000";
   it.each([
-    ["the stored VAT rate", { storedVat: { rate: huge } }],
+    ["the VAT rate", { line: { taxRate: huge } }],
     ["another tax's rate", { other: { rate: huge } }],
     ["another tax's amount", { other: { amount: huge } }],
     ["another tax's base", { other: { baseAmount: huge } }],

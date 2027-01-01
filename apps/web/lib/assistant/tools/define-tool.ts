@@ -7,7 +7,7 @@ const LINE_FIELD_REASON: Record<string, string> = {
   quantity:
     "is missing or not a plain number from 0 to 99,999,999 with at most 4 decimals",
   unitPrice:
-    "is missing or not a plain amount from 0 to 9,999,999,999.99 with at most 2 decimals",
+    "is missing or not a plain amount from 0 to 9,999,999,999.99 with at most 6 decimals",
   taxRate:
     "is missing or not a plain percentage from 0 to 100 with at most 2 decimals",
 };

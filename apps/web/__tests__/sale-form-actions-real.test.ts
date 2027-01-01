@@ -103,12 +103,12 @@ const line = (over = {}) => ({
   name: "Work",
   quantity: "1",
   unitPrice: "100.00",
-  taxCategory: "standard",
+  categoryCode: "S",
   taxRate: "24",
   ...over,
 });
 const exempt = (over = {}) =>
-  line({ taxCategory: "exempt", taxRate: "0", ...over });
+  line({ categoryCode: "E", taxRate: "0", ...over });
 const formOf = (over = {}) => ({
   contactId: contact,
   issueDate: "2026-03-10",
@@ -536,7 +536,7 @@ describe("lines at 0% VAT", () => {
   it("O1: a product marked zero rated is published without a reason", async () => {
     await idOf(
       createAndPublishSale(
-        formOf({ lines: [line({ taxCategory: "zero_rated", taxRate: "0" })] }),
+        formOf({ lines: [line({ categoryCode: "Z", taxRate: "0" })] }),
       ),
     );
   });
@@ -559,7 +559,7 @@ describe("stored totals", () => {
       {
         lines: [
           line({ quantity: "2.5", unitPrice: "19.99" }),
-          line({ unitPrice: "10.05", taxCategory: "reduced", taxRate: "13" }),
+          line({ unitPrice: "10.05", categoryCode: "S", taxRate: "13" }),
         ],
       },
       "60.03",

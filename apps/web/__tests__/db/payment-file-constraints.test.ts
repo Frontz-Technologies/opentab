@@ -257,7 +257,7 @@ describe("AC-2 fiscal period", () => {
     expect(res.rows[0].closed_by_user_id).toBeNull();
   });
 
-  it("rejects two closed periods with the same start, not reopened ones", async () => {
+  it("rejects two closed periods sharing a day, not reopened ones", async () => {
     const closed = {
       org_id: orgId,
       starts_on: "2027-01-01",
@@ -268,11 +268,7 @@ describe("AC-2 fiscal period", () => {
     await insert("fiscal_period", reopened);
     await insert("fiscal_period", reopened);
     await insert("fiscal_period", closed);
-    await expectRejected(
-      "fiscal_period",
-      closed,
-      "fiscal_period_org_starts_on",
-    );
+    await expectRejected("fiscal_period", closed, "fiscal_period_no_overlap");
   });
 });
 
@@ -444,7 +440,7 @@ describe("AC-5 bridge columns", () => {
     ).rows[0].id as string;
     const flag = await insert("document_flag", {
       org_id: orgId,
-      kind: "test",
+      kind: "possible_duplicate",
       document_id: doc,
       related_document_id: doc,
     });
@@ -472,7 +468,7 @@ describe("AC-5 bridge columns", () => {
     const other = await bridge();
     const flag = await insert("document_flag", {
       org_id: orgId,
-      kind: "test",
+      kind: "possible_duplicate",
       document_id: own.doc,
       related_document_id: other.doc,
     });

@@ -29,7 +29,9 @@ export const expenseGroups = pgTable("expense_group", {
   active: boolean("active").notNull().default(true),
   type: expenseGroupTypeEnum("type").notNull().default("operating_expense"),
   typeColor: varchar("type_color", { length: 7 }),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export type ExpenseGroup = typeof expenseGroups.$inferSelect;

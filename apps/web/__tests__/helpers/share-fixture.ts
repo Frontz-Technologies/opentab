@@ -24,7 +24,7 @@ export async function seedReadyPackage(
       fileSize: 1234,
       entryCount: 3,
       missingCount: 0,
-      expiresAt: sql`((now() AT TIME ZONE 'UTC') + interval '30 days')`,
+      expiresAt: sql`(now() + interval '30 days')`,
       ...fields,
     })
     .returning();
@@ -46,5 +46,3 @@ export async function setShareColumns(
     ),
   );
 }
-
-export const DB_UTC_NOW = `(now() AT TIME ZONE 'UTC')`;

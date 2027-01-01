@@ -234,7 +234,7 @@ describe("sales on document: the same business gives the same answers", () => {
           kind: "invoice",
           rowId,
           documentId,
-          method: "number_amount",
+          method: "vat_number_amount",
           agrees: agrees as never,
         }),
       );
@@ -247,7 +247,7 @@ describe("sales on document: the same business gives the same answers", () => {
     expect(linkedRow).toMatchObject({
       documentId: doc,
       status: 2,
-      linkMethod: "number_amount",
+      linkMethod: "vat_number_amount",
     });
     expect(await link(r2.id, doc)).toBe("linked"); // a repeat is not a failure
     expect(await link(r2.id, voided)).toBe("lost"); // already linked elsewhere

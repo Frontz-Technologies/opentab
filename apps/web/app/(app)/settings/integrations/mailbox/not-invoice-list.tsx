@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 export interface NotInvoiceFile {
   id: string;
   fileName: string | null;
-  fetchedAt: Date | null;
+  fetchedAt: Date;
 }
 
 /** Files the AI judged not to be invoices; "Import anyway" opens the bill form. */
@@ -25,8 +25,7 @@ export function NotInvoiceList({ files }: { files: NotInvoiceFile[] }) {
           <li key={f.id} className="flex items-center justify-between gap-3">
             <span className="min-w-0 break-words text-sm text-on-surface-variant">
               {f.fileName ?? t("unnamed")}
-              {f.fetchedAt &&
-                `, ${format.dateTime(f.fetchedAt, { dateStyle: "medium" })}`}
+              {`, ${format.dateTime(f.fetchedAt, { dateStyle: "medium" })}`}
             </span>
             <Link
               href={`/expenses/new?inbox=${f.id}`}

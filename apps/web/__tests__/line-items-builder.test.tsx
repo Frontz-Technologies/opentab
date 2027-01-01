@@ -22,8 +22,8 @@ describe("LineItemsBuilder showDescription", () => {
         description: "Big widget",
         quantity: "1",
         unitPrice: "10",
-        unit: "",
-        taxCategory: "standard",
+        unitCode: "",
+        categoryCode: "S" as const,
         taxRate: "24",
         taxAmount: "2.40",
         lineTotal: "12.40",
@@ -56,8 +56,8 @@ describe("LineItemsBuilder footer totals", () => {
     description: "",
     quantity: "1.5",
     unitPrice: "33.33",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S" as const,
     taxRate: "24",
     // Saved line: net 50.00 (49.995 rounded), VAT 12.00, total 62.00.
     taxAmount: "12.00",
@@ -94,8 +94,8 @@ describe("LineItemsBuilder wrong fields", () => {
     description: "",
     quantity: "",
     unitPrice: "",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S" as const,
     taxRate: "",
     taxAmount: "0.00",
     lineTotal: "0.00",
@@ -152,8 +152,8 @@ describe("LineItemsBuilder row buttons", () => {
     description: "",
     quantity: "1",
     unitPrice: "1",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S" as const,
     taxRate: "24",
     taxAmount: "0.24",
     lineTotal: "1.24",
@@ -201,8 +201,8 @@ describe("LineItemsBuilder renderRowExtra", () => {
     description: "",
     quantity: "1",
     unitPrice: "1",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S" as const,
     taxRate: "24",
     taxAmount: "0.24",
     lineTotal: "1.24",
@@ -264,7 +264,7 @@ describe("LineItemsBuilder renderRowExtra", () => {
 });
 
 describe("LineItemsBuilder price error", () => {
-  const price = (priceDecimals?: 2 | 6) => {
+  const price = () => {
     render(
       wrap(
         <LineItemsBuilder
@@ -277,8 +277,8 @@ describe("LineItemsBuilder price error", () => {
               description: "",
               quantity: "1",
               unitPrice: "1.1234567",
-              unit: "",
-              taxCategory: "standard",
+              unitCode: "",
+              categoryCode: "S" as const,
               taxRate: "24",
               taxAmount: "0.00",
               lineTotal: "0.00",
@@ -289,7 +289,6 @@ describe("LineItemsBuilder price error", () => {
           defaultTaxRate="24"
           usesInclusiveTax={false}
           currencyCode="EUR"
-          priceDecimals={priceDecimals}
           lineErrors={{ rows: [["unitPrice"]], total: false }}
           recalcOnMount={false}
         />,
@@ -297,12 +296,9 @@ describe("LineItemsBuilder price error", () => {
     );
   };
 
-  it.each([
-    ["a sale", undefined, "up to 2 decimals"],
-    ["a supplier's line", 6 as const, "up to 6 decimals"],
-  ])("says what %s takes", (_, decimals, text) => {
-    price(decimals);
-    expect(document.body.textContent).toContain(text);
+  it("says a price takes up to 6 decimals", () => {
+    price();
+    expect(document.body.textContent).toContain("up to 6 decimals");
     cleanup();
   });
 });
@@ -316,8 +312,8 @@ describe("LineItemsBuilder row amounts", () => {
     description: "",
     quantity: "1",
     unitPrice,
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S" as const,
     taxRate: "21",
     taxAmount: "0.00",
     lineTotal: "0.00",
