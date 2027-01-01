@@ -10,6 +10,7 @@ import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   inboxItems,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
@@ -19,6 +20,7 @@ import {
 import { db } from "@/lib/db";
 import {
   ingestSourceRecord,
+  isLegitimatelyUnmatched,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -35,9 +37,12 @@ import {
 } from "./document-policy";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
 import {
+  CANCEL_IN_PAYLOAD,
   cancelSaleDocument,
   closeWaiting,
+  decidingCard,
   keepWaiting,
+  storeCancellation,
 } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -116,6 +121,7 @@ export async function findSourceRow(
       status: inboxItems.status,
       documentId: inboxItems.documentId,
       reviewReason: inboxItems.reviewReason,
+      cancelledByMark: CANCEL_IN_PAYLOAD,
     })
     .from(inboxItems)
     .where(
@@ -129,15 +135,15 @@ export async function findSourceRow(
 }
 
 /**
- * Raises `cancelled_in_source` on a linked target. Never raised twice for the
- * same source row, open or handled.
+ * Raises `cancelled_in_source`, once per source row, open or handled. A card
+ * that waited becomes one a person decides.
  */
 export async function flagCancelled(
   orgId: string,
   target: { inboxItemId: string; documentId?: string },
 ): Promise<void> {
   const [existing] = await db
-    .select({ id: documentFlags.id })
+    .select({ id: documentFlags.id, detail: documentFlags.detailJson })
     .from(documentFlags)
     .where(
       and(
@@ -147,7 +153,20 @@ export async function flagCancelled(
       ),
     )
     .limit(1);
-  if (existing) return;
+  if (existing) {
+    if (!(existing.detail as { waiting?: string } | null)?.waiting) return;
+    await db
+      .update(documentFlags)
+      .set({
+        status: DOCUMENT_FLAG_STATUS.OPEN,
+        detailJson: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(documentFlags.id, existing.id), eq(documentFlags.orgId, orgId)),
+      );
+    return;
+  }
   await db
     .insert(documentFlags)
     .values({
@@ -178,6 +197,19 @@ export async function applyCancelledTarget(
   },
 ): Promise<void> {
   const { inboxItemId } = target;
+  // A card a person decides, open or answered, is left to them.
+  const [decided] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        decidingCard(),
+      ),
+    )
+    .limit(1);
+  if (decided) return;
   const documentId =
     target.documentId ??
     target.invoiceId ??
@@ -299,10 +331,14 @@ async function dispatchKnown(
   settleOptions: IngestOptions,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
+  // An ignored row is not refreshed, and keeps a cancellation all the same.
+  if (invoice.cancelledByMark) {
+    await storeCancellation(db, orgId, known.id, invoice.cancelledByMark);
+  }
   const settled = await refreshStoredRow(
     orgId,
     known.id,
-    toSourceRecord(invoice, direction),
+    { ...toSourceRecord(invoice, direction), kind: policy.kind },
     settleOptions,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
@@ -334,18 +370,28 @@ async function sentCopyOf(
     : { kind: "none" };
 }
 
-/** The stored row of a MARK, unless it holds nothing of its document. */
-async function readRowOf(ctx: RecordContext, mark: string) {
+/** The read with the cancellation its row already holds, and the row it is known by. */
+async function storedRecordOf(ctx: RecordContext, read: ParsedInvoice) {
   const source = sourceForDirection(ctx.direction);
-  const row = await findSourceRow(ctx.orgId, source, mark);
-  return row && isDamagedRow(row) ? undefined : row;
+  const row = await findSourceRow(ctx.orgId, source, read.mark);
+  return {
+    invoice: row?.cancelledByMark
+      ? {
+          ...read,
+          cancelledByMark: read.cancelledByMark ?? row.cancelledByMark,
+        }
+      : read,
+    // A damaged row holds nothing of its document: it is written over.
+    known: row && !isDamagedRow(row) ? row : undefined,
+  };
 }
 
 export async function dispatchInvoice(
   ctx: RecordContext,
-  invoice: ParsedInvoice,
+  read: ParsedInvoice,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
+  const { invoice, known } = await storedRecordOf(ctx, read);
   const header = invoice.invoiceHeader;
   if (header.issueDate < ctx.startDate) {
     counts.beforeStart++;
@@ -357,7 +403,6 @@ export async function dispatchInvoice(
   );
   const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
-  const known = await readRowOf(ctx, invoice.mark);
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
@@ -410,9 +455,8 @@ export async function dispatchInvoice(
 }
 
 /**
- * A cancellation event. A linked target goes to `applyCancelledTarget`. A
- * stored row with no target keeps it in its payload; repair applies it. A
- * document not stored yet carries its own `cancelledByMark` on arrival.
+ * A cancellation event: kept on the row, then applied, or flagged when repair
+ * will not book the row. An unstored document carries its own mark on arrival.
  */
 export async function applyCancellation(
   ctx: RecordContext,
@@ -426,6 +470,7 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
+  await storeCancellation(db, orgId, row.id, event.cancellationMark);
   if (row.documentId) {
     await applyCancelledTarget(orgId, {
       inboxItemId: row.id,
@@ -433,33 +478,15 @@ export async function applyCancellation(
     });
     return;
   }
-  if (row.status === INBOX_ITEM_STATUS.UNMATCHED) {
-    const [current] = await db
-      .select({ payload: inboxItems.rawPayloadJson })
-      .from(inboxItems)
-      .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, orgId)));
-    const payload = current?.payload;
-    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-      await db
-        .update(inboxItems)
-        .set({
-          rawPayloadJson: {
-            ...payload,
-            cancelledByMark: event.cancellationMark,
-          },
-          updatedAt: new Date(),
-        })
-        .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, orgId)));
-    }
-    // Repair applies it when it builds the target, or ignores the row with no
-    // flag. A row repair will never pick up (not a money type, already flagged,
-    // gave up) is flagged now, on the source row alone.
-    if (
-      current &&
-      !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))
-    ) {
-      await flagCancelled(orgId, { inboxItemId: row.id });
-    }
+  // Repair applies it when it builds the target, or ignores the row with no
+  // flag. A row repair will never pick up (not a money type, already flagged,
+  // gave up) is flagged now, on the source row alone.
+  if (
+    row.status === INBOX_ITEM_STATUS.UNMATCHED &&
+    (!(await willBeRepaired(orgId, ctx.direction, cursor, row.id)) ||
+      (await isLegitimatelyUnmatched(orgId, row.id, true)))
+  ) {
+    await flagCancelled(orgId, { inboxItemId: row.id });
   }
   counts.skipped++;
 }

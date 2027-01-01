@@ -1601,6 +1601,7 @@
       "candidateLine": "{label} - {differences}",
       "candidatesMore": "y {count} más",
       "cancelled": {
+        "waiting": "Se anulará aquí cuando se abra el período.",
         "kept": "La agencia tributaria canceló el registro detrás de este. El tuyo quedó como estaba.",
         "noTarget": "La agencia tributaria canceló este registro. No se contabilizó nada para él."
       },
@@ -1677,6 +1678,7 @@
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti.",
       "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la Bandeja de entrada.",
       "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Revísalo o elige «Diferente».",
+      "cancelled_at_source": "Este registro se anuló en el origen, así que no se puede crear ningún gasto.",
       "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abre el período y vuelve a sincronizar.",
       "supplier_required": "Indica primero el proveedor: un gasto sin pagar se debe a alguien.",
       "already_settled": "Esta tarjeta ya estaba resuelta.",

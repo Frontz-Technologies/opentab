@@ -1601,6 +1601,7 @@
       "candidateLine": "{label} - {differences}",
       "candidatesMore": "and {count} more",
       "cancelled": {
+        "waiting": "It will be cancelled here when the period opens.",
         "kept": "The tax office cancelled the record behind this. Yours was left as it is.",
         "noTarget": "The tax office cancelled this record. Nothing was booked for it."
       },
@@ -1677,6 +1678,7 @@
       "reading": "This file is being read. It needs nothing from you yet.",
       "source_review": "This record does not add up, so no expense is created. Review it in the Inbox.",
       "draft_edited": "The new expense was edited, so it was not removed. Open it to check, or choose Different.",
+      "cancelled_at_source": "This record was cancelled at the source, so no expense can be created.",
       "build_period_closed": "This record falls in a closed period, so it was not saved. Open the period, then sync again.",
       "supplier_required": "Name the supplier first: somebody must be owed an unpaid bill.",
       "already_settled": "This card was already settled.",
