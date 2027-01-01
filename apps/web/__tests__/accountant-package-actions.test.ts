@@ -9,11 +9,12 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { accountantPackages, jobOutbox, users } from "@opentab/db/schema";
+import { accountantPackages, jobOutbox } from "@opentab/db/schema";
 import { capabilityReason } from "@/components/forms/capability-error";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
-const { dbHolder, sessionMock, enqueueMock } = vi.hoisted(() => ({
+const { dbHolder, sessionMock, enqueueMock, saved } = vi.hoisted(() => ({
+  saved: { timeZone: "UTC" },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -60,11 +61,11 @@ describe("startBuild", () => {
   });
 
   beforeEach(() => {
-    sessionMock.mockReset().mockResolvedValue({
+    sessionMock.mockReset().mockImplementation(async () => ({
       org: { id: org.orgId, countryCode: "GR", defaultCurrency: "EUR" },
-      user: { id: org.userId, locale: "en" },
+      user: { id: org.userId, locale: "en", timeZone: saved.timeZone },
       role: "owner",
-    });
+    }));
     enqueueMock.mockReset().mockResolvedValue({ id: "job-1" });
   });
 
@@ -98,10 +99,7 @@ describe("startBuild", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-06-30T21:30:00Z"));
       try {
-        await db
-          .update(users)
-          .set({ timezone: zone })
-          .where(eq(users.id, org.userId));
+        saved.timeZone = zone;
         const result = await startBuild("2026-07");
         if (rejected) {
           expect(!result.ok && capabilityReason(result.error)).toBe(
@@ -110,10 +108,7 @@ describe("startBuild", () => {
         } else expect(result.ok).toBe(true);
       } finally {
         vi.useRealTimers();
-        await db
-          .update(users)
-          .set({ timezone: "UTC" })
-          .where(eq(users.id, org.userId));
+        saved.timeZone = "UTC";
         await db
           .delete(accountantPackages)
           .where(eq(accountantPackages.period, "2026-07"));

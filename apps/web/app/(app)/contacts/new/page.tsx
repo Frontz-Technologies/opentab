@@ -4,9 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { ArrowRight, Check } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
-import { db } from "@/lib/db";
-import { contacts } from "@opentab/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { recentContacts } from "@/lib/contacts";
+import { inOrg } from "@/lib/tenancy";
 import { ContactForm } from "./contact-form";
 
 export default async function NewContactPage() {
@@ -16,16 +15,11 @@ export default async function NewContactPage() {
   const t = await getTranslations("contacts");
   const provider = getCountryProvider(session.org.countryCode);
 
-  const recentContacts = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      email: contacts.email,
-    })
-    .from(contacts)
-    .where(eq(contacts.orgId, session.org.id))
-    .orderBy(desc(contacts.createdAt))
-    .limit(3);
+  const recent = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => recentContacts(db, session.org.id, 3),
+    { readOnly: true },
+  );
 
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto">
@@ -62,13 +56,13 @@ export default async function NewContactPage() {
             </ul>
           </div>
 
-          {recentContacts.length > 0 && (
+          {recent.length > 0 && (
             <div className="bg-surface-container-low rounded-2xl p-6">
               <p className="font-label text-xs uppercase tracking-widest text-on-surface-variant mb-3">
                 {t("recentHeading")}
               </p>
               <ul className="space-y-1 mb-3">
-                {recentContacts.map((c) => (
+                {recent.map((c) => (
                   <li key={c.id}>
                     <Link
                       href={`/contacts/${c.id}`}

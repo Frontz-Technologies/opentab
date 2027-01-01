@@ -1,6 +1,8 @@
 // Server-only: the `onEnd` callback of a chat stream that saves the thread.
 import type { UIMessage } from "ai";
+import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 import { AI_THREAD_LIMITS } from "./limits";
 import { describeError } from "./describe-error";
 import {
@@ -42,7 +44,10 @@ export function saveOnEnd(
         attempt < ATTEMPTS && result === "conflict";
         attempt++
       ) {
-        result = await trySave(orgId, userId, threadId, reply, afterId);
+        // One scope per attempt, so a retry reads what is stored now.
+        result = await inOrg({ orgId, userId }, (db) =>
+          trySave(db, orgId, userId, threadId, reply, afterId),
+        );
       }
       if (result !== "saved") {
         log.warn("AI chat thread not saved", { orgId, result });
@@ -57,13 +62,14 @@ export function saveOnEnd(
 }
 
 async function trySave(
+  db: Db,
   orgId: string,
   userId: string,
   threadId: string,
   reply: UIMessage,
   afterId: string,
 ): Promise<string> {
-  const current = await loadThreadVersioned(orgId, userId, threadId);
+  const current = await loadThreadVersioned(orgId, userId, threadId, db);
   if (!current) return "not_found";
   let messages = placeReply(current.messages, reply, afterId);
   if (
@@ -84,5 +90,5 @@ async function trySave(
     };
     messages = placeReply(current.messages, marker, afterId);
   }
-  return saveThread(orgId, userId, threadId, messages, current.version);
+  return saveThread(orgId, userId, threadId, messages, current.version, db);
 }

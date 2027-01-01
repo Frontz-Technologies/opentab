@@ -1,5 +1,4 @@
 import { COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS } from "@opentab/db/schema";
-import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 
 /** What is known about a document's last send attempt. */
 export type SendOutcome =
@@ -12,24 +11,18 @@ export type SendOutcome =
 
 /**
  * Reads the latest submission row the way a retry does (`gateRetry` in
- * `retry-check.ts`): a failed send with no clear answer, and any send still
- * pending, count as unclear.
+ * `retry-check.ts`): a failed send with no clear answer (`unclear` on the row),
+ * and any send still pending, count as unclear.
  */
 export function sendOutcome(row: {
   status: number;
-  errorCode: string | null;
-  attemptCount: number;
-  hasResponse: boolean;
+  unclear: boolean;
 }): SendOutcome {
   if (row.status === STATUS.CONFIRMED || row.status === STATUS.CANCELLED) {
     return "settled";
   }
   if (row.status === STATUS.FAILED || row.status === STATUS.FAILED_PERMANENT) {
-    const unclear =
-      row.attemptCount > 0 &&
-      (row.errorCode === SEND_UNCLEAR_CODE ||
-        (row.errorCode === null && !row.hasResponse));
-    return unclear ? "unclear" : "refused";
+    return row.unclear ? "unclear" : "refused";
   }
   return "unclear";
 }
@@ -58,17 +51,7 @@ export const STATUS_WORD = Object.fromEntries(
   Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
 ) as Record<number, string>;
 
-/**
- * The word a list shows for a copy: its status, but `unclear` for a failed
- * send with no clear answer (`sendOutcome`). `copySql` in `lib/books/search.ts`
- * is this rule in SQL; a test holds the two equal.
- */
+/** The word a list shows for a copy: its status, but `unclear` when the row says so. */
 export function copyWordOf(status: number, unclear: boolean): string {
   return unclear ? "unclear" : (STATUS_WORD[status] ?? "unknown");
-}
-
-export function copyWord(row: Parameters<typeof sendOutcome>[0]): string {
-  const failed =
-    row.status === STATUS.FAILED || row.status === STATUS.FAILED_PERMANENT;
-  return copyWordOf(row.status, failed && sendOutcome(row) === "unclear");
 }

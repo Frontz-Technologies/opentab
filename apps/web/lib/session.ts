@@ -5,6 +5,8 @@ import {
   orgMemberships,
   organisations,
   userPreferences,
+  users,
+  type NumberFormat,
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { inUser } from "./tenancy";
@@ -25,6 +27,11 @@ export type SessionContext = {
     isDemo?: boolean;
     /** The user saved a language; otherwise `locale` is the default. */
     localeSaved?: boolean;
+    /** Saved display formats; unset means the default. */
+    numberFormat?: NumberFormat;
+    dateFormat?: string;
+    /** The saved time zone. */
+    timeZone?: string;
   };
   org: {
     id: string;
@@ -98,10 +105,14 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
         .select({
           membership: orgMemberships,
           org: organisations,
+          timeZone: users.timezone,
           locale: userPreferences.locale,
+          numberFormat: userPreferences.numberFormat,
+          dateFormat: userPreferences.dateFormat,
         })
         .from(orgMemberships)
         .innerJoin(organisations, eq(organisations.id, orgMemberships.orgId))
+        .innerJoin(users, eq(users.id, orgMemberships.userId))
         .leftJoin(
           userPreferences,
           eq(userPreferences.userId, orgMemberships.userId),
@@ -123,6 +134,9 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       name: session.user.name,
       email: session.user.email,
       ...userLanguage(row.locale, session.user.isDemo === true),
+      numberFormat: row.numberFormat ?? undefined,
+      dateFormat: row.dateFormat ?? undefined,
+      timeZone: row.timeZone ?? undefined,
     },
     org: {
       id: org.id,

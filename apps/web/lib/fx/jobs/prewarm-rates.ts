@@ -1,4 +1,4 @@
-import { db as defaultDb } from "@/lib/db";
+import { inNoOrg } from "@/lib/tenancy";
 import type { Db } from "@opentab/db";
 import { fxRateCache } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
@@ -20,9 +20,7 @@ export interface PrewarmResult {
  * CONFLICT DO NOTHING, so concurrent runs are safe. Throws on provider failure
  * or an empty rates map (upstream outage).
  */
-export async function runPrewarmRates(
-  dbInstance: Db = defaultDb,
-): Promise<PrewarmResult> {
+export async function runPrewarmRates(dbInstance?: Db): Promise<PrewarmResult> {
   const provider = getActiveFxProvider();
   const today = new Date();
   const lookup = await provider.getRatesAgainstBase(today, FX_PIVOT);
@@ -41,7 +39,10 @@ export async function runPrewarmRates(
     );
   }
 
-  await dbInstance.insert(fxRateCache).values(rows).onConflictDoNothing();
+  await inNoOrg(
+    (db) => db.insert(fxRateCache).values(rows).onConflictDoNothing(),
+    { base: dbInstance },
+  );
   const summary: PrewarmResult = {
     count: rows.length,
     date: fmtDate(lookup.effectiveDate),

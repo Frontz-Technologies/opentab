@@ -2,10 +2,8 @@ import { redirect, notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
-import { db } from "@/lib/db";
-import { contactTaxFieldsOf } from "@/lib/contacts";
-import { contacts } from "@opentab/db/schema";
-import { eq, and } from "drizzle-orm";
+import { readContact } from "@/lib/contacts";
+import { inOrg } from "@/lib/tenancy";
 import { ContactForm } from "../new/contact-form";
 
 interface EditContactPageProps {
@@ -20,19 +18,12 @@ export default async function EditContactPage({
 
   const { id } = await params;
 
-  const [contact] = await db
-    .select()
-    .from(contacts)
-    .where(and(eq(contacts.id, id), eq(contacts.orgId, session.org.id)))
-    .limit(1);
-
-  if (!contact) notFound();
-  const taxFields = await contactTaxFieldsOf(
-    db,
-    session.org.id,
-    contact.id,
-    contact.countryCode,
+  const contact = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => readContact(db, session.org.id, id),
+    { readOnly: true },
   );
+  if (!contact) notFound();
 
   const t = await getTranslations("contacts");
   const provider = getCountryProvider(session.org.countryCode);
@@ -43,7 +34,7 @@ export default async function EditContactPage({
         {t("editContact")}
       </h1>
       <ContactForm
-        contact={{ ...contact, ...taxFields }}
+        contact={contact}
         capabilities={provider.capabilities}
         taxOffices={provider.taxOffices}
         vatRates={provider.vatRates}

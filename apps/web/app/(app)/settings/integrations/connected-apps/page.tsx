@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { ConnectedAppsList } from "@/components/settings/connected-apps-list";
-import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import {
   isMcpEnabled,
@@ -10,6 +9,7 @@ import {
   MCP_WRITE_SCOPE,
   OFFERED_SCOPES,
 } from "@/lib/mcp";
+import { inOrg } from "@/lib/tenancy";
 import { contextForWeb } from "@/lib/web-context";
 import { disconnectApp } from "./actions";
 
@@ -21,7 +21,11 @@ export default async function ConnectedAppsPage() {
   const t = await getTranslations("settingsConnectedApps");
   const tInt = await getTranslations("settingsIntegrations");
   const locale = await getLocale();
-  const connections = await listConnections(db, session.user.id);
+  const connections = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => listConnections(db, session.user.id),
+    { readOnly: true },
+  );
   const ctx = await contextForWeb();
   const date = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",

@@ -149,6 +149,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
         orgId,
         new Date("2026-01-01T00:00:00Z"),
         new Date("2026-12-31T00:00:00Z"),
+        dbHolder.current,
       )
     )
       .map((r) => [r.rate, r.taxableBase, r.vatAmount])

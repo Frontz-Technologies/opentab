@@ -17,10 +17,19 @@ export const listExceptions = (
   db?: Db,
 ) => run(orgId, db, (tx) => inbox.listExceptions(orgId, options, tx));
 
+/** Every row of the Inbox, page after page. */
 export const listInbox = (
   orgId: string,
-  options: Parameters<typeof inbox.listInbox>[1] = {},
-) => run(orgId, undefined, (tx) => inbox.listInbox(orgId, options, tx));
+  options: Omit<Parameters<typeof inbox.listInbox>[1], "page"> = {},
+) =>
+  run(orgId, undefined, async (tx) => {
+    const rows = [];
+    for (let page = 1; ; page++) {
+      const got = await inbox.listInbox(orgId, { ...options, page }, tx);
+      rows.push(...got.rows);
+      if (rows.length >= got.total) return rows;
+    }
+  });
 
 export const describeExceptions = (
   orgId: string,

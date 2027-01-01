@@ -10,7 +10,6 @@ import {
 import type { ReactElement } from "react";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, users } from "@opentab/db/schema";
-import { eq } from "drizzle-orm";
 
 const { dbHolder, sessionHolder } = vi.hoisted(() => {
   process.env.TZ = "UTC";
@@ -25,9 +24,16 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+const zone = vi.hoisted(() => ({ current: "UTC" }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
-    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    user: {
+      id: "u1",
+      name: "U",
+      email: "u@example.test",
+      locale: "en",
+      timeZone: zone.current,
+    },
     org: {
       id: "11111111-1111-4111-8111-111111111111",
       countryCode: "GR",
@@ -92,11 +98,11 @@ describe("VAT page opens on the filing period of the user's own date", () => {
   afterEach(async () => {
     vi.useRealTimers();
     sessionHolder.vatPeriod = "quarterly";
-    await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+    zone.current = "UTC";
   });
 
   const open = async (now: string, timezone: string) => {
-    await db.update(users).set({ timezone }).where(eq(users.id, "u1"));
+    zone.current = timezone;
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
     return clientProps(await VatReportPage());
   };

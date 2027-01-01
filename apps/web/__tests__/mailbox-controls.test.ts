@@ -30,8 +30,8 @@ const { dbHolder, getSessionMock, queued, queueDown } = vi.hoisted(() => ({
   queued: [] as string[],
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
