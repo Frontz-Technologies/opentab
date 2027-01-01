@@ -5,10 +5,11 @@ import { FolderTree, Plus, Upload } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { runAction } from "@/lib/web-context";
+import { inOrg } from "@/lib/tenancy";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { can } from "@/lib/permissions";
 import { clampPage, DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getSession } from "@/lib/session";
-import { activeCategories } from "./active-categories";
 import { BillList } from "./bill-list";
 import { billParams, billSearchInput } from "./bill-params";
 import { NeedsBar } from "./needs-bar";
@@ -26,11 +27,20 @@ export default async function ExpensesPage({
 
   const t = await getTranslations("expenses");
   const params = billParams(await searchParams);
-  const load = async (page: number) => {
-    const result = await runAction(
-      "search_bills",
-      billSearchInput({ ...params, page }),
+  const canWrite = can(session.role, "books.write");
+  // A fix row picks a category. A new organisation has none until it is needed.
+  const withCategories = !!params.needs && canWrite;
+  if (withCategories) {
+    const { id: orgId, countryCode } = session.org;
+    await inOrg({ orgId, userId: session.user.id }, (db) =>
+      ensureCategoriesSeeded(orgId, countryCode, db),
     );
+  }
+  const load = async (page: number) => {
+    const result = await runAction("search_bills", {
+      ...billSearchInput({ ...params, page }),
+      withCategories,
+    });
     if (!result.ok) throw new Error(`search_bills: ${result.error.code}`);
     return result.data;
   };
@@ -39,12 +49,6 @@ export default async function ExpensesPage({
   // A fix can empty the last page: show the last page that still has rows.
   const page = clampPage(params.page, list.total);
   if (page !== params.page) list = await load(page);
-
-  const canWrite = can(session.role, "books.write");
-  const categories =
-    params.needs && canWrite
-      ? await activeCategories(session.org.id, session.org.countryCode)
-      : undefined;
 
   return (
     <>
@@ -93,7 +97,7 @@ export default async function ExpensesPage({
           params={{ ...params, page }}
           baseCurrency={session.org.defaultCurrency}
           canWrite={canWrite}
-          categories={categories}
+          categories={list.categories}
         />
         <Pagination
           totalItems={list.total}
