@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { can } from "@/lib/permissions";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";

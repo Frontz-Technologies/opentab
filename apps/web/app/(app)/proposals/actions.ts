@@ -1,12 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import {
-  contextForWeb,
-  editProposal,
-  runAction,
-  runProposal,
-} from "@/lib/capabilities";
+import { editProposal, runProposal } from "@/lib/capabilities";
+import { contextForWeb, runAction } from "@/lib/web-context";
 import type { Prim, Reply } from "@/components/ai/proposal-model";
 import {
   entityOfProposal,

@@ -9,7 +9,8 @@ import {
   SalePayments,
 } from "@/app/(app)/documents/sale-detail-parts";
 import { Badge } from "@/components/ui/badge";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import {
   asksPaidOnDocumentDate,
   hasOpenAmountMismatch,

@@ -71,6 +71,7 @@ const LAYERS = {
     "session",
     "authorize",
     "capabilities",
+    "web-context",
     "assistant",
   ],
   composition: ["dashboard-widgets", "worker"],

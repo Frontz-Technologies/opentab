@@ -50,25 +50,23 @@ vi.mock("@/lib/db", () => ({
 
 // A moved action builds its context from the session; the real builder reads
 // the user's time zone from the shared db, which this test forbids.
-vi.mock("@/lib/capabilities/core/context", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/capabilities/core/context")>();
-  return {
-    ...actual,
-    contextForWeb: async () =>
-      actual.buildContext({
-        principal: {
-          orgId: "o1",
-          userId: "u1",
-          role: state.role as Role,
-          demo: false,
-        },
-        countryCode: "GR",
-        baseCurrency: "EUR",
-        locale: "en",
-        db: recordingDb as never,
-      }),
-  };
+vi.mock("@/lib/web-context", async () => {
+  const { buildContext } = await import("@/lib/capabilities");
+  const { webContextMock } = await import("./helpers/web-context-mock");
+  return webContextMock(async () =>
+    buildContext({
+      principal: {
+        orgId: "o1",
+        userId: "u1",
+        role: state.role as Role,
+        demo: false,
+      },
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      locale: "en",
+      db: recordingDb as never,
+    }),
+  );
 });
 
 vi.mock("next/cache", () => ({

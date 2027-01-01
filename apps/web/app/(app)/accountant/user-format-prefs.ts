@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { SessionContext } from "@/lib/session";
-import { contextForWeb } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { toUserDateFormat, type UserFormatPrefs } from "@/lib/user-format";
 
 /**

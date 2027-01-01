@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   runAction: vi.fn(),
 }));
 
-vi.mock("@/lib/capabilities", async (importOriginal) => ({
+vi.mock("@/lib/web-context", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runAction: state.runAction,
 }));
@@ -100,7 +100,11 @@ const EXEMPT: Record<string, Exemption> = {
 const entriesOf = (file: string) =>
   Object.entries(ACTIONS).filter(([k]) => k.startsWith(`${file}#`));
 
-const ALLOWED_IMPORTS = ["@/lib/capabilities", "next/navigation"];
+const ALLOWED_IMPORTS = [
+  "@/lib/capabilities",
+  "@/lib/web-context",
+  "next/navigation",
+];
 
 const tree = readTree();
 const writeRoutes = Object.entries(tree)
@@ -197,7 +201,7 @@ describe("capability coverage", () => {
  */
 describe("the coverage check turns red for", () => {
   const THIN = `"use server";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 export async function a() { return runAction("x", {}); }
 `;
   const lists: CoverageLists = {

@@ -8,9 +8,12 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/lib/capabilities", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  runAction: m.runAction,
   runProposal: m.runProposal,
   editProposal: m.editProposal,
+}));
+vi.mock("@/lib/web-context", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  runAction: m.runAction,
   contextForWeb: async () => ({ ctx: true }),
 }));
 

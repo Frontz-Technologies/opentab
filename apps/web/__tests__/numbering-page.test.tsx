@@ -14,12 +14,12 @@ vi.mock("@/lib/books", () => ({
   readSeries: async () => state.series,
 }));
 vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({}),
   execute: async (...args: unknown[]) => {
     state.executeArgs.push(args);
     return state.first;
   },
 }));
+vi.mock("@/lib/web-context", () => ({ contextForWeb: async () => ({}) }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/session", () => ({
   getSession: vi.fn(async () => ({

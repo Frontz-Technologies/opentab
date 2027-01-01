@@ -70,7 +70,7 @@ export async function createContact(formData: FormData) { ... }
 
 ## Adding a capability
 
-A server action, assistant tool or MCP tool is a capability in `apps/web/lib/capabilities/areas/`. The action is a `runAction("name", input)` wrapper and holds no logic. Steps and traps: `.claude/skills/adding-capability/SKILL.md`. `capability-coverage.repo.test.ts` fails on a moved action that does more.
+A server action, assistant tool or MCP tool is a capability in `apps/web/lib/capabilities/areas/`. The action is a `runAction("name", input)` wrapper (`lib/web-context.ts`) and holds no logic. Steps and traps: `.claude/skills/adding-capability/SKILL.md`. `capability-coverage.repo.test.ts` fails on a moved action that does more.
 
 ## Cross-org safety
 

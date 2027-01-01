@@ -42,10 +42,11 @@ vi.mock("@/lib/tenancy", async (original) => {
 });
 
 // The card's own actions run as the signed-in user: the web context below.
-vi.mock("@/lib/capabilities/core/context", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
-  contextForWeb: async () => person(),
-}));
+vi.mock("@/lib/web-context", async () =>
+  (await import("./helpers/web-context-mock")).webContextMock(async () =>
+    person(),
+  ),
+);
 
 const OTHER_ORG = randomUUID();
 

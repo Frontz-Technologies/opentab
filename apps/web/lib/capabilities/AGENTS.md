@@ -1,6 +1,6 @@
 # capabilities (shared action layer)
 
-Every action goes through `execute` (or `runAction` for a server action). It checks the surface, the permission and the input, runs each call in one tenant transaction (`lib/tenancy`: a command is a normal one, a query is read-only; a dry run rolls back) and returns one `CapabilityResult`. Import from other modules only through `index.ts`. Domain modules never import capabilities; an area file may import domain modules through their index.
+Every action goes through `execute` (or `runAction` of `@/lib/web-context` for a server action; that file holds the session, which capabilities never load). It checks the surface, the permission and the input, runs each call in one tenant transaction (`lib/tenancy`: a command is a normal one, a query is read-only; a dry run rolls back) and returns one `CapabilityResult`. Import from other modules only through `index.ts`. Domain modules never import capabilities; an area file may import domain modules through their index.
 
 - Layout: `core/` (define, entities, context, errors, executor, command, failure, input hash, registry builder), `areas/<entity>.ts` (definitions), `registry.ts` (one line per area).
 - A definition has `entity`, `operation`, `effect`, `risk` and a `permission` from `@/lib/permissions`. Do not add a second permission list. The contract test (`__tests__/capabilities/registry-contract.test.ts`) checks the shape rules.

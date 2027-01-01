@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/capabilities", () => ({
+vi.mock("@/lib/web-context", () => ({
   contextForWeb: async () => ({ ctx: true }),
   runAction: h.run,
 }));

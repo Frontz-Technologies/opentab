@@ -13,11 +13,11 @@ vi.mock("@/lib/tenancy/pool", async () =>
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // The real capabilities, run as the owner of the test organisation.
-vi.mock("@/lib/capabilities/core/context", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
-  contextForWeb: async () =>
+vi.mock("@/lib/web-context", async () =>
+  (await import("../helpers/web-context-mock")).webContextMock(async () =>
     (await import("../helpers/capability-fixtures")).ctxFor(h.db as never),
-}));
+  ),
+);
 
 import { eq } from "drizzle-orm";
 import {

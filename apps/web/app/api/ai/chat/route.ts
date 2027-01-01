@@ -25,12 +25,12 @@ import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { chatStepOptions, createTools, getSystemPrompt } from "@/lib/assistant";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import {
-  contextForAgent,
   forThread,
   todayFor,
   withdrawOpen,
   withProposalOutcomes,
 } from "@/lib/capabilities";
+import { contextForAgent } from "@/lib/web-context";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
