@@ -1,4 +1,3 @@
-import { SCHEDULER_JOB_IDS } from "./scheduler-ids";
 import { scrubText } from "./scrub-text";
 
 /** Fields that must never appear in stdout log output. */
@@ -122,23 +121,19 @@ function isCode(value: unknown): boolean {
   );
 }
 
-// Job ids the app makes: counters ("42"), uuids, "repeat:<md5>:<ms>", per-org
-// "repeat:<scheduler id>:<ms>" (over 64 characters) and the fixed scheduler names.
+// Job ids the app makes: counters ("42"), uuids and
+// "repeat:<scheduler id>:<ms>" (over 64 characters for per-org schedulers).
 function isJobId(value: unknown): boolean {
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
-  if (
+  return (
     /^\d{1,15}$/.test(value) ||
-    /^repeat:[a-f0-9]{32}:\d{10,13}$/.test(value) ||
     (/^repeat:[A-Za-z0-9-]{1,100}:\d{10,13}$/.test(value) &&
       !/[A-Za-z0-9]{24}/.test(value)) ||
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       value,
     )
-  ) {
-    return true;
-  }
-  return SCHEDULER_JOB_IDS.includes(value);
+  );
 }
 
 // Row ids are uuid columns (packages/db/src/schema); trace ids are the 32
