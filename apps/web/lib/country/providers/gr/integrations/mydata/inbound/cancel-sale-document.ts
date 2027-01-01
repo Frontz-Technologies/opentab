@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notExists,
   or,
   sql,
   type SQL,
@@ -42,16 +43,52 @@ import {
 export type CancelOutcome =
   "voided" | "already" | "person" | "waiting" | "gone";
 
-/** The cancellation a source row carries: set when it waits for a closed period. */
-export const CANCEL_IN_PAYLOAD = sql`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`;
+/** The cancellation the tax office stated for a record, as its row keeps it. */
+export const CANCEL_IN_PAYLOAD = sql<
+  string | null
+>`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`;
+
+/** Keeps the cancellation on the record's row, before anything acts on it. */
+export async function storeCancellation(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  mark: string,
+): Promise<void> {
+  await db
+    .update(inboxItems)
+    .set({
+      rawPayloadJson: sql`coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', ${mark}::text)`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboxItems.id, inboxItemId),
+        eq(inboxItems.orgId, orgId),
+        sql`${CANCEL_IN_PAYLOAD} is distinct from ${mark}`,
+      ),
+    );
+}
 
 /**
- * A cancellation from the source that the document still waits for: its source
- * row carries it, or a card for it is open. The retry works on the first; "mark
- * all as paid" leaves out both. Correlated with `documents`.
+ * A cancellation from the source that the document still waits for: a card for
+ * it is open or waits for a closed period, or its source row carries it and no
+ * card was raised yet. "Mark all as paid" leaves these out. Correlated with
+ * `documents`.
  */
-export const cancelPending = (db: Pick<Db, "select">): SQL =>
-  sql`(${or(
+export const cancelPending = (db: Pick<Db, "select">): SQL => {
+  const card = (of: SQL | undefined) =>
+    db
+      .select({ one: sql`1` })
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.orgId, documents.orgId),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+          of,
+        ),
+      );
+  return sql`(${or(
     exists(
       db
         .select({ one: sql`1` })
@@ -61,23 +98,23 @@ export const cancelPending = (db: Pick<Db, "select">): SQL =>
             eq(inboxItems.orgId, documents.orgId),
             eq(inboxItems.documentId, documents.id),
             isNotNull(CANCEL_IN_PAYLOAD),
+            notExists(card(eq(documentFlags.inboxItemId, inboxItems.id))),
           ),
         ),
     ),
     exists(
-      db
-        .select({ one: sql`1` })
-        .from(documentFlags)
-        .where(
-          and(
-            eq(documentFlags.orgId, documents.orgId),
-            eq(documentFlags.documentId, documents.id),
-            eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+      card(
+        and(
+          eq(documentFlags.documentId, documents.id),
+          or(
             eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+            sql`${documentFlags.detailJson} ->> 'waiting' is not null`,
           ),
         ),
+      ),
     ),
   )})`;
+};
 
 /** Active payments that pay the document, ordered by id. */
 async function activePayments(db: Db, orgId: string, documentId: string) {
@@ -197,9 +234,9 @@ export async function cancelSaleDocument(
 }
 
 /**
- * A cancellation that waits for a closed period: the row keeps it in its
- * payload and a card tells a person; `retryWaitingCancels` tries again on every
- * run and `closeWaiting` closes the card when it went through.
+ * A cancellation that waits for a closed period: a card tells a person,
+ * `retryWaitingCancels` tries again on every run and `closeWaiting` closes the
+ * card when it went through.
  */
 export async function keepWaiting(
   db: Db,
@@ -207,12 +244,10 @@ export async function keepWaiting(
   inboxItemId: string,
   documentId: string,
 ): Promise<void> {
+  // To the back of the retry queue, which takes the oldest first.
   await db
     .update(inboxItems)
-    .set({
-      rawPayloadJson: sql`coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboxItems.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
-      updatedAt: new Date(),
-    })
+    .set({ updatedAt: new Date() })
     .where(and(eq(inboxItems.id, inboxItemId), eq(inboxItems.orgId, orgId)));
   const [card] = await db
     .select({ id: documentFlags.id })

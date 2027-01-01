@@ -22,6 +22,7 @@ import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";
+import { pdfStateAtIntake } from "./pdf-link";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
@@ -98,6 +99,7 @@ async function insertRow(
     currency: record.currency?.toUpperCase() ?? null,
     issueDate: record.issueDate,
     rawPayloadJson: record.rawPayload ?? null,
+    pdfState: pdfStateAtIntake(record.source, record.rawPayload),
     fetchedAt: new Date(),
     ...(ignoreReason
       ? { status: INBOX_ITEM_STATUS.IGNORED, ignoreReason }

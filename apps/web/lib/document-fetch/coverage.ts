@@ -75,7 +75,7 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
 
   const out = { ...empty, unavailable: {}, blocked: {} } as PdfCoverage;
   for (const r of rows) {
-    if (r.state === STATE.SKIPPED) continue;
+    if (r.state === STATE.SKIPPED || r.state === STATE.NO_LINK) continue;
     out.withLink += r.n;
     const reason = r.reason ?? "unknown";
     if (r.state === STATE.FETCHED) out.fetched += r.n;

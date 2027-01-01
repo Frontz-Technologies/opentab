@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
@@ -14,6 +15,7 @@ import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
 import { withOrgLock } from "./lock";
+import { pdfStateAfterRead } from "./pdf-link";
 import { followOnBill } from "./refresh-bill";
 import { storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
@@ -48,6 +50,7 @@ type RefreshRecord = Pick<
   | "counterpartyName"
   | "counterpartyTaxId"
   | "counterpartyCountry"
+  | "rawPayload"
 >;
 
 const isUnlinked = (row: InboxItem) =>
@@ -73,6 +76,14 @@ function sourceDiffers(
   );
 }
 
+/** The new read's payload as stored, or null when it says nothing new. */
+function newPayload(row: InboxItem, record: RefreshRecord) {
+  if (!record.rawPayload) return null;
+  // As the column keeps it: no undefined fields.
+  const payload: unknown = JSON.parse(JSON.stringify(record.rawPayload));
+  return isDeepStrictEqual(row.rawPayloadJson, payload) ? null : payload;
+}
+
 /**
  * Returns what a new read changes on a stored row, or null when nothing. settle
  * is true when amount or review reason changed on an unlinked row.
@@ -85,7 +96,10 @@ function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   const identity = storedIdentityOf(record, orgCountry);
   const sourceChanged = sourceDiffers(row, record, identity);
   const reasonChanged = row.reviewReason !== reason;
-  if (!amountChanged && !sourceChanged && !reasonChanged) return null;
+  const payload = newPayload(row, record);
+  if (!amountChanged && !sourceChanged && !reasonChanged && !payload) {
+    return null;
+  }
   return {
     settle,
     set: {
@@ -102,6 +116,9 @@ function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
       ),
       reviewReason: reason,
       amount: record.amount,
+      ...(payload
+        ? { rawPayloadJson: payload, ...pdfStateAfterRead(row, payload) }
+        : {}),
     },
   };
 }
@@ -131,7 +148,7 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
 
 /**
  * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
- * row always stores the new figures and keeps its link. An unlinked row whose
+ * row always stores the new figures and payload and keeps its link. An unlinked row whose
  * amount or review reason changed loses its open cards and is settled again. A
  * linked bill is never changed silently (followOnBill). Returns what came of it,
  * or null. The caller holds the org's lock; never touches an expense.
