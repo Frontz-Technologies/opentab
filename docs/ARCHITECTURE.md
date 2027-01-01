@@ -127,7 +127,7 @@ One table holds every booked record. `document.kind` says what it is (`invoice`,
 - **Files**: `file` rows, attached through `document_attachment`.
 - **Inbox item**: what arrived from outside, before or beside the document it belongs to (`inbox_item`, below).
 
-**Period lock.** A closed `fiscal_period` refuses a write dated inside it (`assertPeriodOpen`). Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. Writers hold the organisation's period lock shared and closing takes it exclusive.
+**Period lock.** In a closed `fiscal_period`, booked records and payments dated inside it cannot change, and nothing can be issued or booked there (`assertPeriodOpen`). A draft dated inside may be created and edited, since it is not booked; it cannot be issued. Quote steps and resending are free. A receipt can still be attached to a booked record, and a contact's corrected country still reaches its booked purchases: neither changes an amount. Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. A writer takes the organisation's period lock (shared) before it locks a payment or document row (`lockPayments`, `lockExistingDocuments`); closing takes it exclusive.
 
 **Sale documents for screens** (`lib/invoicing/`): the form inputs, the row and state a list shows (`saleState`, `toSaleRow`) and the invoice and credit note PDFs. The records themselves are written by `lib/books`.
 
@@ -342,7 +342,7 @@ OpenTab is an EU-wide bookkeeping tool. The core platform is country-agnostic; e
 ```
 apps/web/lib/country/
 ├── index.ts                       # getCountryProvider(code), registry built from countries.ts
-├── countries.ts                   # the one registration file (COUNTRIES)
+├── countries.ts                   # registration (COUNTRIES)
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
@@ -375,7 +375,7 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
 
-- Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
+- Registration: add the package as a dependency of `apps/web`, one line in `apps/web/lib/country/countries.ts` and, for its time zone, one in `client.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
 - `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
 
 ### CountryProvider contract
@@ -441,7 +441,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts`, then add its `integrations.<kind>.*` translation keys.
+Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts` (and its time zone in `client.ts`), then add its `integrations.<kind>.*` translation keys.
 
 ### Plugin marketplace
 
@@ -547,7 +547,7 @@ Outside AI apps get the generic tools (`describe`, `search`, `get`, `report`) ov
 - **Context is never model input.** `ExecutionContext` (principal `{ orgId, userId, role }`, actor, channel, `org` `{ countryCode, baseCurrency, timeZone, locale }`, now, db) is built on the server by `contextForWeb()`, `contextForAgent()` or `contextForMcp()` and closed over by the adapter. The schema the model sees has no org, user or role field. `todayFor(ctx)` gives today in the user's zone.
 - **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
 - **Caveats.** `meta.caveats` lists known limits of a figure (an estimate, an assumption, data that is not modelled) as a fixed `code` plus English text. Add a code to `CAVEAT_TEXT` in `meta.ts` (`lib/capabilities/areas/insights/`) instead of writing the limit into prose. The list holds at most `MAX_CAVEATS` (16); the output schema fails past that. `get_tax_set_aside` is at the limit (its estimate caveats plus the fallback and two sync caveats), so one more code fails the schema.
-- **Periods** go through `resolvePeriod` in `lib/reports` (`period.ts`, with `todayInZone` and `monthsBetween`): calendar months, quarters and years, comparison window one year earlier. Do not write another period parser.
+- **Periods** go through `resolvePeriod` in `lib/reports` (`period.ts`, with `monthsBetween`; `todayInZone` is in `lib/iso-date.ts`): calendar months, quarters and years, comparison window one year earlier. Do not write another period parser.
 - **Untrusted strings.** Names and numbers from third-party documents pass through `sanitizeUntrusted` and are declared with `untrustedText(max)` in the output schema (both in `lib/security`), so a tool that forgets to sanitize fails its own tests.
 - **Tax set-aside.** `get_tax_set_aside` is a rough estimate, labelled as one in every field (`isEstimate`, a fixed `statement`, `rules.reviewStatus`, one caveat per assumption). It takes the brackets and EFKA table from the country provider (`taxRules` names the one year they are for) and runs `calculateTax`; the tool only adds the year to date (with the EFKA of the calendar months begun so far, not 12), the straight-line full year (12 months) and the status checks. Each status other than `ok` returns no tax amount. To change a rate, change the provider table, not the tool. A year after `taxRules.year` still gets an estimate from the latest rules, labelled with `rules.fallback` and the `tax_rules_prior_year` caveat; add the new year's rules before 1 January so the label is never needed. The pinned tax widget reads the same `rules.fallback` (`dashboard-widgets/build.ts`) and shows a line naming the rules year, so a change to the `rules` shape must update that schema and `components/dashboard/pinned-widgets.tsx`. The advance on next year's tax uses `greekAdvanceRate(taxYear)`, which is year-aware.
 - **Accountant checklist.** `get_accountant_checklist` calls `getMonthChecklist`, the function the `/accountant` page uses, so counts, missing files and exceptions are the same. The default month and the future-month check use the user's time zone, like the other tools. Counts are exact and the lists show the first 15; the counts say how many more there are. It is read-only and returns no share data. Any role of the organisation can call it, as the page does. `tool-catalogue-contract.test.ts` runs every registered tool on an empty and a seeded organisation.

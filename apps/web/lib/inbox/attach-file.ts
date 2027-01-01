@@ -6,8 +6,8 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { attachFile } from "@/lib/books";
-import { db } from "@/lib/db";
 import { safeExtension } from "@/lib/storage";
+import { inOrg } from "@/lib/tenancy";
 import { uploadFile } from "@/lib/files";
 import { isUuid } from "./ids";
 import { lockRecordAndTarget, type Tx } from "./link";
@@ -57,14 +57,14 @@ export async function storeAndAttachFile(
   markFetched = false,
 ): Promise<AttachResult> {
   if (!isUuid(docId)) return "gone";
-  const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+  const { id: fileId } = await uploadFile((fn) => inOrg({ orgId }, fn), orgId, {
     bytes: buffer,
     name: fileName,
     mime: mimeType,
     ext: safeExtension(fileName),
   });
 
-  return db.transaction(async (tx) => {
+  return inOrg({ orgId }, async (tx) => {
     // A merge of two bills moves the record to the one that stays: in the
     // organisation's turn it cannot do so between the read and the lock below.
     await takeOrgTurn(tx, orgId);
@@ -122,20 +122,22 @@ export async function linkedTargetHasFile(
   docId: string,
 ): Promise<boolean> {
   if (!isUuid(docId)) return false;
-  const [doc] = await db
-    .select({ documentId: inboxItems.documentId })
-    .from(inboxItems)
-    .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
-  if (!doc?.documentId) return false;
-  const [row] = await db
-    .select({ id: documentAttachments.id })
-    .from(documentAttachments)
-    .where(
-      and(
-        eq(documentAttachments.orgId, orgId),
-        eq(documentAttachments.documentId, doc.documentId),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
+  return inOrg({ orgId }, async (db) => {
+    const [doc] = await db
+      .select({ documentId: inboxItems.documentId })
+      .from(inboxItems)
+      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
+    if (!doc?.documentId) return false;
+    const [row] = await db
+      .select({ id: documentAttachments.id })
+      .from(documentAttachments)
+      .where(
+        and(
+          eq(documentAttachments.orgId, orgId),
+          eq(documentAttachments.documentId, doc.documentId),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  });
 }

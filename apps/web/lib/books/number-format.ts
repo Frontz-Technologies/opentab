@@ -5,8 +5,8 @@ export interface NumberFormatOptions {
   nextNumber: number;
   digitCount: number;
   includeYear: boolean;
-  year?: number;
-  month?: number;
+  year: number;
+  month: number;
   pattern?: string | null;
 }
 
@@ -14,15 +14,14 @@ export interface RenderPatternOptions {
   pattern: string;
   prefix: string;
   nextNumber: number;
-  year?: number;
-  month?: number;
+  year: number;
+  month: number;
 }
 
 // Match {counter:N} before {counter} so the short form can't match first.
 export function renderInvoiceNumberPattern(opts: RenderPatternOptions): string {
-  const now = new Date();
-  const year = (opts.year ?? now.getFullYear()).toString();
-  const month = String(opts.month ?? now.getMonth() + 1).padStart(2, "0");
+  const year = String(opts.year);
+  const month = String(opts.month).padStart(2, "0");
 
   let out = opts.pattern;
   // {counter:N} first — N is 1..10 by validation; renderer is
@@ -53,8 +52,7 @@ export function formatInvoiceNumber(opts: NumberFormatOptions): string {
   // Fallback: existing simple-mode behaviour, byte-for-byte unchanged.
   const padded = String(opts.nextNumber).padStart(opts.digitCount, "0");
   if (opts.includeYear) {
-    const year = opts.year ?? new Date().getFullYear();
-    return `${opts.prefix}${year}-${padded}`;
+    return `${opts.prefix}${opts.year}-${padded}`;
   }
   return `${opts.prefix}${padded}`;
 }

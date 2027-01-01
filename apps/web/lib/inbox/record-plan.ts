@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { orgCurrencyOf } from "@/lib/books";
 import {
   inboxItems,
   INBOX_ITEM_SOURCE,
@@ -8,7 +9,6 @@ import { inOrg } from "@/lib/tenancy";
 import { hasRealRate, type DraftPlan } from "./draft-expense";
 import type { PrepareFromRow } from "./draft-source-record";
 import { isUuid } from "./ids";
-import { orgCurrencyOf } from "./org-currency";
 import { prepareBillOfRow } from "./settle-purchase";
 
 /** A plan and the version of the record it was made from. */

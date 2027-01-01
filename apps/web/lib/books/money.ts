@@ -6,7 +6,11 @@ export const Money = Decimal.clone({
   rounding: Decimal.ROUND_HALF_UP,
 });
 
-const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
+/** The ISO 4217 codes this runtime knows. */
+export const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
+
+/** What credits and rounding at a source may leave over or run over by. */
+export const ROUNDING_TOLERANCE = "0.05";
 
 export const isKnownCurrency = (currency: string): boolean =>
   CURRENCIES.has(currency.toUpperCase());

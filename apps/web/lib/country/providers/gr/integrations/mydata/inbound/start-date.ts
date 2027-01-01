@@ -1,4 +1,5 @@
 import type { Db } from "@opentab/db";
+import { companyToday } from "@/lib/inbox";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { loadMydataConfig } from "./credentials";
 import {
@@ -68,7 +69,7 @@ export async function setStartDate(
   db: Db,
   orgId: string,
   date: string,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string,
 ): Promise<SetStartDateResult> {
   if (!isValidStartDate(date, today)) {
     return { ok: false, reason: "invalid_start_date" };
@@ -91,7 +92,8 @@ export async function rescanHistory(
   const saved = parseCursor(
     (await readSyncState(db, orgId, MYDATA_CONNECTOR.received))?.rawCursor,
   )?.startDate;
-  const startDate = saved ?? `${new Date().getUTCFullYear()}-01-01`;
+  const startDate =
+    saved ?? `${(await companyToday(db, orgId)).slice(0, 4)}-01-01`;
   return updateCursors(db, orgId, startDate, (c) => ({
     ...c,
     baselineMark: "0",
