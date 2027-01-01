@@ -35,9 +35,13 @@ import {
   addSupplierContact,
   findContactByTaxId,
 } from "@/app/(app)/expenses/bill-supplier-actions";
-import { contactIdsByTaxId } from "@/lib/contacts";
+import {
+  contactIdsByTaxId,
+  selectContactsWithVat,
+  sourceContactId,
+  withVatNumber,
+} from "@/lib/contacts";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
-import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 
 const findContact = async (taxId: string) => {
   const found = await findContactByTaxId({ taxId });
@@ -49,6 +53,24 @@ let db: TestDatabase;
 let teardown: () => Promise<void>;
 let orgA: string;
 let orgB: string;
+
+/** The client a synced sale names, as it is stored. */
+async function clientContactFor(
+  orgId: string,
+  named: { vatNumber: string; country?: string | null },
+  name: string,
+) {
+  const id = await sourceContactId(db, orgId, "client", {
+    taxId: named.vatNumber,
+    country: named.country,
+    name,
+  });
+  const [row] = await selectContactsWithVat(db, "GR", {
+    id: contacts.id,
+    displayName: contacts.displayName,
+  }).where(eq(contacts.id, id));
+  return withVatNumber(row);
+}
 
 async function contact(
   orgId: string,
@@ -173,6 +195,16 @@ describe("finders read the identifier rows", () => {
     expect(
       (await clientContactFor(orgA, party("DE811111111", "DE"), "Berlin")).id,
     ).toBe(saved.id);
+  });
+
+  it("a synced bill takes the supplier of a tax ID, not an older client with it", async () => {
+    const id = { value: "333444555" };
+    await contact(orgA, { type: "client", countryCode: "GR" }, id);
+    const supplier = await contact(orgA, { countryCode: "GR" }, id);
+    const named = { taxId: "333444555", country: "GR", name: "Both" };
+    expect(await sourceContactId(db, orgA, "supplier", named)).toBe(
+      supplier.id,
+    );
   });
 
   it("findContactByTaxId finds a contact by its identifier", async () => {

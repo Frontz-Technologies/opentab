@@ -2,7 +2,7 @@ import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { readSeries } from "@/lib/books";
 import { execute } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
@@ -20,7 +20,11 @@ export default async function NumberingSettingsPage() {
   const t = await getTranslations("settingsNumbering");
   const tNav = await getTranslations("settingsNav");
 
-  const seq = await readSeries(db, session.org.id, "invoice");
+  const seq = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => readSeries(db, session.org.id, "invoice"),
+    { readOnly: true },
+  );
 
   // The form shows this first answer until a typed format gets its own.
   const first = await execute(

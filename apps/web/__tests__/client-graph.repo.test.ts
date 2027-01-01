@@ -62,6 +62,25 @@ describe("what a browser bundle may reach of the books", () => {
   });
 });
 
+// A provider's pure reading imports it: no connection and no server module.
+describe("what the pure part of the inbox reaches", () => {
+  const { seen, specifiers } = reachedFrom(join(root, "lib/inbox/client.ts"));
+
+  it("is nothing of the database beyond its table definitions", () => {
+    expect(
+      [...specifiers].filter(
+        (spec) =>
+          !spec.startsWith(".") &&
+          spec !== "zod" &&
+          spec !== "@opentab/db/schema",
+      ),
+    ).toEqual([]);
+    expect(
+      [...seen].filter((path) => !path.startsWith(join(root, "lib/inbox"))),
+    ).toEqual([]);
+  });
+});
+
 describe("what the books reach", () => {
   const { seen, specifiers } = reachedFrom(join(root, "lib/books/index.ts"));
 

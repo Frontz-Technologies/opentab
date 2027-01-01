@@ -19,6 +19,9 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

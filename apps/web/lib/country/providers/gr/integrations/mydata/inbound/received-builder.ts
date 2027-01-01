@@ -1,45 +1,15 @@
-// Plans the bill for one stored received myDATA document: its supplier contact
-// and the record's own amounts. prepareReceived writes no bill; the documents
-// engine inserts and links it.
+// Reads one stored received myDATA document as its bill: the supplier and the
+// record's own amounts. Writes nothing; the documents engine books it.
 
-import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import {
-  contacts,
-  INBOX_ITEM_SOURCE,
-  type InboxItem,
-} from "@opentab/db/schema";
-import { db } from "@/lib/db";
-import {
-  addContactTaxFields,
-  lockedContactIdByTaxId,
-  organisationCountry,
-  taxIdKey,
-} from "@/lib/contacts";
-import {
-  prepareBillOfRow,
-  raiseAmountMismatch,
-  type DraftPlan,
-  type NotDraftableReason,
-} from "@/lib/inbox";
-import { matchSupplier } from "@/lib/expenses";
+import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
+import { BuildError, type SourceBill } from "@/lib/inbox/client";
+import type { NotDraftableReason } from "@/lib/inbox";
 import { recordPaidOnSpot } from "./document-policy";
 import { receivedDocumentInput } from "./received-document-input";
 import { purchaseSupplierOf } from "./purchase-record";
 import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";
-
-/** A failure with a short code that is safe to store and show. */
-export class BuildError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = "BuildError";
-  }
-}
-
-const sha256 = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 
 /**
  * The stored payload is the parsed invoice. It was validated when it was
@@ -58,69 +28,6 @@ export function payloadAsInvoice(raw: unknown): ParsedInvoice {
     throw new BuildError("bad_payload");
   }
   return p as ParsedInvoice;
-}
-
-/** The supplier contact for a VAT number: an existing one, or one created once. */
-async function supplierContactId(
-  orgId: string,
-  issuer: ParsedInvoice["issuer"],
-  name: string | null,
-): Promise<string | null> {
-  if (!issuer?.vatNumber) return null;
-  const match = await matchSupplier(
-    db,
-    orgId,
-    issuer.vatNumber,
-    null,
-    issuer.country,
-  );
-  if (match) return match.contactId;
-
-  const key = sha256(
-    `${orgId}\nmydata-contact\n${taxIdKey(issuer.vatNumber, issuer.country)}`,
-  );
-  const orgCountry = await organisationCountry(db, orgId);
-  const created = await db.transaction(async (tx) => {
-    // A contact made for this tax ID meanwhile (a quick create has no key) is the one to use.
-    const sameTaxId = await lockedContactIdByTaxId(
-      tx,
-      orgId,
-      issuer.vatNumber,
-      orgCountry,
-      issuer.country,
-    );
-    if (sameTaxId) return { id: sameTaxId };
-    const [row] = await tx
-      .insert(contacts)
-      .values({
-        orgId,
-        type: "supplier",
-        displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
-        company: name?.slice(0, 255) ?? null,
-        countryCode: issuer.country,
-        importIdempotencyKey: key,
-      })
-      .onConflictDoNothing()
-      .returning({ id: contacts.id });
-    if (row) {
-      await addContactTaxFields(
-        tx,
-        orgId,
-        row.id,
-        { vatNumber: issuer.vatNumber.slice(0, 50) },
-        issuer.country,
-      );
-    }
-    return row;
-  });
-  if (created) return created.id;
-  const [existing] = await db
-    .select({ id: contacts.id })
-    .from(contacts)
-    .where(
-      and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
-    );
-  return existing?.id ?? null;
 }
 
 /** How a transmitted purchase is read; null for a received document, booked as sent. */
@@ -161,56 +68,29 @@ export function receivedRecordInput(row: InboxItem, invoice: ParsedInvoice) {
 }
 
 /**
- * The bill (or supplier credit) of a received document, planned before any
- * write. Returns null when a person must review. Books the document's own VAT,
- * so the link skips the VAT agreement check. Throws as `receivedRecordInput`.
+ * The bill (or supplier credit) of a received document as plain data. Returns null when a person must review. Throws as `receivedRecordInput`.
  */
 export async function prepareReceived(
-  orgId: string,
   row: InboxItem,
   invoice: ParsedInvoice,
-): Promise<DraftPlan | null> {
+): Promise<SourceBill | null> {
   if (row.reviewReason) return null;
   const input = receivedRecordInput(row, invoice);
-
-  const contactId = await supplierContactId(
-    orgId,
-    invoice.issuer,
-    row.counterpartyName,
-  );
-  const { bill } = await prepareBillOfRow({
-    ...row,
-    issueDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
-  });
+  const taxId = invoice.issuer?.vatNumber;
   return {
-    bill: {
-      document: {
-        ...bill.document,
-        contactId,
-        content: input.content,
-        internalNotes: input.internalNotes,
-      },
-      // Not while the amount is in doubt: the card asks a person about it.
-      paid:
-        !input.mismatch && recordPaidOnSpot(invoice)
-          ? { origin: "record" }
-          : null,
-    },
-    trusted: true,
-    afterInsert: input.mismatch
-      ? async (tx, draft) => {
-          await raiseAmountMismatch(tx, orgId, {
-            documentId: draft.id,
-            inboxItemId: row.id,
-            documentAmount:
-              row.amount ?? invoice.invoiceSummary.totalGrossValue,
-            canonicalAmount: draft.total,
-            documentVat: row.bookedVat,
-            canonicalVat: draft.taxAmount,
-            reason: "lines_differ",
-          });
+    content: input.content,
+    internalNotes: input.internalNotes,
+    mismatch: input.mismatch,
+    issueDate: invoice.invoiceHeader.issueDate,
+    grossTotal: invoice.invoiceSummary.totalGrossValue,
+    paidOnSpot: !!recordPaidOnSpot(invoice),
+    supplier: taxId
+      ? {
+          taxId,
+          country: invoice.issuer?.country,
+          name: row.counterpartyName,
         }
-      : undefined,
+      : null,
   };
 }
 
@@ -228,10 +108,9 @@ const REFUSED: Partial<Record<BuildError["code"], NotDraftableReason>> = {
  */
 export async function prepareReceivedFromRow(
   row: InboxItem,
-): Promise<DraftPlan | { refused: NotDraftableReason }> {
+): Promise<SourceBill | { refused: NotDraftableReason }> {
   try {
     const plan = await prepareReceived(
-      row.orgId,
       row,
       payloadAsInvoice(row.rawPayloadJson),
     );

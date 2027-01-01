@@ -40,6 +40,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -59,6 +62,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { ingestSourceRecord } = await import("../lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
+const { writeSourceSale } = await import("@/lib/inbox");
 const { settleOptionsFor } = await import(`${base}/record-dispatch`);
 const { payloadAsInvoice } = await import(`${base}/received-builder`);
 
@@ -73,12 +77,18 @@ const issued = (n: number, spec: InvoiceSpec = {}) =>
 
 /** Builds the sale of a stored row, as the sync does. */
 const build = (org: string, row: InboxItem, payload: unknown) =>
-  settleOptionsFor(org, payloadAsInvoice(payload)).buildInvoice!(row);
+  writeSourceSale(
+    db(),
+    org,
+    row,
+    settleOptionsFor(payloadAsInvoice(payload)).readSale!(row),
+  ).then((made) => ({ invoiceId: made.documentId }));
 
 /** The same call the sync makes for an issued income document. */
 function ingest(org: string, doc: ReturnType<typeof invoice>) {
   return ingestSourceRecord(org, toSourceRecord(doc, "transmitted"), {
-    buildInvoice: (row) => build(org, row, row.rawPayloadJson),
+    readSale: (row) =>
+      settleOptionsFor(payloadAsInvoice(row.rawPayloadJson)).readSale!(row),
   });
 }
 

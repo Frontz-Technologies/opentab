@@ -1,20 +1,9 @@
-// What the builder of a synced sale needs: the key of a MARK, dates, the
-// currency check, and the books' refusals as codes of the sync.
+// What the reading of a synced sale needs: the key of a MARK, dates, paid on the spot.
 
 import type { InboxItemSource } from "@opentab/db/schema";
 import { createHash } from "node:crypto";
-import type { Db } from "@opentab/db";
-import {
-  DocumentConflictError,
-  PeriodClosedError,
-  orgCurrencyOf,
-} from "@/lib/books";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
-import { BuildError } from "./received-builder";
-import {
-  MYDATA_CURRENCY,
-  type ParsedInvoice,
-} from "@opentab/country-gr/mydata";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
@@ -33,34 +22,10 @@ export const plusDays = (isoDate: string, days: number) =>
     .toISOString()
     .slice(0, 10);
 
-/** AADE amounts are euro; an organisation on another base would mix units. */
-export async function assertEuroOrganisation(
-  db: Db,
-  orgId: string,
-): Promise<void> {
-  if ((await orgCurrencyOf(db, orgId)) !== MYDATA_CURRENCY) {
-    throw new BuildError("org_currency_not_eur");
-  }
-}
-
 /** Retail receipts and cash or card sales are paid on the spot. */
 export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
   return (
     documentPolicy(invoice.invoiceHeader.invoiceType, "issued").paidOnSpot ||
     paidByCashOrCard((invoice.paymentMethods ?? []).map((p) => p.type))
   );
-}
-
-/** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
-export function buildErrorOf(e: unknown): unknown {
-  if (e instanceof PeriodClosedError) return new BuildError("period_closed");
-  if (e instanceof DocumentConflictError) {
-    if (e.code === "duplicate") return new BuildError("number_conflict");
-    return new BuildError(
-      /vat_(exempt|o)$/.test(e.constraint ?? "")
-        ? "exemption_reason_required"
-        : "document_refused",
-    );
-  }
-  return e;
 }

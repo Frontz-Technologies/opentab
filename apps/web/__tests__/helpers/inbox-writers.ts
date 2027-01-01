@@ -25,7 +25,18 @@ type Context = NonNullable<Parameters<typeof resolve>[4]>;
 const asMailed: PrepareFromRow = async (row) => {
   if (isCredit(row.kind)) return { refused: "credit_note" };
   const { prepareBillOfRow } = await import("@/lib/inbox/settle-purchase");
-  return prepareBillOfRow(row);
+  const { bill } = await prepareBillOfRow(row);
+  return {
+    content: bill.document.content!,
+    internalNotes: null,
+    issueDate: row.issueDate!,
+    grossTotal: row.amount!,
+    mismatch: false,
+    paidOnSpot: false,
+    supplier: row.counterpartyTaxId
+      ? { taxId: row.counterpartyTaxId, name: row.counterpartyName }
+      : null,
+  };
 };
 
 export async function createBillFromRecord(

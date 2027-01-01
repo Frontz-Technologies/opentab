@@ -15,7 +15,7 @@ import {
 // Before anything that reaches lib/inbox: the lock mock below needs it.
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import {
-  planFor,
+  readFor,
   seedOrg,
   storedRow,
   seedFile,
@@ -101,7 +101,7 @@ describe("not a duplicate, create expense (engine)", () => {
   async function book(org: string, r: InboxItem, total = "124.00") {
     const out = await settlePurchase(org, r, {
       prepare: async () =>
-        planFor(
+        readFor(
           dbHolder.current,
           org,
           total,
@@ -512,7 +512,7 @@ describe("not a duplicate, create expense (engine)", () => {
       undefined,
       undefined,
       async () =>
-        planFor(dbHolder.current, org, "-50.00", "0.00", { trusted: true }),
+        readFor(dbHolder.current, org, "-50.00", "0.00", { trusted: true }),
     );
 
     expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });

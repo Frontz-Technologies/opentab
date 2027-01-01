@@ -11,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  contacts,
   countryIntegrationSubmissions,
   documentFlags,
   documentLinks,
@@ -36,6 +37,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -64,6 +68,7 @@ const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
 const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
+const { writeSourceSale } = await import("@/lib/inbox");
 const { linkStoredCredits } = await import(`${base}/credit-links`);
 const { processPage } = await import(`${base}/page-processor`);
 
@@ -130,6 +135,10 @@ describe("B1 repair builds nothing the sync refused", () => {
     ).rejects.toMatchObject({ code: "period_closed" });
     await repair();
     expect(await docs()).toHaveLength(0);
+    // The client the sale names is undone with the refused document.
+    expect(
+      await db().select().from(contacts).where(eq(contacts.orgId, orgId)),
+    ).toHaveLength(0);
   });
 
   it("more kept back than owed: nothing is built by the repair", async () => {
@@ -353,9 +362,10 @@ describe("the missing mutation tests", () => {
     const paid = sale(63, { paymentTypes: ["3"] });
     await dispatchInvoice(ctx(), paid);
     const [row] = await rows();
-    const options = settleOptionsFor(orgId, paid);
-    await options.buildInvoice(row);
-    await options.buildInvoice(row);
+    const options = settleOptionsFor(paid);
+    for (let i = 0; i < 2; i += 1) {
+      await writeSourceSale(db(), orgId, row, options.readSale(row));
+    }
     expect(await docs()).toHaveLength(1);
     expect(
       await db().select().from(payments).where(eq(payments.orgId, orgId)),
@@ -365,7 +375,7 @@ describe("the missing mutation tests", () => {
 
 const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
 const amounts = async () => (await credits()).map((l) => l.amount).sort();
-const link = () => linkStoredCredits(db(), orgId, ["invoice", "credit_note"]);
+const link = () => linkStoredCredits(orgId, ["invoice", "credit_note"]);
 
 describe("F1 the amount of a credit link", () => {
   it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {

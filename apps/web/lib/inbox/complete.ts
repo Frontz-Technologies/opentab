@@ -7,7 +7,7 @@ import {
   INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
@@ -22,7 +22,8 @@ import { SOURCE_RECORD_KIND } from "./types";
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
 
 /** The currency a file is taken to be in when none was read on it. */
-export const fileCurrencyOf = (orgId: string) => orgCurrencyOf(db, orgId);
+export const fileCurrencyOf = (orgId: string) =>
+  inOrg({ orgId }, (db) => orgCurrencyOf(db, orgId));
 
 /**
  * Stores model-read content on an unread row, then links, flags or drafts.
@@ -40,66 +41,69 @@ export async function completeSourceRecord(
   demands = false,
 ): Promise<CompleteOutcome> {
   return withOrgLock(orgId, async () => {
-    const [row] = await db
-      .select({
-        externalRef: inboxItems.externalRef,
-      })
-      .from(inboxItems)
-      .where(
-        and(
-          eq(inboxItems.id, inboxItemId),
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-        ),
-      );
-    if (!row?.externalRef) return { kind: "not_found" };
-    const record = sourceRecordSchema.parse({
-      source: INBOX_ITEM_SOURCE.MAILBOX,
-      direction: INBOX_ITEM_DIRECTION.PURCHASE,
-      externalRef: row.externalRef,
-      ...read,
+    const stored = await inOrg({ orgId }, async (db) => {
+      const [row] = await db
+        .select({
+          externalRef: inboxItems.externalRef,
+        })
+        .from(inboxItems)
+        .where(
+          and(
+            eq(inboxItems.id, inboxItemId),
+            eq(inboxItems.orgId, orgId),
+            eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+          ),
+        );
+      if (!row?.externalRef) return { kind: "not_found" } as const;
+      const record = sourceRecordSchema.parse({
+        source: INBOX_ITEM_SOURCE.MAILBOX,
+        direction: INBOX_ITEM_DIRECTION.PURCHASE,
+        externalRef: row.externalRef,
+        ...read,
+      });
+      const [org] = await db
+        .select({ countryCode: organisations.countryCode })
+        .from(organisations)
+        .where(eq(organisations.id, orgId));
+      if (!org) throw new Error("Organisation not found");
+      const done = setReadStateSql(READ_STATE.DONE);
+      const [updated] = await db
+        .update(inboxItems)
+        .set({
+          kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, record.kind),
+          isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
+          amount: record.amount,
+          currency: record.currency?.toUpperCase() ?? null,
+          issueDate: record.issueDate,
+          counterpartyName: record.counterpartyName ?? null,
+          counterpartyTaxId: record.counterpartyTaxId
+            ? documentTaxIdKey(record.counterpartyTaxId, null, org.countryCode)
+            : null,
+          ...numberColumnsOf(record.documentNumber),
+          // In one write with the amount: a crash between two would lose it.
+          rawPayloadJson: paidProof
+            ? sql`jsonb_set(${done}, '{read,paidProof}', to_jsonb(${paidProof}::text))`
+            : demands
+              ? sql`jsonb_set(${done}, '{read,paymentDemand}', 'true')`
+              : done,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(inboxItems.id, inboxItemId),
+            eq(inboxItems.orgId, orgId),
+            eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+            eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+            isNull(inboxItems.amount),
+          ),
+        )
+        .returning();
+      return updated ?? ({ kind: "duplicate", inboxItemId } as const);
     });
-    const [org] = await db
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    if (!org) throw new Error("Organisation not found");
-    const done = setReadStateSql(READ_STATE.DONE);
-    const [updated] = await db
-      .update(inboxItems)
-      .set({
-        kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, record.kind),
-        isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
-        amount: record.amount,
-        currency: record.currency?.toUpperCase() ?? null,
-        issueDate: record.issueDate,
-        counterpartyName: record.counterpartyName ?? null,
-        counterpartyTaxId: record.counterpartyTaxId
-          ? documentTaxIdKey(record.counterpartyTaxId, null, org.countryCode)
-          : null,
-        ...numberColumnsOf(record.documentNumber),
-        // In one write with the amount: a crash between two would lose it.
-        rawPayloadJson: paidProof
-          ? sql`jsonb_set(${done}, '{read,paidProof}', to_jsonb(${paidProof}::text))`
-          : demands
-            ? sql`jsonb_set(${done}, '{read,paymentDemand}', 'true')`
-            : done,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboxItems.id, inboxItemId),
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-          isNull(inboxItems.amount),
-        ),
-      )
-      .returning();
-    if (!updated) return { kind: "duplicate", inboxItemId };
-    const outcome = await settleStoredRow(orgId, updated);
+    if (!("id" in stored)) return stored;
+    const outcome = await settleStoredRow(orgId, stored);
     if (outcome.kind !== "unmatched" && outcome.kind !== "duplicate") {
-      await markSourceSettled(db, orgId, inboxItemId);
+      await inOrg({ orgId }, (db) => markSourceSettled(db, orgId, inboxItemId));
     }
     return outcome;
   });

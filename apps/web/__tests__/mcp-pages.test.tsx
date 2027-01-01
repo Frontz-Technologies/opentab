@@ -5,9 +5,11 @@ const m = vi.hoisted(() => ({
   session: {
     user: { id: "u1", isDemo: false, name: "N", email: "e" },
     role: "owner",
+    org: { id: "o1" },
   } as {
     user: { id: string; isDemo: boolean; name: string; email: string };
     role: string;
+    org: { id: string };
   },
   connections: [] as {
     clientId: string;
@@ -33,8 +35,8 @@ vi.mock("next-intl/server", () => ({
   getLocale: async () => "en",
 }));
 vi.mock("@/lib/session", () => ({ getSession: async () => m.session }));
-vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/tenancy", () => ({
+  inOrg: async (_scope: unknown, fn: (db: object) => unknown) => fn({}),
   inUser: async () => [
     { name: "App", redirectUris: ["https://a.example/cb"], disabled: false },
   ],

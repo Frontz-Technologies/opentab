@@ -41,6 +41,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -88,8 +91,9 @@ const sentence = (reason: string) =>
 
 const settle = (row: InboxItem) =>
   settleSale(row.orgId, row, {
-    buildInvoice: async () => ({ invoiceId: "x" }),
-    buildCreditNote: async () => ({ creditNoteId: "x" }),
+    readSale: () => {
+      throw new Error("no sale is written here");
+    },
   } as never);
 const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, {

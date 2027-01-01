@@ -15,7 +15,7 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import {
-  planFor,
+  readFor,
   fillOf,
   seedFlag,
   seedOrg,
@@ -32,6 +32,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/inbox/amount-mismatch")>();
+  return {
+    ...actual,
+    raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
+  };
+});
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -100,23 +108,32 @@ describe("suggested_match card", () => {
       ...over,
     });
 
+  /** `inBooking` runs in the draft's transaction, before its card is raised. */
   const settle = (
     org: string,
     row: InboxItem,
-    afterInsert?: Parameters<typeof planFor>[4] extends infer O
-      ? O extends { afterInsert?: infer A }
-        ? A
-        : never
-      : never,
-  ) =>
-    settlePurchase(org, row, {
-      prepare: async () =>
-        planFor(dbHolder.current, org, "90.00", "0.00", {
-          trusted: true,
+    inBooking?: (
+      tx: Parameters<typeof raiseAmountMismatch>[0],
+      draft: { id: string; total: string },
+    ) => Promise<void>,
+  ) => {
+    if (inBooking) {
+      vi.mocked(raiseAmountMismatch).mockImplementationOnce(
+        async (tx, _org, { documentId, canonicalAmount }) => {
+          await inBooking(tx, { id: documentId!, total: canonicalAmount! });
+          return { id: "", created: false };
+        },
+      );
+    }
+    return settlePurchase(org, row, {
+      prepare: async () => ({
+        ...(await readFor(dbHolder.current, org, "90.00", "0.00", {
           number: "",
-          afterInsert,
-        }),
+        })),
+        mismatch: !!inBooking,
+      }),
     });
+  };
 
   const flagsOf = (org: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
