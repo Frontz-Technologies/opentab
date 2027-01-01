@@ -32,7 +32,7 @@ Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.
   1. Copy `packages/db/migrations` aside, then delete it.
   2. Run `pnpm --filter @opentab/db exec drizzle-kit generate --name baseline`.
   3. Redo the hand edits that the old files name in their comments: `ON DELETE set null ("<column>")` on foreign keys that include `org_id`, and the function and system rows at the end of the file.
-  4. Build a database from the old folder and one from the new, and compare their catalogs and system rows. Only generated ids may differ.
+  4. Build a database from the old folder and one from the new, and compare their catalogs and system rows. Only generated ids and the order of columns may differ. Easy to miss: the column list of `SET NULL`, the rights on functions, the row-level security flags and the policies.
   5. Run `pnpm db:generate` (it must report no changes), which also formats the meta files, and `pnpm --filter @opentab/db db:check`.
 
 ## 4. Cross-org safety (org-owned tables only)

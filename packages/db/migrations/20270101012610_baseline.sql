@@ -1096,7 +1096,8 @@ CREATE POLICY "org_isolation" ON "payment_allocation" AS PERMISSIVE FOR ALL TO p
 CREATE POLICY "org_isolation" ON "payment" AS PERMISSIVE FOR ALL TO public USING ("payment"."org_id" = current_setting('app.org_id')::uuid) WITH CHECK ("payment"."org_id" = current_setting('app.org_id')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "product" AS PERMISSIVE FOR ALL TO public USING ("product"."org_id" = current_setting('app.org_id')::uuid) WITH CHECK ("product"."org_id" = current_setting('app.org_id')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "proposal" AS PERMISSIVE FOR ALL TO public USING ("proposal"."org_id" = current_setting('app.org_id')::uuid) WITH CHECK ("proposal"."org_id" = current_setting('app.org_id')::uuid);--> statement-breakpoint
--- Roles and rights are set by scripts/access.mjs at every db-sync start, never in a migration.
+-- Roles and rights are set by scripts/access.mjs at every db-sync start, not here. The one exception is
+-- the PUBLIC revoke below.
 -- Public share links: the visitor has no org yet. This returns the ids of the package behind a
 -- token hash and nothing else; the caller then reads and claims the package inside that org.
 CREATE FUNCTION "resolve_share_package"(p_token_hash text)
