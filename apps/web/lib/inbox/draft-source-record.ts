@@ -29,7 +29,8 @@ import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { planRecord, type RecordPlan } from "./record-plan";
-import { reviewFlagOf, writeRow } from "./settle-purchase";
+import { writeRow } from "./apply";
+import { reviewFlagOf } from "./settle-purchase";
 import { isCredit } from "./document-kind";
 
 export { openFlagOn };

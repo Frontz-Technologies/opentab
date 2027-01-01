@@ -1,10 +1,8 @@
 import { raiseDoubtsAfterMerge } from "./payment-doubt";
-import { and, asc, eq, ne, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, ne, TransactionRollbackError } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   documentFlags,
-  documentLines,
-  documentLineTaxes,
   documents,
   inboxItems,
   DOCUMENT_FLAG_STATUS,
@@ -19,9 +17,8 @@ import {
   mergeBills,
   Money,
   PeriodClosedError,
+  storedContent,
   type ConfirmedPayments,
-  type ContentInput,
-  type TaxType,
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { canFillBillVat, fillBillVat, writeBillContent } from "./bill-fill";
@@ -62,57 +59,6 @@ async function moveRecordsAndCards(
   return moved;
 }
 
-/** A document's stored lines as stated amounts, cent for cent. */
-async function storedAmounts(
-  tx: Tx,
-  orgId: string,
-  documentId: string,
-): Promise<ContentInput> {
-  const lines = await tx
-    .select()
-    .from(documentLines)
-    .where(
-      and(
-        eq(documentLines.orgId, orgId),
-        eq(documentLines.documentId, documentId),
-      ),
-    )
-    .orderBy(asc(documentLines.position));
-  const taxes = await tx
-    .select()
-    .from(documentLineTaxes)
-    .where(
-      and(
-        eq(documentLineTaxes.orgId, orgId),
-        eq(documentLineTaxes.documentId, documentId),
-      ),
-    );
-  return {
-    mode: "recorded",
-    lines: lines.map((line) => ({
-      name: line.name,
-      description: line.description,
-      productId: line.productId,
-      unitCode: line.unitCode,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      netAmount: line.netAmount,
-      taxes: taxes
-        .filter((t) => t.lineId === line.id)
-        .map((t) => ({
-          taxType: t.taxType as TaxType,
-          categoryCode: t.categoryCode,
-          rate: t.rate,
-          baseAmount: t.baseAmount,
-          amount: t.amount,
-          exemptionReasonCode: t.exemptionReasonCode,
-          exemptionReasonText: t.exemptionReasonText,
-          taxRateId: t.taxRateId,
-        })),
-    })),
-  };
-}
-
 const billById = async (tx: Tx, orgId: string, id: string) =>
   (
     await tx
@@ -149,7 +95,7 @@ async function keepStated(
   if (!(await canFillBillVat(tx, orgId, keep, drop.withholdingTotal))) {
     refuseMerge("The bill that stays cannot take the lines of the other one");
   }
-  const content = await storedAmounts(tx, orgId, drop.id);
+  const content = await storedContent(tx, orgId, drop.id, "recorded");
   await writeBillContent(tx, orgId, keep, content, {
     pricesIncludeTax: drop.pricesIncludeTax,
   });

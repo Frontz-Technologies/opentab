@@ -182,19 +182,11 @@ export function translate(e: unknown, kind?: Kind): unknown {
 }
 
 function translateOther(e: unknown): unknown {
-  const decimal = e instanceof Error && e.message.startsWith("[DecimalError]");
-  if (
-    decimal ||
-    e instanceof InvalidTotalsInputError ||
-    e instanceof RangeError
-  ) {
+  if (e instanceof InvalidTotalsInputError || e instanceof RangeError) {
     return refuse("invalid_amount");
   }
   const db = e as { code?: string; cause?: { code?: string } };
   const sql = db.cause?.code ?? db.code ?? "";
   if (/^22|^23502$/.test(sql)) return refuse("invalid_value");
-  if (e instanceof Error && e.message.endsWith("is not a status change")) {
-    return refuse("not_a_transition");
-  }
   return e;
 }

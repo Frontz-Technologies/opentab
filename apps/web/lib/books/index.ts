@@ -20,7 +20,7 @@
  *   });
  */
 
-// money and totals (A2a)
+// money and totals
 export { Money, minorUnits, roundAmount, sumAmounts } from "./money";
 export {
   computeDocument,
@@ -44,7 +44,7 @@ export type {
   Totals,
 } from "./totals";
 
-// kinds, action map and unit codes (A2b)
+// kinds, action map and unit codes
 export {
   CREDIT_KINDS,
   DIRECTION,
@@ -65,7 +65,7 @@ export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor, unitWord } from "./units";
 export type { UnitCode } from "./units";
 
-// writers (A3a)
+// writers
 export {
   BaseCurrencyChangedError,
   DocumentNotFoundError,
@@ -90,7 +90,14 @@ export {
   counterpartyPreview,
   withContactCountry,
 } from "./counterparty";
-export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
+export {
+  issueDatesOf,
+  linksOf,
+  storedContent,
+  storedDocument,
+  storedLines,
+  taxBreakdownOf,
+} from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { firstNonPositiveQuantity, MAX_LINES } from "./content";
@@ -108,7 +115,7 @@ export {
 } from "./links";
 export type { LinkInput, StoredLink } from "./links";
 
-// payments and balance (A3b)
+// payments and balance
 export { recordPayment, voidPayment } from "./payments";
 export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
@@ -132,7 +139,7 @@ export {
   InvalidLinkError,
   ReplayedDocumentError,
 } from "./errors";
-export { updateDocument, updateDocumentHeader } from "./update";
+export { updateDocument } from "./update";
 export type { HeaderChanges } from "./update";
 export {
   assertFileFree,

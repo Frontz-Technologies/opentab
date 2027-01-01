@@ -34,8 +34,7 @@ interface Ctx {
   fillable?: ReadonlySet<string>;
 }
 
-const targetKey = (t: Target) =>
-  t.type === "pending" ? `pending:${t.index}` : `${t.type}:${t.id}`;
+const targetKey = (t: Target) => `${t.type}:${t.id}`;
 
 const sameTarget = (a: Target, b: Target) => targetKey(a) === targetKey(b);
 

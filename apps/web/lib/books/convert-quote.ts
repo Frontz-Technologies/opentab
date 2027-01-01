@@ -6,7 +6,7 @@ import { createSale } from "./create-sale";
 import { DocumentNotFoundError, ReplayedDocumentError } from "./errors";
 import { createDocumentLink } from "./links";
 import { lockDocument, requireAction } from "./state";
-import { storedContent } from "./update";
+import { storedContent } from "./read";
 import { assertVersion } from "./version";
 
 /** The invoice a quote was already converted into, deleted or not. */
@@ -68,7 +68,7 @@ export async function convertQuote(
         pricesIncludeTax: quote.pricesIncludeTax,
         notes: quote.notes,
         terms: quote.terms,
-        content: await storedContent(tx, orgId, documentId),
+        content: await storedContent(tx, orgId, documentId, "computed"),
       },
     });
     await createDocumentLink(tx, {

@@ -6,7 +6,6 @@ import { organisations } from "@opentab/db/schema";
 import {
   comparisonRange,
   generateInsights,
-  getCachedOrCompute,
   getCashFlowData,
   getExpenseTotal,
   getExpensesByCategory,
@@ -149,7 +148,6 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
     .where(eq(organisations.id, orgId));
   const today = todayFor(ctx);
   const { start, end } = periodToDateRange(period, today);
-  const startKey = start.toISOString().slice(0, 10);
   const endKey = end.toISOString().slice(0, 10);
 
   const prevRange = period === "all" ? null : comparisonRange({ start, end });
@@ -161,106 +159,101 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
     ? t(unfinished ? "comparedWithSoFar" : "comparedWith")
     : null;
 
-  return getCachedOrCompute(
-    `reports:${orgId}:dashboard:${period}:${startKey}:${endKey}:${today}`,
-    async () => {
-      const bucket = timeBucket(period);
+  const bucket = timeBucket(period);
 
-      const results = await runQueries(ctx, org ?? { vatRegistered: null }, {
-        start,
-        end,
-        prevRange,
-        bucket,
-        today,
-      });
-      const failed = logFailures(orgId, results);
-      const rev = settled(results[0], { total: 0, count: 0 });
-      const exp = settled(results[1], { total: 0, count: 0 });
-      const outstanding = settled(results[2], {
-        total: 0,
-        count: 0,
-        overdueTotal: 0,
-        overdueCount: 0,
-      });
-      const prevRev = settled(results[3], null);
-      const prevExp = settled(results[4], null);
-      const cashFlow = settled(results[5], { revenue: [], expenses: [] });
-      const allClients = settled(results[6], []);
-      const expensesByCategory = settled(results[7], []);
-      const expensesExcludeVat = settled(results[8], false);
-      const vat = settled(results[9], null);
+  const results = await runQueries(ctx, org ?? { vatRegistered: null }, {
+    start,
+    end,
+    prevRange,
+    bucket,
+    today,
+  });
+  const failed = logFailures(orgId, results);
+  const rev = settled(results[0], { total: 0, count: 0 });
+  const exp = settled(results[1], { total: 0, count: 0 });
+  const outstanding = settled(results[2], {
+    total: 0,
+    count: 0,
+    overdueTotal: 0,
+    overdueCount: 0,
+  });
+  const prevRev = settled(results[3], null);
+  const prevExp = settled(results[4], null);
+  const cashFlow = settled(results[5], { revenue: [], expenses: [] });
+  const allClients = settled(results[6], []);
+  const expensesByCategory = settled(results[7], []);
+  const expensesExcludeVat = settled(results[8], false);
+  const vat = settled(results[9], null);
 
-      const netProfit = rev.total - exp.total;
-      const prevNetProfit =
-        prevRev && prevExp ? prevRev.total - prevExp.total : null;
+  const netProfit = rev.total - exp.total;
+  const prevNetProfit =
+    prevRev && prevExp ? prevRev.total - prevExp.total : null;
 
-      const data: DashboardData = {
-        revenue: {
-          value: rev.total,
-          previousValue: prevRev?.total ?? null,
-          changePercent: percentChange(rev.total, prevRev?.total ?? null),
-          secondary: t("invoicesCount", { count: rev.count }),
-          unavailable: failed[0],
-        },
-        expenses: {
-          value: exp.total,
-          previousValue: prevExp?.total ?? null,
-          changePercent: percentChange(exp.total, prevExp?.total ?? null),
-          secondary: t("expensesCount", { count: exp.count }),
-          unavailable: failed[1],
-        },
-        outstanding: {
-          value: outstanding.total,
-          previousValue: null,
-          changePercent: null,
-          count: outstanding.count,
-          overdueCount: outstanding.overdueCount,
-          overdueTotal: outstanding.overdueTotal,
-          unavailable: failed[2],
-        },
-        netProfit: {
-          value: netProfit,
-          previousValue: prevNetProfit,
-          changePercent: percentChange(netProfit, prevNetProfit),
-          marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
-          unavailable: failed[0] || failed[1],
-        },
-        cashFlow,
-        revenueByClient: withClientShares(allClients, CHART_CLIENTS),
-        expensesByCategory,
-        period,
-        expensesExcludeVat,
-        comparisonLabel,
-      };
-
-      const insights = generateInsights({
-        revenue: {
-          total: rev.total,
-          previousTotal: lastYearTotal(failed[0], prevRev),
-        },
-        expenses: {
-          total: exp.total,
-          previousTotal: lastYearTotal(failed[1], prevExp),
-          byCategory: expensesByCategory,
-        },
-        outstanding: {
-          total: outstanding.total,
-          overdueTotal: outstanding.overdueTotal,
-          overdueCount: outstanding.overdueCount,
-        },
-        revenueByClient: allClients,
-        countryCode: ctx.org.countryCode,
-        currency: ctx.org.baseCurrency,
-        vatRegistered: org?.vatRegistered !== false,
-        vat,
-        period,
-        today,
-        periodUnfinished: unfinished,
-      });
-
-      return { ...data, insights };
+  const data: DashboardData = {
+    revenue: {
+      value: rev.total,
+      previousValue: prevRev?.total ?? null,
+      changePercent: percentChange(rev.total, prevRev?.total ?? null),
+      secondary: t("invoicesCount", { count: rev.count }),
+      unavailable: failed[0],
     },
-  );
+    expenses: {
+      value: exp.total,
+      previousValue: prevExp?.total ?? null,
+      changePercent: percentChange(exp.total, prevExp?.total ?? null),
+      secondary: t("expensesCount", { count: exp.count }),
+      unavailable: failed[1],
+    },
+    outstanding: {
+      value: outstanding.total,
+      previousValue: null,
+      changePercent: null,
+      count: outstanding.count,
+      overdueCount: outstanding.overdueCount,
+      overdueTotal: outstanding.overdueTotal,
+      unavailable: failed[2],
+    },
+    netProfit: {
+      value: netProfit,
+      previousValue: prevNetProfit,
+      changePercent: percentChange(netProfit, prevNetProfit),
+      marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
+      unavailable: failed[0] || failed[1],
+    },
+    cashFlow,
+    revenueByClient: withClientShares(allClients, CHART_CLIENTS),
+    expensesByCategory,
+    period,
+    expensesExcludeVat,
+    comparisonLabel,
+  };
+
+  const insights = generateInsights({
+    revenue: {
+      total: rev.total,
+      previousTotal: lastYearTotal(failed[0], prevRev),
+    },
+    expenses: {
+      total: exp.total,
+      previousTotal: lastYearTotal(failed[1], prevExp),
+      byCategory: expensesByCategory,
+    },
+    outstanding: {
+      total: outstanding.total,
+      overdueTotal: outstanding.overdueTotal,
+      overdueCount: outstanding.overdueCount,
+    },
+    revenueByClient: allClients,
+    countryCode: ctx.org.countryCode,
+    currency: ctx.org.baseCurrency,
+    vatRegistered: org?.vatRegistered !== false,
+    vat,
+    period,
+    today,
+    periodUnfinished: unfinished,
+  });
+
+  return { ...data, insights };
 }
 
 async function hasData(ctx: ExecutionContext): Promise<boolean> {
