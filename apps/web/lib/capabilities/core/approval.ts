@@ -19,7 +19,8 @@ const OWN_ACTOR = {
 export function actorMatchesChannel(ctx: ExecutionContext): boolean {
   return (
     OWN_ACTOR[ctx.channel] === ctx.actor.kind &&
-    (ctx.principal.role === "system") === (ctx.channel === "job")
+    (ctx.principal.role === "system") === (ctx.channel === "job") &&
+    (ctx.principal.userId === null) === (ctx.channel === "job")
   );
 }
 

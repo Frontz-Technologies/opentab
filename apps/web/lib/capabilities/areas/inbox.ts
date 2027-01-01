@@ -1,7 +1,6 @@
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { documentFlags } from "@opentab/db/schema";
 import { fillMissingVat, prepareReceivedFromRow } from "@/lib/country";
+import { KINDS } from "@/lib/books";
 import { confirmedPaymentsSchema, sourceChangeSchema } from "@/lib/entities";
 import {
   confirmNoVatWith,
@@ -12,12 +11,14 @@ import {
   planBillFromRecord,
   planFlagBill,
   resolveFlag,
+  type CardSubject,
   type NotDraftableReason,
 } from "@/lib/inbox";
 import { userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { CapabilityError, reasonError } from "../core/errors";
 import { translate } from "./documents/errors";
+import { kindOf } from "./documents/kind-of";
 
 const base = {
   entity: "bill",
@@ -98,12 +99,14 @@ export const resolveInboxFlag = defineCapability({
     "needs_supplier",
     "busy",
   ]).extend({
-    /** The card's record and bill, for the audit row. */
+    /** The card's record, and the bill or sale the answer left it on. */
     inboxItemId: z.uuid().optional(),
     documentId: z.uuid().optional(),
+    documentKind: z.enum(KINDS).optional(),
   }),
-  audit: ({ flagId }, out) => ({
-    entityId: out.expenseId ?? out.documentId ?? out.inboxItemId ?? flagId,
+  audit: (_input, out) => ({
+    entityId: out.documentId ?? null,
+    entity: out.documentKind,
     inboxItemId: out.inboxItemId,
   }),
   prepare: (input, orgId) =>
@@ -113,17 +116,7 @@ export const resolveInboxFlag = defineCapability({
   handler: async (ctx, { flagId, action, shown, confirmed }, plan) => {
     const { orgId } = ctx.principal;
     const userId = userOf(ctx);
-    const [card] = await ctx.db
-      .select({
-        inboxItemId: documentFlags.inboxItemId,
-        documentId: documentFlags.documentId,
-      })
-      .from(documentFlags)
-      .where(and(eq(documentFlags.orgId, orgId), eq(documentFlags.id, flagId)));
-    const named = {
-      inboxItemId: card?.inboxItemId ?? undefined,
-      documentId: card?.documentId ?? undefined,
-    };
+    let about: CardSubject = {};
     try {
       const out = await resolveFlag(ctx.db, orgId, flagId, action, {
         userId,
@@ -131,10 +124,13 @@ export const resolveInboxFlag = defineCapability({
         confirmed,
         afterLink: fillMissingVat,
         plan,
+        settled: (subject) => {
+          about = subject;
+        },
       });
       if (out.kind === "not_found") throw notFound();
       const answer = out.kind === "unsupported" ? notBooked(out.reason) : out;
-      return { ...answer, ...named };
+      return { ...answer, ...about };
     } catch (e) {
       return busy(e);
     }
@@ -174,10 +170,11 @@ export const createBillFromInboxRecord = defineCapability({
     "carded",
     "needs_supplier",
     "busy",
-  ]),
-  audit: ({ inboxItemId }, out) => ({
-    entityId: out.expenseId ?? inboxItemId,
-    inboxItemId,
+  ]).extend({ documentKind: z.enum(KINDS).optional() }),
+  cause: ({ inboxItemId }) => inboxItemId,
+  audit: (_input, out) => ({
+    entityId: out.expenseId ?? null,
+    entity: out.documentKind,
   }),
   prepare: (input, orgId) =>
     planBillFromRecord(orgId, input.inboxItemId, prepareReceivedFromRow),
@@ -191,9 +188,13 @@ export const createBillFromInboxRecord = defineCapability({
       );
       if (out.kind === "not_found") throw notFound();
       if (out.kind === "unsupported") return notBooked(out.reason);
-      return out.kind === "exists"
-        ? { kind: "linked" as const, expenseId: out.expenseId }
-        : out;
+      if (out.kind === "changed") return out;
+      return {
+        kind:
+          out.kind === "exists" ? ("linked" as const) : ("created" as const),
+        expenseId: out.expenseId,
+        documentKind: await kindOf(ctx, out.expenseId),
+      };
     } catch (e) {
       return busy(e);
     }
@@ -208,7 +209,8 @@ export const ignoreInboxItem = defineCapability({
   description: "Takes a record off the inbox without booking it.",
   input: z.object({ inboxItemId: z.uuid() }),
   output: outcome(["ignored", "busy"]),
-  audit: ({ inboxItemId }) => ({ entityId: inboxItemId, inboxItemId }),
+  cause: ({ inboxItemId }) => inboxItemId,
+  audit: () => ({ entityId: null }),
   handler: async (ctx, { inboxItemId }) => {
     try {
       const out = await ignoreSourceRecord(

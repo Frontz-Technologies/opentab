@@ -86,7 +86,7 @@ export type { NotDraftableReason, PrepareFromRow } from "./draft-source-record";
 export { resolveFlag, planFlagBill, FLAG_ACTIONS } from "./flags";
 export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
-export type { FlagAction, ResolveFlagResult } from "./flags";
+export type { CardSubject, FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";

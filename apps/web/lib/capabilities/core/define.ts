@@ -8,12 +8,12 @@ export type Operation =
 export type Risk = "R0" | "R1" | "R2" | "R3";
 export type Surface = "web" | "agent" | "mcp" | "job";
 
-/**
- * The record a write changed, and the inbox item that caused it. Return null
- * as the id when unsure: one that can hold typed text must not stay.
- */
+/** The record a write changed. Null as the id when unsure: typed text must not stay. */
 export type AuditRef = {
   entityId: string | null;
+  /** What the id is, where it is not the definition's entity. */
+  entity?: string;
+  /** The causing inbox item, where the input does not name it (`cause`). */
   inboxItemId?: string | null;
 };
 
@@ -76,12 +76,10 @@ export type CapabilityDef<
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
-  /**
-   * What the audit row of a finished call names, where the id is not the
-   * input's or the created one's. Null: nothing changed, so no row; only a job
-   * call may answer that.
-   */
+  /** What the audit row of a finished call names; null (job calls only): nothing changed, no row. */
   audit?: (input: z.output<I>, output: z.output<O>) => AuditRef | null;
+  /** The inbox item behind the call, from the input: a refusal row names it too. */
+  cause?: (input: z.output<I>) => string;
   /**
    * The fields a user sees for this write, flat, without ids, times or
    * assigned numbers: the record before (no `output`) and after (with it).
@@ -114,6 +112,7 @@ export type Capability = CapabilityShape & {
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => RevalidateTarget[];
   audit?: (input: unknown, output: unknown) => AuditRef | null;
+  cause?: (input: unknown) => string;
   prepare?: (input: unknown, orgId: string) => Promise<unknown>;
   facts?: (
     ctx: HandlerContext,
@@ -156,6 +155,7 @@ export function defineCapability<
       ? (input, output) =>
           def.audit!(input as z.output<I>, output as z.output<O>)
       : undefined,
+    cause: def.cause ? (input) => def.cause!(input as z.output<I>) : undefined,
     prepare: def.prepare
       ? (input, orgId) => def.prepare!(input as z.output<I>, orgId)
       : undefined,

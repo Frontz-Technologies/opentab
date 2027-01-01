@@ -49,7 +49,7 @@ export const auditEvents = pgTable(
     ),
     check(
       "audit_event_cause_job_check",
-      sql`${t.actorKind} <> 'system' or ${t.causeJob} is not null`,
+      sql`(${t.actorKind} = 'system') = (${t.causeJob} is not null)`,
     ),
     check(
       "audit_event_channel_check",

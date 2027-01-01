@@ -197,6 +197,26 @@ describe("runDocumentFetchSweep", () => {
     ).toHaveLength(1);
   });
 
+  it("a busy attach costs no try and is due again in minutes", async () => {
+    await reset();
+    const due = await doc(orgA, "https://busy.example/1", { pdfAttempts: 4 });
+    const started = Date.now();
+
+    await defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
+      runDocumentFetchSweep(jobs, {
+        fetchImpl: server(() => ({ status: 200, body: PDF })),
+        pacer: instant(),
+        attach: async () => "busy",
+      }),
+    )({} as Job);
+
+    const row = await state(due.id);
+    expect(row).toMatchObject({ pdfState: "pending", pdfAttempts: 4 });
+    const wait = row.pdfNextAttemptAt!.getTime() - started;
+    expect(wait).toBeGreaterThan(60_000);
+    expect(wait).toBeLessThan(15 * 60_000);
+  });
+
   it("serves at most 10 documents per organisation, so a big org cannot starve another", async () => {
     await reset();
     for (let i = 0; i < 15; i++) await doc(orgA, `https://big.example/${i}`);

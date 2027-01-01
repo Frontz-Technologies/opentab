@@ -8,7 +8,7 @@ export type Role = MemberRole | "system";
  * through `authorize`; screens use `can` to decide what to show.
  */
 export const PERMISSIONS = {
-  "books.read": ["owner", "admin", "member", "accountant", "system"],
+  "books.read": ["owner", "admin", "member", "accountant"],
   "books.write": ["owner", "admin", "member", "system"],
   "books.export": ["owner", "admin", "member", "accountant"],
   "settings.manage": ["owner", "admin"],

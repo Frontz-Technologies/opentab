@@ -5,6 +5,7 @@ import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 import { companyZone } from "@/lib/inbox";
+import type { QueueName } from "@/lib/jobs";
 import { inOrg, inUser } from "@/lib/tenancy";
 import type { Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
@@ -204,12 +205,12 @@ export async function contextForMcp(
 }
 
 /**
- * Context of a background job for one organisation: no user, the `system`
- * role, channel `job`. `job` names it in the audit row.
+ * Context of a job for one organisation: no user, role `system`, channel `job`.
+ * It opens a transaction: a run over many records builds it once.
  */
 export async function contextForJob(
   orgId: string,
-  job: string,
+  job: QueueName,
   testDb?: Db,
 ): Promise<ExecutionContext> {
   const { org, timeZone } = await inOrg(
@@ -219,6 +220,9 @@ export async function contextForJob(
         .select()
         .from(organisations)
         .where(eq(organisations.id, orgId));
+      if (!org) {
+        throw new Error(`contextForJob: organisation ${orgId} does not exist`);
+      }
       return { org, timeZone: await companyZone(conn, orgId) };
     },
     { base: testDb, readOnly: true },

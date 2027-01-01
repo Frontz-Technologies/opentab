@@ -1,11 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import {
   documentAttachments,
+  files,
   inboxItems,
   INBOX_ITEM_PDF_STATE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { attachFile } from "@/lib/books";
+import { attachFile, lockExistingDocuments } from "@/lib/books";
 import { inOrg } from "@/lib/tenancy";
 import type { Db } from "@opentab/db";
 import { isUuid } from "./ids";
@@ -45,11 +46,7 @@ export type AttachSourceResult =
   | { kind: "not_found" }
   | { kind: Exclude<AttachResult, "attached"> };
 
-/**
- * Puts a stored file on the linked source row's document as its original, and
- * marks the row's PDF fetched with it. Row lock: two runs attach one file; a
- * file the user added meanwhile wins. "gone": the row was ignored or unlinked.
- */
+/** Puts a stored file on the linked row's document as its original and marks the PDF fetched. */
 export async function attachSourceFile(
   tx: Db,
   orgId: string,
@@ -73,6 +70,13 @@ export async function attachSourceFile(
   if (peek.status !== INBOX_ITEM_STATUS.MATCHED || !documentId) {
     return { kind: "gone" };
   }
+  // The order of all writers: document, file, then the record.
+  await lockExistingDocuments(tx, orgId, [documentId]);
+  await tx
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.id, fileId)))
+    .for("key share");
   const locked = await lockRecordAndTarget(tx, orgId, {
     rowId: itemId,
     documentId,

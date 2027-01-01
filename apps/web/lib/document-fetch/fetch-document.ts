@@ -23,6 +23,8 @@ import { checkPdfUrl } from "./url-policy";
 
 const log = createLogger("document-fetch");
 
+/** Wait when another import held the organisation's turn. */
+const BUSY_RETRY_MS = 5 * 60 * 1000;
 /** A claimed row is not picked again for this long, so a crash or a second run does not repeat at once. */
 const CLAIM_MS = 10 * 60 * 1000;
 
@@ -37,7 +39,7 @@ export type AttachSource = (
   orgId: string,
   inboxItemId: string,
   fileId: string,
-) => Promise<AttachResult>;
+) => Promise<AttachResult | "busy">;
 
 /** `mydata-<MARK>.pdf`, never built from the link or a header. */
 function storedName(mark: string | null): string {
@@ -59,6 +61,27 @@ async function writeState(
         pdfState: state,
         pdfReason: reason,
         pdfNextAttemptAt: nextAt,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboxItems.id, docId),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+        ),
+      ),
+  );
+}
+
+/** Nothing was decided: the try does not count, and the row is due again soon. */
+async function giveBack(orgId: string, docId: string): Promise<void> {
+  await inOrg({ orgId }, (db) =>
+    db
+      .update(inboxItems)
+      .set({
+        pdfState: STATE.PENDING,
+        pdfAttempts: sql`${inboxItems.pdfAttempts} - 1`,
+        pdfNextAttemptAt: new Date(Date.now() + BUSY_RETRY_MS),
         updatedAt: new Date(),
       })
       .where(
@@ -192,6 +215,10 @@ async function processClaimed(
       ext: safeExtension(name),
     });
     const attached = await attach(orgId, docId, file.id);
+    if (attached === "busy") {
+      await giveBack(orgId, docId);
+      return "pending";
+    }
     if (attached === "gone") return "gone";
     if (attached !== "attached") {
       await writeState(orgId, docId, STATE.SKIPPED, "user_file", null);

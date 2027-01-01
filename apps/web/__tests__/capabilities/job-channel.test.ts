@@ -30,6 +30,7 @@ import {
   execute,
   type ExecutionContext,
 } from "@/lib/capabilities";
+import { QUEUE } from "@/lib/jobs";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   createContactDef,
@@ -37,6 +38,7 @@ import {
   executorFor,
   ORG,
   setupDb,
+  USER,
 } from "../helpers/capability-fixtures";
 import { seedBill } from "../helpers/purchase-view";
 
@@ -60,7 +62,7 @@ beforeEach(async () => {
 });
 
 const rows = () => db.select().from(auditEvents);
-const job = (orgId = ORG) => contextForJob(orgId, "test-job", db);
+const job = (orgId = ORG) => contextForJob(orgId, QUEUE.DOCUMENT_FETCH, db);
 
 /** A linked record with its bill, and a stored file of the same organisation. */
 async function linked(orgId = ORG) {
@@ -102,9 +104,14 @@ describe("a background job's context", () => {
     const ctx = await job();
     expect(ctx).toMatchObject({
       channel: "job",
-      actor: { kind: "system", job: "test-job" },
+      actor: { kind: "system", job: "document-fetch" },
       principal: { orgId: ORG, userId: null, role: "system", demo: false },
     });
+  });
+
+  it("says which organisation does not exist", async () => {
+    const gone = randomUUID();
+    await expect(job(gone)).rejects.toThrow(`${gone} does not exist`);
   });
 
   it("takes the demo flag from the organisation", async () => {
@@ -137,8 +144,9 @@ describe("attach_source_document", () => {
       userId: null,
       channel: "job",
       capability: NAME,
+      entity: "bill",
       entityId: bill.id,
-      causeJob: "test-job",
+      causeJob: "document-fetch",
       causeInboxItemId: item.id,
       outcome: "ok",
     });
@@ -170,6 +178,11 @@ describe("attach_source_document", () => {
     }
     expect(await attachedTo(theirs.bill.id)).toHaveLength(0);
     expect(await attachedTo(mine.bill.id)).toHaveLength(0);
+    // The refusal names the record that was asked for, and no document.
+    expect(await rows()).toMatchObject([
+      { outcome: "not_found", causeInboxItemId: theirs.item.id },
+      { outcome: "not_found", causeInboxItemId: mine.item.id, entityId: null },
+    ]);
   });
 
   it.each(["web", "agent", "mcp"] as const)(
@@ -197,6 +210,18 @@ describe("the system role", () => {
       ).toMatchObject({ ok: false, error: { code: "forbidden" } });
     },
   );
+
+  it("needs a job with no user", async () => {
+    const run = executorFor(createContactDef({ surfaces: ["job"] }));
+    const ctx = ctxFor(db, { channel: "job" });
+    expect(
+      await run(
+        "create_contact",
+        { name: "A" },
+        { ...ctx, principal: { ...ctx.principal, userId: USER } },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "forbidden" } });
+  });
 
   it("is the only role of the job channel", async () => {
     const run = executorFor(createContactDef({ surfaces: ["job"] }));
@@ -231,5 +256,26 @@ describe("a definition that answers no audit row", () => {
     const result = await silent()("create_contact", { name: "A" }, ctxFor(db));
     expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     expect(await db.execute(sql`select count(*) from contact`)).toEqual(before);
+  });
+});
+
+describe("the audit table", () => {
+  const row = {
+    orgId: ORG,
+    channel: "job",
+    capability: NAME,
+    entity: "bill",
+    outcome: "ok",
+  };
+
+  it.each([
+    { actorKind: "system" },
+    { actorKind: "user", channel: "web", causeJob: "document-fetch" },
+  ])("names a job for the system actor and no other: %o", async (over) => {
+    await expect(
+      db.insert(auditEvents).values({ ...row, ...over }),
+    ).rejects.toMatchObject({
+      cause: { constraint: "audit_event_cause_job_check" },
+    });
   });
 });

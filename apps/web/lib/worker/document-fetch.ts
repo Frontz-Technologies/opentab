@@ -6,7 +6,7 @@ import {
 } from "@/lib/document-fetch";
 import { QUEUE, type SystemJobContext } from "@/lib/jobs";
 
-/** The attach as the audited command; anything but an outcome is retried. */
+/** The attach as the audited command; a failure throws, so the fetch is retried. */
 export const attachFetchedPdf: AttachSource = async (
   orgId,
   inboxItemId,
@@ -20,7 +20,6 @@ export const attachFetchedPdf: AttachSource = async (
   // A record or file that is not there any more changes nothing.
   if (!result.ok && result.error.code === "not_found") return "gone";
   if (!result.ok) throw new Error(result.error.code);
-  if (result.data.kind === "busy") throw new Error("busy");
   return result.data.kind;
 };
 

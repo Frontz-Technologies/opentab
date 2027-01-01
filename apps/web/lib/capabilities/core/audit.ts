@@ -17,11 +17,7 @@ const idOf = (value: unknown): string | null => {
   return typeof id === "string" && UUID.test(id) ? id : null;
 };
 
-/**
- * What the row of a call names; without an output the call did not finish and
- * a definition with `audit` names nothing. Null: a job call that changed
- * nothing and writes no row.
- */
+/** What the row of a call names; an unfinished `audit` call names no record. Null: no row. */
 export function auditRefOf(
   def: Capability,
   ctx: ExecutionContext,
@@ -60,10 +56,12 @@ function auditRow(
     mcpClientId: ctx.actor.kind === "mcp_client" ? ctx.actor.clientId : null,
     channel: ctx.channel,
     capability: def.name,
-    entity: def.entity,
+    entity: ref.entity ?? def.entity,
     entityId: ref.entityId,
     causeJob: ctx.actor.kind === "system" ? ctx.actor.job : null,
-    causeInboxItemId: ref.inboxItemId ?? null,
+    causeInboxItemId:
+      ref.inboxItemId ??
+      (e.input === undefined ? null : (def.cause?.(e.input) ?? null)),
     inputHash:
       e.input === undefined || def.secretInput ? null : hashInput(e.input),
     outcome: e.outcome,

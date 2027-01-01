@@ -1,7 +1,8 @@
-import type { ConfirmedPayments } from "@/lib/books";
+import type { ConfirmedPayments, Kind } from "@/lib/books";
 import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
   documentFlags,
+  documents,
   inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -346,6 +347,13 @@ async function takeSource(
   return overwriteBillWithSource(db, orgId, card, status, afterLink, by);
 }
 
+/** The card's record, and the document a settled answer leaves it on. */
+export type CardSubject = {
+  inboxItemId?: string;
+  documentId?: string;
+  documentKind?: Kind;
+};
+
 /** Who pressed the button, what the card had shown them, and what was planned. */
 export type CardContext = Partial<OverwriteContext> & {
   /** "Same document": the typed payments the person confirmed. */
@@ -353,6 +361,8 @@ export type CardContext = Partial<OverwriteContext> & {
   afterLink?: AfterLink;
   /** For `not_duplicate`: made by `planFlagBill`. */
   plan?: RecordPlan | null;
+  /** Told what the answer was about, read in the turn. */
+  settled?: (subject: CardSubject) => void;
 };
 
 /** The plan of the bill "Not a duplicate" would make of the flag's record. */
@@ -389,7 +399,52 @@ export async function resolveFlag(
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
   await takeOrgTurn(tx, orgId);
-  return resolveLocked(tx, orgId, flagId, action, context);
+  const [card] = await tx
+    .select()
+    .from(documentFlags)
+    .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
+  const result = await resolveLocked(tx, orgId, flagId, action, context);
+  if (card && context.settled) {
+    context.settled(await subjectOf(tx, orgId, card, action, result));
+  }
+  return result;
+}
+
+async function subjectOf(
+  db: Db,
+  orgId: string,
+  card: typeof documentFlags.$inferSelect,
+  action: FlagAction,
+  result: ResolveFlagResult,
+): Promise<CardSubject> {
+  const inboxItemId = card.inboxItemId ?? undefined;
+  const { kind } = result;
+  if (!["resolved", "dismissed", "created", "linked"].includes(kind)) {
+    return { inboxItemId };
+  }
+  const [item] = inboxItemId
+    ? await db
+        .select({ documentId: inboxItems.documentId })
+        .from(inboxItems)
+        .where(and(eq(inboxItems.id, inboxItemId), eq(inboxItems.orgId, orgId)))
+    : [];
+  // "Same document" voids the card's own bill: the related one stays.
+  const documentId =
+    "expenseId" in result
+      ? result.expenseId
+      : action === "same_document"
+        ? card.relatedDocumentId
+        : action === "different"
+          ? card.documentId
+          : (item?.documentId ?? card.documentId);
+  if (!documentId) return { inboxItemId };
+  const [doc] = await db
+    .select({ documentKind: documents.kind })
+    .from(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
+  return doc
+    ? { inboxItemId, documentId, documentKind: doc.documentKind as Kind }
+    : { inboxItemId };
 }
 
 async function resolveLocked(

@@ -103,17 +103,9 @@ describe("ignore_inbox_item", () => {
 
     expect(out).toMatchObject({ ok: true, data: { kind: "ignored" } });
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
-    expect(
-      await db
-        .select()
-        .from(auditEvents)
-        .where(
-          and(
-            eq(auditEvents.capability, "ignore_inbox_item"),
-            eq(auditEvents.entityId, row.id),
-          ),
-        ),
-    ).toHaveLength(1);
+    expect(await rowsAbout("ignore_inbox_item", row.id)).toMatchObject([
+      { outcome: "ok", entityId: null },
+    ]);
   });
 
   it("answers not_found on a second click", async () => {
@@ -133,6 +125,9 @@ describe("ignore_inbox_item", () => {
       ok: false,
       error: { code: "forbidden" },
     });
+    expect(await rowsAbout("ignore_inbox_item", row.id)).toMatchObject([
+      { outcome: "forbidden", entityId: null },
+    ]);
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });
@@ -240,6 +235,17 @@ const auditOf = (capability: string, targetId: string) =>
       ),
     );
 
+const rowsAbout = (capability: string, itemId: string) =>
+  db
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.capability, capability),
+        eq(auditEvents.causeInboxItemId, itemId),
+      ),
+    );
+
 /** A waiting record of 124.00 from a supplier, with what was read of it. */
 async function received(
   over: Partial<typeof inboxItems.$inferInsert> = {},
@@ -274,7 +280,7 @@ describe("what an inbox answer leaves stored", () => {
     expect(out).toMatchObject({ ok: true, data: { kind: "created" } });
     const booked = (await rowOf(row.id)).documentId!;
     expect(await auditOf("create_bill_from_record", booked)).toMatchObject([
-      { causeInboxItemId: row.id, causeJob: null },
+      { entity: "bill", causeInboxItemId: row.id, causeJob: null },
     ]);
   });
 
@@ -303,6 +309,12 @@ describe("what an inbox answer leaves stored", () => {
         .from(documentFlags)
         .where(eq(documentFlags.inboxItemId, row.id)),
     ).toMatchObject([{ status: "open", kind: "amount_mismatch" }]);
+    expect(
+      await db
+        .select()
+        .from(auditEvents)
+        .where(eq(auditEvents.capability, "create_bill_from_record")),
+    ).toContainEqual(expect.objectContaining({ entityId: null }));
   });
 
   it("keeps the reason of a record that waits for a supplier", async () => {
@@ -351,11 +363,32 @@ describe("what an inbox answer leaves stored", () => {
     await resolve({ flagId: flag.id, action: "dismiss" });
 
     expect(
-      await auditOf(
-        "resolve_inbox_flag",
-        (flag.documentId ?? flag.inboxItemId)!,
-      ),
-    ).toMatchObject([{ causeInboxItemId: flag.inboxItemId }]);
+      await rowsAbout("resolve_inbox_flag", flag.inboxItemId!),
+    ).toMatchObject([{ entityId: null }]);
+  });
+
+  it.each([
+    ["same_document", "relatedDocumentId"],
+    ["different", "documentId"],
+  ] as const)("names the bill that stays after %s", async (action, stays) => {
+    const older = await seedBill(db as never, ORG, {});
+    const newer = await seedBill(db as never, ORG, {});
+    const [card] = await db
+      .insert(documentFlags)
+      .values({
+        orgId: ORG,
+        kind: "suggested_match",
+        documentId: newer.id,
+        relatedDocumentId: older.id,
+      })
+      .returning();
+
+    const out = await resolve({ flagId: card.id, action });
+
+    expect(out).toMatchObject({ ok: true });
+    expect(await auditOf("resolve_inbox_flag", card[stays]!)).toMatchObject([
+      { entity: "bill" },
+    ]);
   });
 
   it("confirms a bill without VAT and records it in the audit", async () => {
