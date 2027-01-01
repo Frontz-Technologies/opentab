@@ -504,6 +504,7 @@ const storeRecord = (documentId: string | null) =>
     orgId: ORG,
     kind: "invoice",
     externalRef: MARK,
+    source: "mydata_received",
     direction: "sale",
     documentId,
     status: documentId ? 2 : 1,
