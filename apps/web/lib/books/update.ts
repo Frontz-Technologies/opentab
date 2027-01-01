@@ -149,10 +149,7 @@ export async function updateDocumentWith(
       "Amounts recorded from a source cannot be recomputed",
     );
   }
-  const set: HeaderChanges & { numberKey?: string | null } = { ...changes };
-  if (changes.number !== undefined) {
-    Object.assign(set, numberColumns(changes.number));
-  }
+  const set = headerSet(changes);
   if (currencyChanged) await assertCurrencyFree(db, orgId, doc);
   if (currencyChanged || changes.exchangeRate !== undefined) {
     set.exchangeRate = await resolveRate(
@@ -193,6 +190,13 @@ export async function updateDocumentWith(
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
   }
+}
+
+/** The header columns to set: an edited number brings its key. */
+function headerSet(changes: HeaderChanges): HeaderChanges {
+  return changes.number === undefined
+    ? { ...changes }
+    : { ...changes, ...numberColumns(changes.number) };
 }
 
 /** The currency stays while the document is paid or has a credit link (the links of a call that replaces them are already gone). */
