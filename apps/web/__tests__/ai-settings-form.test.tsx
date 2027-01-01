@@ -10,7 +10,7 @@ const { updateAiSettings, testAiConnection, checkModelCapabilities } =
     testAiConnection: vi.fn(),
     checkModelCapabilities: vi.fn(),
   }));
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/app/actions/ai-settings", () => ({
   updateAiSettings,
   testAiConnection,
   deleteApiKey: vi.fn(),

@@ -67,15 +67,13 @@ const SYSTEM_SELECT = [
   "accountant_package.status",
   "accountant_package.expires_at",
   "accountant_package.file_path",
-  // document PDF fetch and old mailbox files
+  // document PDF fetch
   "inbox_item.org_id",
   "inbox_item.source",
   "inbox_item.status",
   "inbox_item.file_id",
   "inbox_item.pdf_state",
   "inbox_item.pdf_next_attempt_at",
-  "inbox_item.created_at",
-  "inbox_item.updated_at",
   // purge of old idempotency keys: the age only, never an answer
   "idempotency_key.created_at",
   // purge of old proposals: dates and status, never a payload

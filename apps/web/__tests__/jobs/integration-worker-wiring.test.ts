@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { QUEUE } from "../../lib/jobs/types";
 
 // The first boot() imports worker.ts cold, which can pass the 5 s default when
 // several test files run at once.
@@ -77,54 +78,52 @@ vi.mock("../../lib/jobs/queues", () => ({
   scheduleIntegrationReconcile: h.scheduleReconcile,
   scheduleOutboxDrain: h.scheduleDrain,
 }));
-vi.mock("../../lib/jobs/processors/outbox-drain", () => ({
+vi.mock("../../lib/worker/outbox-drain", () => ({
   processOutboxDrain: h.drainJob,
 }));
-vi.mock("../../lib/jobs/processors/integration-reconcile", () => ({
+vi.mock("../../lib/worker/integration-reconcile", () => ({
   processIntegrationReconcile: h.reconcileJob,
 }));
-vi.mock("../../lib/jobs/integration-schedulers", () => ({
+vi.mock("../../lib/worker/integration-schedulers", () => ({
   reconcileIntegrationSchedulers: h.reconcile,
 }));
-vi.mock("../../lib/jobs/processors/integration-sync", async (original) => ({
-  ...(await original<
-    typeof import("../../lib/jobs/processors/integration-sync")
-  >()),
+vi.mock("../../lib/worker/integration-sync", async (original) => ({
+  ...(await original<typeof import("../../lib/worker/integration-sync")>()),
   processIntegrationSync: h.process,
 }));
-vi.mock("../../lib/jobs/processors/cleanup-temp-files", () => ({
+vi.mock("../../lib/worker/cleanup-temp-files", () => ({
   processCleanupTempFiles: vi.fn(),
 }));
-vi.mock("../../lib/jobs/processors/expire-packages", () => ({
+vi.mock("../../lib/worker/expire-packages", () => ({
   processExpirePackages: h.expirePackages,
 }));
-vi.mock("../../lib/jobs/processors/purge-idempotency-keys", () => ({
+vi.mock("../../lib/worker/purge-idempotency-keys", () => ({
   processPurgeIdempotencyKeys: h.purgeKeys,
 }));
-vi.mock("../../lib/jobs/processors/purge-proposals", () => ({
+vi.mock("../../lib/worker/purge-proposals", () => ({
   processPurgeProposals: h.purgeProposals,
 }));
-vi.mock("../../lib/jobs/processors/delete-stored-files", () => ({
+vi.mock("../../lib/worker/delete-stored-files", () => ({
   processDeleteStoredFiles: vi.fn(),
 }));
-vi.mock("../../lib/jobs/processors/sweep-files", () => ({
+vi.mock("../../lib/worker/sweep-files", () => ({
   processSweepFiles: h.sweepFiles,
 }));
-vi.mock("../../lib/jobs/processors/document-fetch", () => ({
+vi.mock("../../lib/worker/document-fetch", () => ({
   processDocumentFetch: h.sweep,
 }));
-vi.mock("../../lib/jobs/processors/backup", () => ({ processBackup: vi.fn() }));
-vi.mock("../../lib/jobs/processors/process-source-record", () => ({
+vi.mock("../../lib/worker/backup", () => ({ processBackup: vi.fn() }));
+vi.mock("../../lib/worker/process-source-record", () => ({
   processSourceRecord: h.read,
 }));
 vi.mock("../../lib/mailbox", () => ({
   processMailboxPoll: h.poll,
   processMailboxTick: h.tickJob,
 }));
-vi.mock("../../lib/jobs/processors/fx-prewarm-rates", () => ({
+vi.mock("../../lib/worker/fx-prewarm-rates", () => ({
   processFxPrewarmRates: vi.fn(),
 }));
-vi.mock("../../lib/jobs/processors/fx-prune-cache", () => ({
+vi.mock("../../lib/worker/fx-prune-cache", () => ({
   processFxPruneCache: vi.fn(),
 }));
 vi.mock("../../lib/logging/logger", () => ({
@@ -385,5 +384,14 @@ describe("worker wiring for the file sweep", () => {
       .find((x) => x.name === "sweep-files")!
       .handler({ data: {} });
     expect(h.sweepFiles).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker wiring for every queue", () => {
+  it("consumes every queue of QUEUE", async () => {
+    process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
+    await boot();
+    const names = h.workers.map((x) => x.name).sort();
+    expect(names).toEqual(Object.values(QUEUE).sort());
   });
 });

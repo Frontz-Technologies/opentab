@@ -5,7 +5,8 @@ import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { newLineVatRate } from "@/lib/country";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { can } from "@/lib/permissions";
 import { QuoteForm } from "./quote-form";
 

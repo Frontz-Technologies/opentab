@@ -34,7 +34,7 @@ vi.stubGlobal(
 );
 
 import { db } from "@/lib/db";
-import { processSendDocument } from "@/lib/jobs/processors/send-document";
+import { processSendDocument } from "@/lib/worker/send-document";
 
 const job = (orgId: string, documentId: string) =>
   processSendDocument(

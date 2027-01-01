@@ -11,7 +11,7 @@ const refused = {
   },
 };
 
-vi.mock("@/lib/actions/ai-threads", () => ({
+vi.mock("@/app/actions/ai-threads", () => ({
   listAiThreads: vi.fn(async () => refused),
   loadAiThread: vi.fn(async () => refused),
   deleteAiThread: vi.fn(async () => ({ ok: true, data: {} })),

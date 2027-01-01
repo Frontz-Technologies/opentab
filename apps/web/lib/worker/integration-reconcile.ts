@@ -1,5 +1,5 @@
 import { createLogger } from "@/lib/logging";
-import { reconcileIntegrationSchedulers } from "../integration-schedulers";
+import { reconcileIntegrationSchedulers } from "./integration-schedulers";
 
 const log = createLogger("job:integration-reconcile");
 

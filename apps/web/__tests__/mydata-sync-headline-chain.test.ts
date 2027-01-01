@@ -29,6 +29,11 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),

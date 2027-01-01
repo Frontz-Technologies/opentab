@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import type { PeriodKey } from "@/lib/reports/types";
 
 export async function getDashboardData(period: PeriodKey) {

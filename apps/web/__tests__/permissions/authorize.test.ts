@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSession }));
 
-import { authorize, getPrincipalContext } from "@/lib/permissions";
+import { authorize, getPrincipalContext } from "@/lib/authorize";
 
 function session(role: string, isDemo?: boolean) {
   return { user: { id: "u1", isDemo }, org: { id: "o1" }, role };

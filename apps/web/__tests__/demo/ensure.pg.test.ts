@@ -76,11 +76,12 @@ describe.skipIf(!enabled)("ensureDemoAccount on PostgreSQL", () => {
   });
 
   it("gives two first visits at once one user and one organisation", async () => {
-    const { ensureDemoAccount } = await import("@/lib/demo/ensure");
+    const { ensureDemoAccount } = await import("@/lib/demo");
+    const { auth } = await import("@/lib/auth-server");
 
     const [a, b] = await Promise.all([
-      ensureDemoAccount(),
-      ensureDemoAccount(),
+      ensureDemoAccount(auth),
+      ensureDemoAccount(auth),
     ]);
 
     expect(a.orgId).toBe(b.orgId);
@@ -101,7 +102,7 @@ describe.skipIf(!enabled)("ensureDemoAccount on PostgreSQL", () => {
       .from(contacts)
       .where(eq(contacts.orgId, a.orgId));
     expect(before.length).toBeGreaterThan(0);
-    await ensureDemoAccount();
+    await ensureDemoAccount(auth);
     const after = await owner
       .select({ id: contacts.id })
       .from(contacts)

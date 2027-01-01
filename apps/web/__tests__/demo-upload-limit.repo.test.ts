@@ -19,10 +19,7 @@ describe("every function that stores a file asks", () => {
         else if (/\.(ts|tsx)$/.test(e.name)) {
           const rel = path.slice(root.length + 1).replaceAll("\\", "/");
           // The backup archives are the operator's, not an organisation's files.
-          if (
-            rel.startsWith("lib/storage/") ||
-            rel.startsWith("lib/jobs/backup/")
-          )
+          if (rel.startsWith("lib/storage/") || rel.startsWith("lib/backup/"))
             continue;
           const text = readFileSync(path, "utf8");
           if (/PutObjectCommand|writeFile\(|createWriteStream\(/.test(text))

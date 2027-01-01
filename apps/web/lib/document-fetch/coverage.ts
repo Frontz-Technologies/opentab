@@ -1,12 +1,12 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import {
   inboxItems,
   INBOX_ITEM_PDF_STATE as STATE,
-  INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { isUuid } from "@/lib/inbox";
+import { inOrg, PDF_SOURCES } from "@/lib/tenancy";
 
 export interface PdfCoverage {
   /** Linked documents that have a provider link, not counting those where the user's own file won. */
@@ -22,6 +22,28 @@ export interface PdfCoverage {
 }
 
 const HOST_REASONS = ["html_no_pdf_link", "login_required"];
+
+function stateCounts(db: Db, scope: SQL) {
+  return db
+    .select({
+      state: inboxItems.pdfState,
+      reason: inboxItems.pdfReason,
+      n: count(),
+    })
+    .from(inboxItems)
+    .where(scope)
+    .groupBy(inboxItems.pdfState, inboxItems.pdfReason);
+}
+
+function hostCounts(db: Db, scope: SQL) {
+  return db
+    .select({ host: inboxItems.pdfHost, count: count() })
+    .from(inboxItems)
+    .where(and(scope, inArray(inboxItems.pdfReason, HOST_REASONS)))
+    .groupBy(inboxItems.pdfHost)
+    .orderBy(desc(count()))
+    .limit(10);
+}
 
 /**
  * "Fetched X of Y" for one org. Y = linked myDATA documents with a provider link, not user-covered ones; X =
@@ -43,22 +65,13 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
   const scope = and(
     eq(inboxItems.orgId, orgId),
     eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-    inArray(inboxItems.source, [
-      INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
-      INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-    ]),
+    inArray(inboxItems.source, PDF_SOURCES),
     hasLink,
-  );
-
-  const rows = await db
-    .select({
-      state: inboxItems.pdfState,
-      reason: inboxItems.pdfReason,
-      n: count(),
-    })
-    .from(inboxItems)
-    .where(scope)
-    .groupBy(inboxItems.pdfState, inboxItems.pdfReason);
+  ) as SQL;
+  const { rows, topHosts } = await inOrg({ orgId }, async (db) => ({
+    rows: await stateCounts(db, scope),
+    topHosts: await hostCounts(db, scope),
+  }));
 
   const out = { ...empty, unavailable: {}, blocked: {} } as PdfCoverage;
   for (const r of rows) {
@@ -74,15 +87,8 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
     } else out.pending += r.n;
   }
 
-  out.topHosts = await db
-    .select({ host: inboxItems.pdfHost, count: count() })
-    .from(inboxItems)
-    .where(and(scope, inArray(inboxItems.pdfReason, HOST_REASONS)))
-    .groupBy(inboxItems.pdfHost)
-    .orderBy(desc(count()))
-    .limit(10)
-    .then((hosts) =>
-      hosts.flatMap((h) => (h.host ? [{ host: h.host, count: h.count }] : [])),
-    );
+  out.topHosts = topHosts.flatMap((h) =>
+    h.host ? [{ host: h.host, count: h.count }] : [],
+  );
   return out;
 }

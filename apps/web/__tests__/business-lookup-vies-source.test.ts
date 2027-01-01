@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/country/services/vies", () => ({
+vi.mock("@/lib/business-lookup/vies-client", () => ({
   validateViesVat: vi.fn(),
 }));
 
 import { viesSource } from "../lib/business-lookup/sources/vies";
-import { validateViesVat } from "@/lib/country/services/vies";
+import { validateViesVat } from "@/lib/business-lookup/vies-client";
 
 describe("viesSource", () => {
   beforeEach(() => vi.resetAllMocks());

@@ -7,12 +7,8 @@ vi.mock("@/lib/db", () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) },
 }));
 
-import {
-  CapabilityError,
-  contextForAgent,
-  contextForWeb,
-  forThread,
-} from "@/lib/capabilities";
+import { CapabilityError, forThread } from "@/lib/capabilities";
+import { contextForAgent, contextForWeb } from "@/lib/web-context";
 
 describe("contextForAgent", () => {
   beforeEach(() => {

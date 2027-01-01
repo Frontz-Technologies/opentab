@@ -4,6 +4,7 @@
 // A new one goes right after the last module it imports. Layers only group the order.
 const LAYERS = {
   base: [
+    "geo",
     "iso-date",
     "csv-cell",
     "pagination",
@@ -19,6 +20,7 @@ const LAYERS = {
     "auth-errors",
     "auth-client",
     "auth-trusted-origins",
+    "escape-html",
     "utils",
     "validation",
     "user-format",
@@ -40,6 +42,7 @@ const LAYERS = {
     "security",
     "storage",
     "jobs",
+    "backup",
     "ai-usage",
   ],
   records: [
@@ -63,39 +66,25 @@ const LAYERS = {
     "accountant-package",
     "mcp",
   ],
-  application: ["auth-server", "session", "capabilities"],
-  composition: ["dashboard-widgets", "actions"],
+  application: [
+    "auth-server",
+    "session",
+    "authorize",
+    "capabilities",
+    "web-context",
+    "assistant",
+  ],
+  composition: ["dashboard-widgets", "worker"],
 };
 
 const ORDER = Object.values(LAYERS).flat();
 
 // Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
 const ALLOWED = [
-  "ai > capabilities",
-  "ai > country",
-  "ai > invoicing",
-  "ai > session",
   "books > entities",
-  "country > components",
-  "demo > auth-server",
-  "entities > country",
-  "expenses > components",
   "expenses > inbox",
   "inbox > country",
-  "invoicing > components",
-  "jobs > accountant-package",
-  "jobs > ai",
-  "jobs > ai-usage",
-  "jobs > country",
-  "jobs > document-fetch",
-  "jobs > expenses",
-  "jobs > files",
-  "jobs > fx",
-  "jobs > inbox",
-  "jobs > mailbox",
   "mailbox > country",
-  "permissions > session",
-  "utils > country",
 ];
 
 const LIB = ["lib-module", "lib-file"];

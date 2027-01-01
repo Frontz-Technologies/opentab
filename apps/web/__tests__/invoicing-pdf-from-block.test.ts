@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Organisation } from "@opentab/db/schema";
 import type { SalePdfData } from "@/lib/invoicing";
-import { renderInvoiceDataHtml } from "../components/invoicing/invoice-pdf-template";
+import { renderInvoiceDataHtml } from "@/lib/invoicing/pdf-template/invoice-pdf-template";
 
 // Minimal stub objects — the renderer only reads a handful of fields, so
 // we cast through `unknown` rather than constructing fully-typed rows.

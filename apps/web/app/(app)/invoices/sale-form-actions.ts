@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 export async function createInvoice(input: unknown) {
   return runAction("create_invoice", input);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
-import { COUNTRY_CODES } from "@/lib/country/iso-codes";
+import { COUNTRY_CODES } from "@/lib/geo";
 import { numberInput } from "./number-input";
 
 // A form sends "" for an empty field: for text that clears the stored value.

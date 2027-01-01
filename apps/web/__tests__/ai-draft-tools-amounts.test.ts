@@ -44,7 +44,7 @@ const expense = (items: unknown[], usesInclusiveTax = false) => ({
 });
 
 async function validate(name: string, input: unknown) {
-  const { createTools } = await import("@/lib/ai/tools");
+  const { createTools } = await import("@/lib/assistant/tools");
   const tools = createTools(ctx, { role: "owner" }) as unknown as Record<
     string,
     {
