@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -54,7 +55,11 @@ export default async function IntegrationsPage() {
   const aiKeyFromEnv = isOwnerOrAdmin && Boolean(getEnvAiApiKey());
 
   const mailbox = isOwnerOrAdmin
-    ? await getMailboxAccountView(session.org.id)
+    ? await inOrg(
+        { orgId: session.org.id, userId: session.user.id },
+        (db) => getMailboxAccountView(session.org.id, db),
+        { readOnly: true },
+      )
     : null;
 
   const mailboxState = mailboxCardState(mailbox);

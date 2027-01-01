@@ -60,6 +60,7 @@ import {
   type ReadRecord,
 } from "@/lib/inbox";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 // A flag only, never a link: the same bill must not become a second expense
 // without a question, and a different bill must not be flagged.
@@ -93,7 +94,7 @@ describe("one bill that is read twice", () => {
     n++;
     const buffer = Buffer.from(`%PDF-1.7 bill ${n}`);
     const sha = createHash("sha256").update(buffer).digest("hex");
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",
@@ -216,7 +217,7 @@ describe("one bill that is read twice", () => {
     await seedBill(db(), orgId);
     n++;
     const buffer = Buffer.from(`%PDF-1.7 bill ${n}`);
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",

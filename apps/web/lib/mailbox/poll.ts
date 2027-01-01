@@ -1,11 +1,11 @@
 import "server-only";
-import { inOrg } from "@/lib/tenancy";
 import { companyToday } from "@/lib/inbox";
 import type { Readable } from "node:stream";
 import type { Db } from "@opentab/db";
 import type { ImapFlow } from "imapflow";
 import { createLogger } from "@/lib/logging";
 import type { MailboxAccount } from "@opentab/db/schema";
+import type { FileScope } from "@/lib/files";
 import { connectionFromRow, getAccountRow, sameMailbox } from "./account";
 import { withMailboxClient } from "./connect";
 import {
@@ -35,6 +35,7 @@ const PART_ID = /^[0-9]+(\.[0-9]+)*$/;
 type OnMessage = (message: MailboxMessage) => Promise<void>;
 
 interface RunContext {
+  inOrg: FileScope;
   orgId: string;
   /** The account as the run found it, to tell whether a save changed it. */
   account: MailboxAccount;
@@ -80,7 +81,9 @@ async function saveCursor(
   ctx: RunContext,
   cursor: MailboxCursor,
 ): Promise<void> {
-  const ok = await swapCursor(ctx.orgId, ctx.accountId, ctx.saved, cursor);
+  const ok = await ctx.inOrg((db) =>
+    swapCursor(ctx.orgId, ctx.accountId, ctx.saved, cursor, db),
+  );
   if (!ok) throw new ConcurrentRunError();
   ctx.saved = cursor;
 }
@@ -216,9 +219,7 @@ async function giveUp(
     reason: "handler_failed",
     name,
     date: message.date
-      ? await inOrg({ orgId: ctx.orgId }, (db) =>
-          companyToday(db, ctx.orgId, message.date!),
-        )
+      ? await ctx.inOrg((db) => companyToday(db, ctx.orgId, message.date!))
       : null,
     uid: message.uid,
   };
@@ -417,11 +418,12 @@ async function runInFolder(
  * At most `maxMessagesPerRun` per run; the cursor saves after each UID.
  */
 export async function pollMailbox(
+  inOrg: FileScope,
   orgId: string,
   onMessage: OnMessage,
   opts: PollOptions = {},
 ): Promise<PollOutcome> {
-  const row = await getAccountRow(orgId);
+  const row = await inOrg((db) => getAccountRow(orgId, db));
   if (!row || !row.enabled) return { kind: "error", code: "not_configured" };
 
   const settings = {
@@ -430,8 +432,9 @@ export async function pollMailbox(
     socketTimeoutMs: opts.socketTimeoutMs ?? DEFAULTS.socketTimeoutMs,
     totalTimeoutMs: opts.totalTimeoutMs ?? DEFAULTS.totalTimeoutMs,
   };
-  const state = await readSyncState(orgId, row.id);
+  const state = await inOrg((db) => readSyncState(orgId, row.id, db));
   const ctx: RunContext = {
+    inOrg,
     orgId,
     account: row,
     accountId: row.id,
@@ -447,7 +450,9 @@ export async function pollMailbox(
     tally: opts.tally,
     guard: new StreamGuard(),
   };
-  await writeSyncState(orgId, row.id, { lastStartedAt: new Date() });
+  await inOrg((db) =>
+    writeSyncState(orgId, row.id, { lastStartedAt: new Date() }, db),
+  );
 
   let outcome: PollOutcome & { reset?: boolean };
   try {
@@ -475,7 +480,7 @@ export async function pollMailbox(
 }
 
 async function accountChanged(ctx: RunContext): Promise<boolean> {
-  const current = await getAccountRow(ctx.orgId);
+  const current = await ctx.inOrg((db) => getAccountRow(ctx.orgId, db));
   return !current || !sameMailbox(current, ctx.account);
 }
 
@@ -496,10 +501,13 @@ async function recordOutcome(
     log.warn("mailbox poll failed", { code: outcome.code });
     // A run that lost the cursor leaves the status to the run that won it.
     if (outcome.code === "concurrent_run") return;
-    await writeSyncState(ctx.orgId, ctx.accountId, {
+    const patch = {
       lastError: outcome.code,
       lastCountsJson: mergeCounts(tally, ctx.counts),
-    });
+    };
+    await ctx.inOrg((db) =>
+      writeSyncState(ctx.orgId, ctx.accountId, patch, db),
+    );
     return;
   }
   log.info("mailbox poll done", {
@@ -508,7 +516,7 @@ async function recordOutcome(
     reset: outcome.reset === true,
     stopped: outcome.stopped === true,
   });
-  await writeSyncState(ctx.orgId, ctx.accountId, {
+  const patch = {
     lastSuccessAt: new Date(),
     lastError: null,
     // After a renumbering the old UIDs mean other mails: drop them.
@@ -516,7 +524,8 @@ async function recordOutcome(
       outcome.reset ? { ...tally, givenUp: undefined } : tally,
       { ...ctx.counts, reset: outcome.reset === true },
     ),
-  });
+  };
+  await ctx.inOrg((db) => writeSyncState(ctx.orgId, ctx.accountId, patch, db));
 }
 
 /**
@@ -526,7 +535,7 @@ async function recordOutcome(
  */
 export async function resetMailboxCursor(
   orgId: string,
-  db?: Db,
+  db: Db,
 ): Promise<boolean> {
   const row = await getAccountRow(orgId, db);
   if (!row) return false;

@@ -84,6 +84,7 @@ import { stageSourceFile } from "@/lib/inbox";
 import { processSourceRecord } from "@/lib/worker/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
 import { testOrg } from "@opentab/db/test-utils";
+import { orgScope } from "./helpers/org-scope";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${mydata}/sync`);
@@ -126,7 +127,7 @@ async function stagedReceipt(org: string): Promise<string> {
     paymentDemand: "",
     lineItems: [],
   });
-  const out = await stageSourceFile(org, {
+  const out = await stageSourceFile(orgScope(db, org), org, {
     buffer: Buffer.from(`%PDF-1.7 ${org}`),
     name: "receipt.pdf",
     mimeType: "application/pdf",
@@ -137,7 +138,10 @@ async function stagedReceipt(org: string): Promise<string> {
   return out.inboxItemId;
 }
 const read = (orgId: string, inboxItemId: string) =>
-  processSourceRecord({ orgId, inboxItemId }, { finalAttempt: false });
+  processSourceRecord(
+    { orgId, inboxItemId },
+    { inOrg: orgScope(db, orgId), finalAttempt: false },
+  );
 /** The tax record of the same purchase, paid by card. */
 function syncCardRecord(org: string) {
   const record = invoice(`4${String(Date.now()).slice(-14)}`, {
