@@ -152,10 +152,9 @@ For modules with broader concerns (orchestrator + jobs + settings-UI helpers), s
 // apps/web/lib/fx/index.ts (target shape)
 // Core lookup
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";
-export type { FxRate, FxResult, FxError } from "./types";
 
 // Sync metadata for renders that can't await
-export { supportedCurrencies, isCurrencySupported } from "./registry";
+export { isCurrencySupported } from "./registry";
 
 // Settings-UI helpers
 export { getActiveFxProvider } from "./registry";
@@ -163,9 +162,7 @@ export type { FxProvider } from "./provider";
 
 // Job entry points (called from lib/jobs/processors/)
 export { runPrewarmRates } from "./jobs/prewarm-rates";
-export type { PrewarmResult } from "./jobs/prewarm-rates";
 export { runPruneCache } from "./jobs/prune-cache";
-export type { PruneResult } from "./jobs/prune-cache";
 ```
 
 **Never `export *` from `index.ts`.** That defeats the whole pattern.
