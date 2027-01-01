@@ -12,7 +12,7 @@ import { eq } from "drizzle-orm";
 import { inUser } from "./tenancy";
 import { parseTaxSettings } from "./reports/tax/settings";
 import type { OrgTaxSettings } from "./reports/tax/types";
-import type { Role } from "@/lib/permissions";
+import type { MemberRole } from "@/lib/permissions";
 import { isDemoAccountClosed } from "./demo";
 
 const LOCALES = ["en", "el", "es"];
@@ -64,7 +64,7 @@ export type SessionContext = {
       | "formedByConversionOrMerger"
     >;
   };
-  role: Role;
+  role: MemberRole;
 };
 
 /**
@@ -165,6 +165,6 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
         formedByConversionOrMerger: taxSettings.formedByConversionOrMerger,
       },
     },
-    role: membership.role as Role,
+    role: membership.role as MemberRole,
   };
 });

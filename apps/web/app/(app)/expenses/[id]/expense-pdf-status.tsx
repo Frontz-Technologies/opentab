@@ -1,4 +1,4 @@
-import { can, type Role } from "@/lib/permissions";
+import { can, type MemberRole } from "@/lib/permissions";
 import { getPdfStateForExpense } from "@/lib/document-fetch";
 import { PdfFetchStatus } from "./pdf-fetch-status";
 
@@ -10,7 +10,7 @@ export async function ExpensePdfStatus({
 }: {
   orgId: string;
   documentId: string;
-  role: Role;
+  role: MemberRole;
 }) {
   const pdfState = await getPdfStateForExpense(orgId, documentId);
   if (!pdfState) return null;

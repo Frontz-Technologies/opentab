@@ -62,8 +62,8 @@ export function ctxFor(
   return buildContext({
     principal: {
       orgId: ORG,
-      userId: USER,
-      role: over.role ?? "owner",
+      userId: over.channel === "job" ? null : USER,
+      role: over.role ?? (over.channel === "job" ? "system" : "owner"),
       demo: false,
     },
     channel: over.channel,
@@ -154,7 +154,7 @@ export async function approved(
     .insert(proposals)
     .values({
       orgId: ctx.principal.orgId,
-      userId: ctx.principal.userId,
+      userId: ctx.principal.userId!,
       channel: ctx.channel === "mcp" ? "mcp" : "agent",
       actorKind: ctx.channel === "mcp" ? "mcp_client" : "agent",
       threadId: ctx.actor.kind === "agent" ? ctx.actor.threadId : null,

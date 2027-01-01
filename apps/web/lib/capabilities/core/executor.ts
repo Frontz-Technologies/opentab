@@ -11,7 +11,7 @@ import {
   type ActiveTenant,
 } from "@/lib/tenancy";
 import type { Capability } from "./define";
-import type { ExecutionContext, HandlerContext } from "./context";
+import { userOf, type ExecutionContext, type HandlerContext } from "./context";
 import type { CapabilityResult } from "./errors";
 import type { Registry } from "./registry";
 import { baseOf, noDb, scopeFor } from "./scope";
@@ -305,7 +305,7 @@ function keyOf(
 ): KeyId {
   return {
     orgId: ctx.principal.orgId,
-    userId: ctx.principal.userId,
+    userId: userOf(ctx),
     key,
     capability: def.name,
     inputHash: hashInput(input),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { deleteThread, listThreads, loadThread } from "@/lib/ai-threads";
 import { threadIdSchema } from "@/lib/entities";
+import { userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -31,11 +32,7 @@ const listAiThreads = defineCapability({
   permission: "self.manage",
   surfaces: ["web"],
   handler: async (ctx) => ({
-    threads: await listThreads(
-      ctx.principal.orgId,
-      ctx.principal.userId,
-      ctx.db,
-    ),
+    threads: await listThreads(ctx.principal.orgId, userOf(ctx), ctx.db),
   }),
 });
 
@@ -58,7 +55,7 @@ const getAiThread = defineCapability({
   handler: async (ctx, { id }) => {
     const thread = await loadThread(
       ctx.principal.orgId,
-      ctx.principal.userId,
+      userOf(ctx),
       id,
       ctx.db,
     );
@@ -83,7 +80,7 @@ const deleteAiThread = defineCapability({
   handler: async (ctx, { id }) => {
     const done = await deleteThread(
       ctx.principal.orgId,
-      ctx.principal.userId,
+      userOf(ctx),
       id,
       ctx.db,
     );
