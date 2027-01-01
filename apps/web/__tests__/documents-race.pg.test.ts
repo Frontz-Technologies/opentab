@@ -18,6 +18,8 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
   organisations,
+  paymentAllocations,
+  payments,
   users,
 } from "@opentab/db/schema";
 import { fillOf } from "./helpers/documents-fixtures";
@@ -60,16 +62,14 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import {
-  ingestSourceRecord,
-  resumeSourceRecord,
-  storeAndAttachFile,
-} from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
 import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { lockDocuments } from "@/lib/books";
+import { createBill, lockDocuments } from "@/lib/books";
+import { getSession } from "@/lib/session";
+import { runAction } from "@/lib/web-context";
 import {
   editedByPerson,
   purchasesOf,
@@ -77,10 +77,12 @@ import {
 } from "./helpers/purchase-view";
 import { testOrg } from "@opentab/db/test-utils";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { storeAndAttach } from "./helpers/attach-job";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
-const { buildSaleDocument } = await import(`${mydata}/sale-document-builder`);
+const { prepareReceived } = await import(`${mydata}/received-builder`);
+const { saleReading } = await import(`${mydata}/sale-document-input`);
 
 const createdOrgs: string[] = [];
 
@@ -136,6 +138,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, createdOrgs));
     await db.delete(files).where(inArray(files.orgId, createdOrgs));
+    await db
+      .delete(paymentAllocations)
+      .where(inArray(paymentAllocations.orgId, createdOrgs));
+    await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db.delete(contacts).where(inArray(contacts.orgId, createdOrgs));
     await db
@@ -156,6 +162,65 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
       expect(await liveOf(orgId)).toHaveLength(1);
       expect(outcomes.map((o) => o.kind).sort()).toEqual(["created", "linked"]);
+    }
+  }, 120_000);
+
+  it("a sync and Keep supplier on one tax ID: one contact on both bills, no deadlock (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const userId = randomUUID();
+      await db
+        .insert(users)
+        .values({ id: userId, email: `${userId}@example.test`, name: "U" });
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: userId },
+        role: "owner",
+        org: { id: orgId, countryCode: "GR" },
+      } as never);
+      const expense = await db.transaction((tx) =>
+        createBill(tx, {
+          document: {
+            orgId,
+            kind: "bill",
+            origin: "manual",
+            number: "R 1",
+            issueDate: "2026-02-01",
+            currencyCode: "EUR",
+            counterpartyName: "Supplier SA",
+            counterpartyTaxId: "123456789",
+            content: {
+              mode: "computed",
+              lines: [
+                { name: "Rent", quantity: "1", unitPrice: "50", taxes: [] },
+              ],
+            },
+          },
+          paidOn: "2026-02-01",
+        }),
+      );
+      const doc = parsedInvoice(`4000000${String(++n).padStart(8, "0")}`);
+
+      const settled = await Promise.allSettled([
+        ingestSourceRecord(orgId, toSourceRecord(doc, "received"), {
+          prepare: (row) => prepareReceived(row, doc),
+        }),
+        runAction("keep_expense_supplier", { documentId: expense.id }),
+      ]);
+
+      expectAllFulfilled(settled);
+      expect(settled.map((s) => s.status === "fulfilled" && s.value)).toEqual([
+        expect.objectContaining({ kind: "created" }),
+        expect.objectContaining({ ok: true }),
+      ]);
+      const made = await db
+        .select()
+        .from(contacts)
+        .where(eq(contacts.orgId, orgId));
+      expect(made).toHaveLength(1);
+      expect((await liveOf(orgId)).map((b) => b.contactId)).toEqual([
+        made[0].id,
+        made[0].id,
+      ]);
     }
   }, 120_000);
 
@@ -444,10 +509,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestSale = (orgId: string, doc: ReturnType<typeof sale>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildInvoice: async (r) => ({
-        invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
-          .documentId,
-      }),
+      readSale: (r) => saleReading(r, doc, "invoice"),
     });
   const documentsOf = (orgId: string, kind: "invoice" | "credit_note") =>
     db
@@ -466,11 +528,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestCredit = (orgId: string, doc: ReturnType<typeof credit>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildCreditNote: async (r) => ({
-        creditNoteId: (
-          await buildSaleDocument(db, orgId, r, doc, "credit_note")
-        ).documentId,
-      }),
+      readSale: (r) => saleReading(r, doc, "credit_note"),
     });
   const creditsOf = (orgId: string) => documentsOf(orgId, "credit_note");
   it("RACE-10: two MARKs of one UID in parallel: one invoice, both rows linked to it (10 rounds)", async () => {
@@ -616,10 +674,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildInvoice: async (r) => ({
-              invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
-                .documentId,
-            }),
+            readSale: (r) => saleReading(r, doc, "invoice"),
           });
         }
         const made = await invoicesOf(orgId);
@@ -649,11 +704,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildCreditNote: async (r) => ({
-              creditNoteId: (
-                await buildSaleDocument(db, orgId, r, doc, "credit_note")
-              ).documentId,
-            }),
+            readSale: (r) => saleReading(r, doc, "credit_note"),
           });
         }
         const made = await creditsOf(orgId);
@@ -931,13 +982,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   // pairs two writers that took the same two locks in opposite orders before.
   describe("one lock order", () => {
     const attach = (orgId: string, rowId: string) =>
-      storeAndAttachFile(
-        orgId,
-        rowId,
-        Buffer.from("race"),
-        "race.pdf",
-        "application/pdf",
-      );
+      storeAndAttach(orgId, rowId, Buffer.from("race"));
     const existingTargets = async (orgId: string) => {
       const ids = new Set((await liveOf(orgId)).map((e) => e.id));
       for (const row of await rowsOf(orgId)) {

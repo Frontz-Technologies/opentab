@@ -1,17 +1,22 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { QUEUE } from "@/lib/jobs/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/capabilities";
 import { ACTIONS, resolveEntry } from "./helpers/action-permissions";
 import { actionFiles } from "./helpers/server-actions";
 import {
+  bookingProblems,
   coverageProblems,
   factsOf,
+  jobContextProblems,
+  queueProblems,
   readTree,
   writeMethodsOf,
   type CoverageLists,
   type Exemption,
+  type QueueUse,
 } from "./helpers/capability-scan";
 
 const state = vi.hoisted(() => ({
@@ -135,6 +140,88 @@ const CATEGORY_SEED_CALLERS = [
   "lib/import/resolve-expense-rows.ts",
 ];
 
+/** Every queue of the worker. A new one is listed here with what it writes. */
+const QUEUES: Record<string, QueueUse> = {
+  DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
+  INTEGRATION_SYNC: { pending: "the sync books records" },
+  PROCESS_SOURCE_RECORD: { pending: "a read mail file is booked" },
+  CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
+  DELETE_STORED_FILES: { technical: "storage objects of removed files" },
+  SWEEP_FILES: { technical: "files nothing refers to" },
+  FX_PREWARM_RATES: { technical: "the exchange rate cache" },
+  FX_PRUNE_CACHE: { technical: "the exchange rate cache" },
+  INTEGRATION_RECONCILE: { technical: "the sync schedulers" },
+  SEND_DOCUMENT: {
+    technical:
+      "a person's send or cancel is the audited command; the job records the attempt",
+  },
+  OUTBOX_DRAIN: { technical: "the job outbox" },
+  MAILBOX_POLL_TICK: { technical: "schedules the polls" },
+  MAILBOX_POLL: { technical: "stores received mail and the read cursor" },
+  BUILD_ACCOUNTANT_PACKAGE: { technical: "the package file and its state" },
+  BACKUP: { technical: "the database backup" },
+};
+
+const MYDATA = "lib/country/providers/gr/integrations/mydata/inbound";
+
+/** Writes to the books that no job decides on. They stay. */
+const KEPT: Record<string, string[]> = {
+  // A person's "mark all as paid", run by a command.
+  [`${MYDATA}/mark-paid.ts`]: ["recordPayment"],
+  // Saves a contact inside the command that asked for it.
+  "lib/contacts/save.ts": [
+    "insert contactIdentifiers",
+    "delete contactIdentifiers",
+  ],
+  // The messages of one locale.
+  "lib/accountant-package/share-i18n.ts": ["computed import()"],
+  // The fixed categories of a country, safe to repeat.
+  "lib/expenses/category-seed.ts": ["insert expenseCategories"],
+};
+
+/** Writes to the books without a job command of their own. Only shrinks. */
+const BOOKING: Record<string, string[]> = {
+  // Sync booking.
+  [`${MYDATA}/build-failure.ts`]: ["update inboxItems"],
+  [`${MYDATA}/cancel-sale-document.ts`]: [
+    "applyTransition",
+    "voidPayment",
+    "update inboxItems",
+    "insert documentFlags",
+    "update documentFlags",
+  ],
+  [`${MYDATA}/confirm-sent-copy.ts`]: [
+    "update inboxItems",
+    "insert documentFlags",
+  ],
+  [`${MYDATA}/credit-links.ts`]: ["linkCredit", "parentsOfReferences"],
+  [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
+  [`${MYDATA}/record-dispatch.ts`]: [
+    "ingestSourceRecord",
+    "refreshStoredRow",
+    "insert documentFlags",
+    "update documentFlags",
+  ],
+  [`${MYDATA}/repair.ts`]: ["resumeSourceRecord"],
+  // A supplier of a synced record.
+  "lib/contacts/source-contact.ts": ["insert contacts"],
+  // The PDF fetch's own state on the record.
+  "lib/document-fetch/fetch-document.ts": ["update inboxItems"],
+  "lib/document-fetch/states.ts": ["update inboxItems"],
+  "lib/document-fetch/sweep.ts": ["update inboxItems"],
+  // Mail booking.
+  "lib/mailbox/handle-message.ts": ["stageSourceFile"],
+  "lib/mailbox/run.ts": ["claimUnsettledSources", "releaseUnsettledTries"],
+  "lib/worker/process-source-record.ts": [
+    "completeSourceRecord",
+    "ignoreStagedSource",
+    "markSourceSettled",
+    "resumeSourceRecord",
+    "saveIncompleteReading",
+    "setReadState",
+  ],
+};
+
 beforeEach(() => {
   state.touched.length = 0;
   state.runAction.mockReset();
@@ -190,6 +277,18 @@ describe("capability coverage", () => {
       expect(state.touched).toEqual([]);
     },
   );
+
+  it("knows what every queue of the worker writes", () => {
+    expect(queueProblems(tree, QUEUES, Object.keys(QUEUE))).toEqual([]);
+  });
+
+  it("books outside a command only where listed", () => {
+    expect(bookingProblems(tree, { ...BOOKING, ...KEPT })).toEqual([]);
+  }, 30_000);
+
+  it("lets only the jobs build a job context", () => {
+    expect(jobContextProblems(tree)).toEqual([]);
+  }, 30_000);
 
   // Scans the whole source tree; on a busy CI machine it can exceed the default 5 s.
   it("finds nothing wrong in the tree", () => {
@@ -315,6 +414,113 @@ export async function book() { return inOrg; }
     const src = `export * from "@/lib/books";\n`;
     expect(problems({ "app/api/all/route.ts": src })).toEqual([
       "app/api/all/route.ts: export * (name what it exports)",
+    ]);
+  });
+
+  it("a queue nobody listed, a listed one that is gone or runs no command", () => {
+    const worker = {
+      "worker.ts": `import { Worker } from "bullmq";
+        new Worker(QUEUE.A, a); new Worker<Data>(name, b);`,
+      "lib/x/side.ts": `import { Worker as W } from "bullmq";
+        new W<Data>(QUEUE.D, d);`,
+    };
+    expect(
+      queueProblems(
+        worker,
+        {
+          A: { command: "lib/worker/a.ts" },
+          B: { technical: "t" },
+          C: { technical: "t" },
+        },
+        ["A", "C", "E"],
+      ),
+    ).toEqual([
+      "?: a worker nobody listed",
+      "D: a worker nobody listed",
+      "E: not listed",
+      "A: lib/worker/a.ts runs no command",
+      "B: listed but there is no such queue",
+      "C: listed but no worker takes it",
+    ]);
+  });
+
+  it("a new booking path and an entry no longer needed", () => {
+    const job = {
+      "lib/worker/a.ts": `import { createBill, Money } from "@/lib/books";
+        import { someNewWriter } from "../inbox/new";`,
+    };
+    expect(
+      bookingProblems(job, { "lib/worker/b.ts": ["voidPayment"] }),
+    ).toEqual([
+      "lib/worker/a.ts#createBill: books outside a command",
+      "lib/worker/a.ts#someNewWriter: books outside a command",
+      "lib/worker/b.ts#voidPayment: listed but no longer written",
+    ]);
+  });
+
+  it("a row written past the books, whatever the table is called", () => {
+    const job = {
+      "lib/worker/a.ts": `import { documents as d, fxRateCache } from "@opentab/db/schema";
+        import * as schema from "@opentab/db/schema";
+        db.insert(d); db.update(schema.payments); db.delete(inboxItems);
+        db.insert(fxRateCache); seen.delete(key);`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts#insert documents: books outside a command",
+      "lib/worker/a.ts#update payments: books outside a command",
+    ]);
+  });
+
+  it("a writer of the files, the import or the demo, or a computed import", () => {
+    const job = {
+      "lib/worker/a.ts": `import { attachReceiptFile } from "@/lib/document-files";
+        import { isDemoOrgClosed } from "@/lib/demo";
+        export const f = (m: string) => import(m);`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts#computed import(): books outside a command",
+      "lib/worker/a.ts#attachReceiptFile: books outside a command",
+    ]);
+  });
+
+  it("the pure parts of the books and the inbox are free, their neighbours are not", () => {
+    const job = {
+      "lib/worker/a.ts": `import { anyRule } from "@/lib/books/client";`,
+      "lib/worker/b.ts": `import { anyRule } from "@/lib/books/client-writes";`,
+      "lib/worker/c.ts": `import { anyRule } from "@/lib/inbox/client";`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/b.ts#anyRule: books outside a command",
+    ]);
+  });
+
+  it("the books or the inbox taken whole, late or passed on", () => {
+    const job = {
+      "lib/worker/a.ts": `import * as books from "@/lib/books";
+        export { Money } from "@/lib/inbox";
+        export const f = () => import("@/lib/inbox");`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts: re-exports @/lib/inbox",
+      "lib/worker/a.ts: dynamic import of @/lib/inbox",
+      "lib/worker/a.ts: imports * of @/lib/books",
+    ]);
+  });
+
+  it("a job context taken outside the jobs, however it is reached", () => {
+    const files = {
+      "app/(app)/x/actions.ts": `import { contextForJob as own } from "@/lib/capabilities";`,
+      "lib/x/a.ts": `import * as caps from "../capabilities/core/context";`,
+      "lib/x/b.ts": `export { execute } from "@/lib/capabilities";`,
+      "lib/x/c.ts": `export const f = () => import("@/lib/capabilities/index");`,
+      "lib/worker/ok.ts": `import { contextForJob } from "@/lib/capabilities";`,
+      "lib/x/ok.ts": `import { execute } from "@/lib/capabilities";`,
+    };
+    expect(jobContextProblems(files)).toEqual([
+      "app/(app)/x/actions.ts: imports contextForJob of @/lib/capabilities",
+      "lib/x/a.ts: imports * of ../capabilities/core/context",
+      "lib/x/b.ts: re-exports @/lib/capabilities",
+      "lib/x/c.ts: dynamic import of @/lib/capabilities/index",
     ]);
   });
 

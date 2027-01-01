@@ -13,7 +13,7 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import {
-  planFor,
+  readFor,
   seedOrg,
   sourceRecord,
   storedRow,
@@ -41,6 +41,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -61,6 +64,11 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
+vi.mock("@/lib/inbox/source-sale", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/inbox/source-sale")>();
+  return { ...actual, writeSourceSale: vi.fn(actual.writeSourceSale) };
+});
 // The real builder, watched: the sync and the repair must prepare through it.
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/received-builder",
@@ -73,6 +81,7 @@ vi.mock(
   },
 );
 
+import { writeSourceSale } from "@/lib/inbox/source-sale";
 import {
   completeSourceRecord,
   draftKeyFor,
@@ -297,7 +306,7 @@ describe("settling a stored purchase row, production paths", () => {
     });
     const changed = { ...toSourceRecord(doc, "received"), amount: "130.00" };
     const prepare = vi.fn(async () =>
-      planFor(dbHolder.current, orgId, "130.00", "24.00", { trusted: true }),
+      readFor(dbHolder.current, orgId, "130.00", "24.00", { trusted: true }),
     );
     const out = await refreshStoredRow(orgId, stored.id, changed, { prepare });
     expect(out?.kind).toBe("created");
@@ -340,7 +349,7 @@ describe("settling a stored purchase row, production paths", () => {
       amount: "124.01",
     };
     const prepare = vi.fn(async () =>
-      planFor(dbHolder.current, orgId, "124.00", "24.00"),
+      readFor(dbHolder.current, orgId, "124.00", "24.00"),
     );
     const out = await refreshStoredRow(orgId, stored.id, changed, { prepare });
     expect(out?.kind === "linked" || out?.kind === "flagged").toBe(true);
@@ -502,8 +511,11 @@ describe("settling a stored purchase row, production paths", () => {
       externalRef: "400000000000777",
       counterpartyTaxId: "987654321",
     });
-    const buildInvoice = vi.fn(async () => ({ invoiceId: randomUUID() }));
-    const built = await ingestSourceRecord(orgId, sale, { buildInvoice });
+    const readSale = vi.fn(() => ({}) as never);
+    vi.mocked(writeSourceSale).mockResolvedValueOnce({
+      documentId: randomUUID(),
+    });
+    const built = await ingestSourceRecord(orgId, sale, { readSale });
     expect(built.kind).toBe("created_invoice");
     const review = await ingestSourceRecord(
       orgId,
@@ -513,7 +525,7 @@ describe("settling a stored purchase row, production paths", () => {
         externalRef: "400000000000778",
         reviewReason: "base_differs",
       }),
-      { buildInvoice },
+      { readSale },
     );
     expect(review.kind).toBe("flagged");
     expect(review).not.toHaveProperty("expenseId");
@@ -525,7 +537,7 @@ describe("settling a stored purchase row, production paths", () => {
       );
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.SOURCE_REVIEW);
     expect(flag.documentId).toBeNull();
-    expect(buildInvoice).toHaveBeenCalledTimes(1);
+    expect(readSale).toHaveBeenCalledTimes(1);
     expect(await expensesOf(orgId)).toHaveLength(0);
   });
 

@@ -10,6 +10,7 @@ import { hasRealRate, type DraftPlan } from "./draft-expense";
 import type { PrepareFromRow } from "./draft-source-record";
 import { isUuid } from "./ids";
 import { prepareBillOfRow } from "./settle-purchase";
+import { planSourceBill } from "./source-bill";
 
 /** A plan and the version of the record it was made from. */
 export type RecordPlan = (
@@ -46,9 +47,10 @@ export async function planRecord(
     return { refused: "currency", plannedAt };
   }
   // A tax record is built from its own lines; a mailed file has none.
-  const plan =
-    row.source === INBOX_ITEM_SOURCE.MAILBOX
-      ? await prepareBillOfRow(row)
-      : await prepare(row);
+  if (row.source === INBOX_ITEM_SOURCE.MAILBOX) {
+    return { ...(await prepareBillOfRow(row)), plannedAt };
+  }
+  const read = await prepare(row);
+  const plan = "refused" in read ? read : await planSourceBill(row, read);
   return { ...plan, plannedAt };
 }

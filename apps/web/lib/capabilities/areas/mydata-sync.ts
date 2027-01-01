@@ -11,7 +11,7 @@ import {
   setStartDate,
 } from "@/lib/country";
 import { enqueueIntegrationSync } from "@/lib/jobs";
-import { todayFor, type HandlerContext } from "../core/context";
+import { todayFor, type HandlerContext, userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { reasonError } from "../core/errors";
@@ -198,18 +198,19 @@ const markPaid = defineCapability({
     z.object({ kind: z.literal("nothing") }),
     z.object({ kind: z.literal("period_closed") }),
   ]),
-  auditId: (_input, output) =>
-    (output as { batchId?: string } | undefined)?.batchId ?? null,
+  audit: (_input, output) => ({
+    entityId: output.kind === "done" ? output.batchId : null,
+  }),
   revalidate: (_input, output) =>
     output.kind === "done" ? ["/invoices", "/dashboard", SETTINGS_PAGE] : [],
   handler: async (ctx, { date, ...expected }) => {
     await requireConnected(ctx);
     requireCutoff(ctx, date);
-    const { orgId, userId } = ctx.principal;
+    const { orgId } = ctx.principal;
     const result = await confirmMarkPaid(
       ctx.db,
       orgId,
-      userId,
+      userOf(ctx),
       date,
       expected,
       { today: todayFor(ctx) },

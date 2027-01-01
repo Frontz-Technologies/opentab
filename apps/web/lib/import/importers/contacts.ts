@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canonicalTaxId } from "@/lib/contacts";
+import { canonicalTaxId } from "@/lib/contacts/client";
 import type { ImporterDescriptor } from "../core/types";
 import {
   DISPLAY_NAME_MAX,
