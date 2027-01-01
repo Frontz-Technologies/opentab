@@ -28,7 +28,7 @@ export async function labelTargets(
   reader: Pick<typeof db, "select"> = db,
 ): Promise<TargetLabel[]> {
   const idsOf = (type: string) =>
-    targets.flatMap((t) => (t.type === type && "id" in t ? [t.id] : []));
+    targets.flatMap((t) => (t.type === type ? [t.id] : []));
   const expenseIds = idsOf("expense");
   const sourceIds = idsOf("source");
   if (expenseIds.length === 0 && sourceIds.length === 0) return [];
@@ -78,7 +78,7 @@ export async function labelTargets(
     });
   }
   return targets.flatMap((t) => {
-    const label = "id" in t ? labels.get(`${t.type}:${t.id}`) : undefined;
+    const label = labels.get(`${t.type}:${t.id}`);
     return label ? [label] : [];
   });
 }

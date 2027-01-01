@@ -1,7 +1,12 @@
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contacts, documents } from "@opentab/db/schema";
-import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
+import {
+  computeDocument,
+  contentOf,
+  type ContentInput,
+  type NewDocument,
+} from "@/lib/books";
 import {
   canonicalTaxId,
   isoCountry,
@@ -139,9 +144,8 @@ const busy = (e: unknown) => {
 /** The gross total a bill would be booked with: what an existing one is compared by. */
 function grossOf(
   header: { currencyCode: string; pricesIncludeTax?: boolean },
-  content: ContentInput,
+  content: Extract<ContentInput, { mode: "computed" }>,
 ) {
-  if (content.mode !== "computed") throw new Error("A typed bill is computed");
   return computeDocument({
     currency: header.currencyCode,
     pricesIncludeTax: header.pricesIncludeTax ?? false,
@@ -175,7 +179,7 @@ export const createBillFromInbox = defineCapability({
     const bill = (input.supplierCredit ?? input.bill) as BillInput;
     return lookUpRate(orgId, {
       currency: bill.currencyCode,
-      rate: bill.exchangeRate,
+      rate: bill.exchangeRate ?? undefined,
       date: bill.issueDate,
     });
   },
@@ -195,7 +199,7 @@ export const createBillFromInbox = defineCapability({
       throw new CapabilityError("invalid_input", "attemptId is required");
     }
     // A typed bill is always computed: nothing is taken as recorded.
-    const content = contentOf("computed", lines as never);
+    const content = contentOf("computed", lines);
     try {
       const total = grossOf(header, content);
       if (!(Number(total) > 0)) {
@@ -214,7 +218,7 @@ export const createBillFromInbox = defineCapability({
           exchangeRate: header.exchangeRate ?? rate?.rate,
           rateBase: rate?.base,
           content,
-        } as never,
+        },
         paidOn: paidOn ?? undefined,
         credits: (credits as Credit[] | undefined)?.map((c) => ({
           toDocumentId: c.documentId,
@@ -237,17 +241,16 @@ interface Credit {
 }
 
 /** The parsed bill: the schema is per kind, so its type is stated here. */
-interface BillInput {
-  lines: unknown[];
+interface BillInput extends Omit<
+  NewDocument,
+  "orgId" | "kind" | "origin" | "content" | "rateBase"
+> {
+  lines: Parameters<typeof contentOf>[1];
   attemptId?: string;
   paidOn?: string | null;
   amountsMode?: "computed" | "recorded";
   credits?: unknown;
   fileId?: string;
-  issueDate: string;
-  currencyCode: string;
-  pricesIncludeTax?: boolean;
-  exchangeRate?: string;
 }
 
 export const linkInboxFile = defineCapability({

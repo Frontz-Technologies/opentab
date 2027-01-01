@@ -84,9 +84,7 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
 });
 
 import { db as probedDb } from "@/lib/db";
-import { identityOfRow } from "@/lib/inbox";
-import { type ReconciledDoc } from "@/lib/inbox/apply";
-import { applyReconciled } from "./helpers/apply-reconciled";
+import { writeInTurn } from "./helpers/write-row";
 import { insertBill } from "@/lib/inbox/bill-draft";
 
 describe("a write that links a waiting record: lock order", () => {
@@ -109,17 +107,16 @@ describe("a write that links a waiting record: lock order", () => {
     );
     const waiting = await storedRow(db, orgId);
     const own = await storedRow(db, orgId);
-    const doc: ReconciledDoc = {
-      entity: "expense",
-      identity: identityOfRow(own),
-      insert: async (tx, k) => (await insertBill(tx, plan.bill, k)).id,
-    };
     calls.length = 0;
-    const res = await applyReconciled(probedDb, orgId, doc, {
-      idempotencyKey: key,
-      resolve: { kind: "link", target: { type: "source", id: waiting.id } },
+    const res = await writeInTurn(probedDb, orgId, own, {
+      choice: { kind: "link", target: { type: "source", id: waiting.id } },
+      method: "new",
+      plan,
+      claim: {},
+      key,
     });
-    expect(res.kind).toBe("created");
+    // The key already holds a bill, so the row joins it.
+    expect(res.kind).toBe("linked");
     expect(calls.indexOf(`lock:${billId}`)).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("lock-rows")).toBeGreaterThan(
       calls.indexOf(`lock:${billId}`),

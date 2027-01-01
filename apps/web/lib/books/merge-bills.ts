@@ -31,7 +31,7 @@ import {
 } from "./payments";
 import { assertPeriodOpen } from "./period";
 import { lockDocument, lockDocuments } from "./state";
-import { updateDocumentHeader, type HeaderChanges } from "./update";
+import { updateDocument, type HeaderChanges } from "./update";
 
 const refuse = (message: string): never => {
   throw new InvalidContentError("cannot_merge", message);
@@ -355,7 +355,7 @@ async function moveContents(db: Db, keep: Document, drop: Document) {
     changes.dueDate = drop.dueDate;
   }
   if (Object.keys(changes).length > 0) {
-    await updateDocumentHeader(db, { orgId, documentId: keep.id, changes });
+    await updateDocument(db, { orgId, documentId: keep.id, changes });
   }
 }
 

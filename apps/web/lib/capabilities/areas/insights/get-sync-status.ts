@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
-import { REVENUE_BASIS } from "@/lib/reports";
 import {
   connectedStates,
   mydataEnabledFor,
@@ -61,7 +60,7 @@ export const getSyncStatus = defineCapability({
   description:
     "What each connector (tax office myDATA received and transmitted documents, mailbox) did on its last sync (a long sync runs in several steps): ok, error (with a short code) or never_synced, when it last succeeded and the counts it reported. " +
     "'ok' means the last sync finished, not that every document arrived. A configured connector that never ran, mailbox included, is never_synced. " +
-    "Nothing configured gives no connectors and the no_connectors caveat. It only reads: it never starts a sync, and meta.basis does not apply to it.",
+    "Nothing configured gives no connectors and the no_connectors caveat. It only reads: it never starts a sync, and meta.basis is null.",
   input: z.strictObject({}),
   output: outputSchema,
   handler: async (ctx) => {
@@ -130,7 +129,7 @@ export const getSyncStatus = defineCapability({
         withErrors: connectors.filter((c) => c.state === "error").length,
         oldestSuccess: successes[0] ?? null,
       },
-      meta: await buildMeta(ctx, REVENUE_BASIS, [], 0, caveats),
+      meta: await buildMeta(ctx, null, [], 0, caveats),
     };
   },
 });

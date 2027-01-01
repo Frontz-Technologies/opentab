@@ -40,7 +40,7 @@ Walk this list for a change before you call it verified. Skip an item only when 
 
   ```sql
   INSERT INTO country_integration_submission
-    (org_id, country_code, kind, invoice_id, status, external_id, error_code, error_message, attempt_count, submitted_at)
+    (org_id, country_code, kind, document_id, status, external_id, error_code, error_message, attempt_count, submitted_at)
   VALUES
     ('<org-id>', 'GR', 'mydata', '<confirmed-invoice-id>', 3, '<mark>', NULL, NULL, 1, now()),
     ('<org-id>', 'GR', 'mydata', '<failed-invoice-id>', 4, NULL, 'ERR', 'Sandbox failure', 1, now());

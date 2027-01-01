@@ -6,7 +6,6 @@ import {
   isValidPeriod,
   monthRange,
 } from "@/lib/accountant-package";
-import { REVENUE_BASIS } from "@/lib/reports";
 import { syncCaveats } from "./connector-status";
 import {
   buildMeta,
@@ -108,7 +107,7 @@ export const getAccountantChecklist = defineCapability({
     `counts and exceptions.byKind are exact; missing, unmatched and exceptions.rows list the first ${MAX_ROWS} only, so say how many more there are from the counts. ` +
     "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. counts.unmatched tax-office records are still to check and are listed in unmatched. noDocuments true means no issued, received or unmatched documents: say so, never 'all complete'. allFilesPresent is true only when no file is missing and no record is left to check. " +
     "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts open flags on this month's documents. monthStatus open means the month has not ended and the list can still grow. " +
-    "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
+    "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis is null.",
   input: inputSchema,
   output: outputSchema,
   handler: async (ctx, input) => {
@@ -206,7 +205,7 @@ export const getAccountantChecklist = defineCapability({
       },
       meta: await buildMeta(
         ctx,
-        REVENUE_BASIS,
+        null,
         sources,
         missingWithSource.length,
         caveats,

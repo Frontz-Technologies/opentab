@@ -12,10 +12,6 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/authorize", async (original) => ({
-  ...(await original<typeof import("@/lib/authorize")>()),
-  authorizeSession: async () => h.session,
-}));
 // The real capabilities, run as the owner of the test organisation.
 vi.mock("@/lib/capabilities/core/context", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities/core/context")>()),

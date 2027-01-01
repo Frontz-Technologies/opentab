@@ -81,7 +81,6 @@ const ORDER = Object.values(LAYERS).flat();
 // Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
 const ALLOWED = [
   "books > entities",
-  "demo > auth-server",
   "expenses > inbox",
   "inbox > country",
   "mailbox > country",

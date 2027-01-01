@@ -14,11 +14,11 @@ export {
   getCashFlowData,
 } from "./queries";
 export { comparisonRange, periodToDateRange, timeBucket } from "./periods";
-export { getCachedOrCompute } from "./cache";
 export { generateInsights } from "./insights";
 export { pnlToCsv } from "./export/csv";
 export {
   REVENUE_BASIS,
+  VAT_BASIS,
   OUTSTANDING_BASIS,
   expenseBasis,
   describeBasis,
