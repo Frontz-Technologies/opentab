@@ -12,10 +12,7 @@ export interface SummaryAmounts {
   totalGrossValue: string;
 }
 
-/**
- * What an issued document charges or withholds beyond net and VAT, as one line
- * for its notes. OpenTab does not model these in the total. Empty when none.
- */
+/** The amounts beyond net and VAT, as one line for the notes. Empty when none. */
 export function externalExtrasNote(s: SummaryAmounts): string {
   const parts = (
     [

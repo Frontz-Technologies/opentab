@@ -13,8 +13,7 @@ export async function getUserNumberFormat(
       .select({ numberFormat: userPreferences.numberFormat })
       .from(userPreferences)
       .where(eq(userPreferences.userId, userId));
-    const stored = row?.numberFormat;
-    return stored === "us" || stored === "fr" ? stored : "eu";
+    return row?.numberFormat ?? "eu";
   } catch {
     return "eu";
   }
