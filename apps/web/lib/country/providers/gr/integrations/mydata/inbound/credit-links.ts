@@ -9,8 +9,8 @@ import {
   INBOX_ITEM_SOURCE,
   inboxItems,
 } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
 import { InvalidLinkError, PeriodClosedError } from "@/lib/books";
+import { inOrg } from "@/lib/tenancy";
 import { linkCredit, parentsOfMarks, type CreditKind } from "@/lib/inbox";
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
@@ -21,39 +21,40 @@ const CREDIT_SOURCES: [CreditKind, string][] = [
 ];
 
 async function linkStoredOfKind(
-  db: Db,
   orgId: string,
   kind: CreditKind,
   source: string,
 ): Promise<void> {
   const marksOf = sql`(${inboxItems.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
-  const open = await db
-    .select({
-      id: documents.id,
-      payableTotal: documents.payableTotal,
-      marks: sql<string[]>`${marksOf}`,
-    })
-    .from(inboxItems)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, inboxItems.orgId),
-        eq(documents.id, inboxItems.documentId),
+  const open = await inOrg({ orgId }, (db) =>
+    db
+      .select({
+        id: documents.id,
+        payableTotal: documents.payableTotal,
+        marks: sql<string[]>`${marksOf}`,
+      })
+      .from(inboxItems)
+      .innerJoin(
+        documents,
+        and(
+          eq(documents.orgId, inboxItems.orgId),
+          eq(documents.id, inboxItems.documentId),
+        ),
+      )
+      .where(
+        and(
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, source),
+          eq(documents.kind, kind),
+          ne(documents.status, "void"),
+          sql`jsonb_typeof(${marksOf}) = 'array'`,
+          sql`(select count(*) from ${documentLinks} dl where dl.org_id = ${orgId} and dl.from_document_id = ${documents.id} and dl.type = 'credits') < jsonb_array_length(${marksOf})`,
+        ),
       ),
-    )
-    .where(
-      and(
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, source),
-        eq(documents.kind, kind),
-        ne(documents.status, "void"),
-        sql`jsonb_typeof(${marksOf}) = 'array'`,
-        sql`(select count(*) from ${documentLinks} dl where dl.org_id = ${orgId} and dl.from_document_id = ${documents.id} and dl.type = 'credits') < jsonb_array_length(${marksOf})`,
-      ),
-    );
+  );
   for (const credit of open) {
     try {
-      await db.transaction(async (tx) => {
+      await inOrg({ orgId }, async (tx) => {
         const parents = await parentsOfMarks(
           tx,
           orgId,
@@ -82,8 +83,8 @@ async function linkStoredOfKind(
  * Each credit has its own transaction: a refusal (closed period, over-credit)
  * leaves it unlinked for the next run and is no error.
  */
-export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
+export async function linkStoredCredits(orgId: string): Promise<void> {
   for (const [kind, source] of CREDIT_SOURCES) {
-    await linkStoredOfKind(db, orgId, kind, source);
+    await linkStoredOfKind(orgId, kind, source);
   }
 }

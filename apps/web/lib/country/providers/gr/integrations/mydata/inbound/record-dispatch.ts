@@ -16,7 +16,8 @@ import {
   INBOX_ITEM_STATUS,
   type InboxItem,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import {
   ingestSourceRecord,
   isLegitimatelyUnmatched,
@@ -70,17 +71,20 @@ export function settleOptionsFor(
   IngestOptions,
   "afterLink" | "prepare" | "buildInvoice" | "buildCreditNote"
 > {
+  const build = async (row: InboxItem, kind: "invoice" | "credit_note") =>
+    (
+      await inOrg({ orgId }, (db) =>
+        buildSaleDocument(db, orgId, row, invoice, kind),
+      )
+    ).documentId;
   return {
     afterLink: fillMissingVat,
     prepare: (row: InboxItem) => prepareReceived(row, invoice),
     buildInvoice: async (row: InboxItem) => ({
-      invoiceId: (await buildSaleDocument(db, orgId, row, invoice, "invoice"))
-        .documentId,
+      invoiceId: await build(row, "invoice"),
     }),
     buildCreditNote: async (row: InboxItem) => ({
-      creditNoteId: (
-        await buildSaleDocument(db, orgId, row, invoice, "credit_note")
-      ).documentId,
+      creditNoteId: await build(row, "credit_note"),
     }),
   };
 }
@@ -103,7 +107,11 @@ export const noteSourceFailure = (
   source: string,
   mark: string,
   err: unknown,
-) => noteBuildFailure(db, orgId, source, mark, err);
+) =>
+  // Never throws, the scope included: the first error matters more.
+  inOrg({ orgId }, (db) =>
+    noteBuildFailure(db, orgId, source, mark, err),
+  ).catch(() => undefined);
 
 /** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
@@ -114,22 +122,24 @@ export async function findSourceRow(
   source: string,
   externalRef: string,
 ) {
-  const [row] = await db
-    .select({
-      id: inboxItems.id,
-      status: inboxItems.status,
-      documentId: inboxItems.documentId,
-      reviewReason: inboxItems.reviewReason,
-      cancelledByMark: CANCEL_IN_PAYLOAD,
-    })
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, source),
-        eq(inboxItems.externalRef, externalRef),
+  const [row] = await inOrg({ orgId }, (db) =>
+    db
+      .select({
+        id: inboxItems.id,
+        status: inboxItems.status,
+        documentId: inboxItems.documentId,
+        reviewReason: inboxItems.reviewReason,
+        cancelledByMark: CANCEL_IN_PAYLOAD,
+      })
+      .from(inboxItems)
+      .where(
+        and(
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, source),
+          eq(inboxItems.externalRef, externalRef),
+        ),
       ),
-    );
+  );
   return row;
 }
 
@@ -138,6 +148,7 @@ export async function findSourceRow(
  * that waited becomes one a person decides.
  */
 export async function flagCancelled(
+  db: Db,
   orgId: string,
   target: { inboxItemId: string; documentId?: string },
 ): Promise<void> {
@@ -195,6 +206,14 @@ export async function applyCancelledTarget(
     documentId?: string;
   },
 ): Promise<void> {
+  await inOrg({ orgId }, (db) => applyInScope(db, orgId, target));
+}
+
+async function applyInScope(
+  db: Db,
+  orgId: string,
+  target: Parameters<typeof applyCancelledTarget>[1],
+): Promise<void> {
   const { inboxItemId } = target;
   // A card a person decides, open or answered, is left to them.
   const [decided] = await db
@@ -225,11 +244,11 @@ export async function applyCancelledTarget(
       await closeWaiting(db, orgId, inboxItemId);
     }
     if (outcome === "person" || outcome === "gone") {
-      return flagCancelled(orgId, { inboxItemId, documentId });
+      return flagCancelled(db, orgId, { inboxItemId, documentId });
     }
     return;
   }
-  await flagCancelled(orgId, { inboxItemId });
+  await flagCancelled(db, orgId, { inboxItemId });
 }
 
 /** The card for a record that contradicts our sent copy, or cancels one that is not void. */
@@ -238,14 +257,16 @@ async function raiseSentCard(
   sent: Awaited<ReturnType<typeof confirmSentCopy>>,
   inboxItemId: string,
 ): Promise<void> {
-  if (sent.kind === "differs") {
-    await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
-  } else if (sent.kind === "cancelled" && !sent.voided) {
-    await flagCancelled(orgId, {
-      inboxItemId,
-      documentId: sent.documentId,
-    });
-  }
+  await inOrg({ orgId }, async (db) => {
+    if (sent.kind === "differs") {
+      await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
+    } else if (sent.kind === "cancelled" && !sent.voided) {
+      await flagCancelled(db, orgId, {
+        inboxItemId,
+        documentId: sent.documentId,
+      });
+    }
+  });
 }
 
 /**
@@ -258,25 +279,27 @@ export async function isOwnCreditNote(
   orgId: string,
   mark: string,
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ id: countryIntegrationSubmissions.id })
-    .from(countryIntegrationSubmissions)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, countryIntegrationSubmissions.orgId),
-        eq(documents.id, countryIntegrationSubmissions.documentId),
-      ),
-    )
-    .where(
-      and(
-        eq(countryIntegrationSubmissions.orgId, orgId),
-        eq(countryIntegrationSubmissions.externalId, mark),
-        ne(countryIntegrationSubmissions.status, STATUS.STATED),
-        eq(documents.kind, "credit_note"),
-      ),
-    )
-    .limit(1);
+  const [row] = await inOrg({ orgId }, (db) =>
+    db
+      .select({ id: countryIntegrationSubmissions.id })
+      .from(countryIntegrationSubmissions)
+      .innerJoin(
+        documents,
+        and(
+          eq(documents.orgId, countryIntegrationSubmissions.orgId),
+          eq(documents.id, countryIntegrationSubmissions.documentId),
+        ),
+      )
+      .where(
+        and(
+          eq(countryIntegrationSubmissions.orgId, orgId),
+          eq(countryIntegrationSubmissions.externalId, mark),
+          ne(countryIntegrationSubmissions.status, STATUS.STATED),
+          eq(documents.kind, "credit_note"),
+        ),
+      )
+      .limit(1),
+  );
   return !!row;
 }
 
@@ -332,7 +355,10 @@ async function dispatchKnown(
   const { orgId, direction, counts } = ctx;
   // An ignored row is not refreshed, and keeps a cancellation all the same.
   if (invoice.cancelledByMark) {
-    await storeCancellation(db, orgId, known.id, invoice.cancelledByMark);
+    const mark = invoice.cancelledByMark;
+    await inOrg({ orgId }, (db) =>
+      storeCancellation(db, orgId, known.id, mark),
+    );
   }
   const settled = await refreshStoredRow(
     orgId,
@@ -365,7 +391,9 @@ async function sentCopyOf(
   const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
   const money = policy.action === "invoice" || policy.action === "credit";
   return ctx.direction === "transmitted" && money
-    ? confirmSentCopy(db, ctx.orgId, invoice, saleKind)
+    ? inOrg({ orgId: ctx.orgId }, (db) =>
+        confirmSentCopy(db, ctx.orgId, invoice, saleKind),
+      )
     : { kind: "none" };
 }
 
@@ -469,7 +497,9 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
-  await storeCancellation(db, orgId, row.id, event.cancellationMark);
+  await inOrg({ orgId }, (db) =>
+    storeCancellation(db, orgId, row.id, event.cancellationMark),
+  );
   if (row.documentId) {
     await applyCancelledTarget(orgId, {
       inboxItemId: row.id,
@@ -482,10 +512,14 @@ export async function applyCancellation(
   // gave up) is flagged now, on the source row alone.
   if (
     row.status === INBOX_ITEM_STATUS.UNMATCHED &&
-    (!(await willBeRepaired(orgId, ctx.direction, cursor, row.id)) ||
+    (!(await inOrg({ orgId }, (db) =>
+      willBeRepaired(db, orgId, ctx.direction, cursor, row.id),
+    )) ||
       (await isLegitimatelyUnmatched(orgId, row.id, true)))
   ) {
-    await flagCancelled(orgId, { inboxItemId: row.id });
+    await inOrg({ orgId }, (db) =>
+      flagCancelled(db, orgId, { inboxItemId: row.id }),
+    );
   }
   counts.skipped++;
 }

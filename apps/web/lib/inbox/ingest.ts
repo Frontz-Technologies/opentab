@@ -12,12 +12,13 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { companyToday } from "./company-day";
-import { closedPeriodsOn } from "@/lib/books";
-import { db } from "@/lib/db";
+import { closedPeriodsOn, orgCurrencyOf } from "@/lib/books";
+import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import { safeExtension } from "@/lib/storage";
 import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
-import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
+import { hasRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
@@ -37,7 +38,7 @@ import {
 } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
 
-async function findExisting(orgId: string, record: SourceRecord) {
+async function findExisting(db: Db, orgId: string, record: SourceRecord) {
   const [row] = await db
     .select({
       id: inboxItems.id,
@@ -58,7 +59,7 @@ async function findExisting(orgId: string, record: SourceRecord) {
 
 async function storeFile(orgId: string, record: SourceRecord) {
   if (!record.file) return null;
-  const { id } = await uploadFile((fn) => db.transaction(fn), orgId, {
+  const { id } = await uploadFile((fn) => inOrg({ orgId }, fn), orgId, {
     bytes: record.file.buffer,
     name: record.file.name,
     mime: record.file.mimeType,
@@ -70,6 +71,7 @@ async function storeFile(orgId: string, record: SourceRecord) {
 type StoredFile = Awaited<ReturnType<typeof storeFile>>;
 
 async function insertRow(
+  db: Db,
   orgId: string,
   record: SourceRecord,
   file: StoredFile,
@@ -132,6 +134,7 @@ export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
 /** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
 async function linkSubmitted(
+  db: Db,
   orgId: string,
   row: StoredRow,
   invoiceId: string,
@@ -190,6 +193,7 @@ export function isStatedEuro(currency: string | null): boolean {
 }
 
 async function hasOpenFlag(
+  db: Db,
   orgId: string,
   rowId: string,
   anyStatus = false,
@@ -210,7 +214,11 @@ async function hasOpenFlag(
   return !!flag;
 }
 
-async function inClosedPeriod(orgId: string, date: string): Promise<boolean> {
+async function inClosedPeriod(
+  db: Db,
+  orgId: string,
+  date: string,
+): Promise<boolean> {
   const [hit] = await db
     .select({ id: fiscalPeriods.id })
     .from(fiscalPeriods)
@@ -229,6 +237,20 @@ export async function isLegitimatelyUnmatched(
   rowId: string,
   buildsCreditNotes = false,
 ): Promise<boolean> {
+  const known = await inOrg({ orgId }, (db) =>
+    unmatchedOnPurpose(db, orgId, rowId, buildsCreditNotes),
+  );
+  if (typeof known === "boolean") return known;
+  return !(await hasRealRate(known.base, known.record));
+}
+
+/** What the row itself answers, or what is left to ask the exchange rate for. */
+async function unmatchedOnPurpose(
+  db: Db,
+  orgId: string,
+  rowId: string,
+  buildsCreditNotes: boolean,
+) {
   const [row] = await db
     .select({
       kind: inboxItems.kind,
@@ -250,13 +272,13 @@ export async function isLegitimatelyUnmatched(
     return true;
   }
   // Waits for a person to reopen the month; the sweep takes it up afterwards.
-  if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
+  if (row.issueDate && (await inClosedPeriod(db, orgId, row.issueDate))) {
     return true;
   }
   if (isCredit(row.kind) && !buildsCreditNotes) {
     return true;
   }
-  if (await hasOpenFlag(orgId, rowId)) return true;
+  if (await hasOpenFlag(db, orgId, rowId)) return true;
   // A sale needs euro; a purchase is drafted in any currency with a rate.
   if (
     row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
@@ -264,10 +286,13 @@ export async function isLegitimatelyUnmatched(
   ) {
     return !isStatedEuro(row.currency);
   }
-  return !(await canDraftWithRealRate(db, orgId, {
-    currency: row.currency,
-    issueDate: row.issueDate ?? (await companyToday(db, orgId)),
-  }));
+  return {
+    base: await orgCurrencyOf(db, orgId),
+    record: {
+      currency: row.currency,
+      issueDate: row.issueDate ?? (await companyToday(db, orgId)),
+    },
+  };
 }
 
 /**
@@ -291,7 +316,7 @@ export async function ingestSourceRecord(
   const record = sourceRecordSchema.parse(input);
   // A row is never removed, so a record known now is still known in the turn. A
   // damaged one is written over, so its file is stored like a new record's.
-  const known = await findExisting(orgId, record);
+  const known = await inOrg({ orgId }, (db) => findExisting(db, orgId, record));
   const file =
     known && !isDamagedRow(known) ? null : await storeFile(orgId, record);
   return withOrgLock(orgId, () => ingestLocked(orgId, record, file, options));
@@ -303,7 +328,9 @@ async function ingestLocked(
   file: StoredFile,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
-  const existing = await findExisting(orgId, record);
+  const existing = await inOrg({ orgId }, (db) =>
+    findExisting(db, orgId, record),
+  );
   if (existing && !isDamagedRow(existing)) {
     if (existing.status === INBOX_ITEM_STATUS.IGNORED) {
       return { kind: "ignored", inboxItemId: existing.id };
@@ -312,16 +339,14 @@ async function ingestLocked(
     return { kind: "duplicate", inboxItemId: existing.id };
   }
 
-  const inserted = await insertRow(
-    orgId,
-    record,
-    file,
-    options.ignoreReason,
-    existing?.id,
+  const inserted = await inOrg({ orgId }, (db) =>
+    insertRow(db, orgId, record, file, options.ignoreReason, existing?.id),
   );
   if (!inserted) {
     // Lost a race with a parallel ingest of the same record.
-    const raced = await findExisting(orgId, record);
+    const raced = await inOrg({ orgId }, (db) =>
+      findExisting(db, orgId, record),
+    );
     if (!raced) throw new Error("Source record insert failed");
     return { kind: "duplicate", inboxItemId: raced.id };
   }
@@ -346,11 +371,11 @@ export async function settleStoredRow(
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
   if (!isCredit(row.kind)) {
-    const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
-    if (invoiceId) {
-      const outcome = await linkSubmitted(orgId, row, invoiceId);
-      if (outcome) return outcome;
-    }
+    const outcome = await inOrg({ orgId }, async (db) => {
+      const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
+      return invoiceId ? linkSubmitted(db, orgId, row, invoiceId) : null;
+    });
+    if (outcome) return outcome;
   }
   if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
     return settlePurchase(orgId, row, options);
@@ -379,14 +404,21 @@ async function resumeLocked(
   rowId: string,
   options: IngestOptions,
 ): Promise<IngestOutcome | null> {
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
-  if (!row || row.status !== INBOX_ITEM_STATUS.UNMATCHED || row.documentId) {
-    return null;
-  }
-  // A flag of any status means a person has been or is being asked.
-  if (await hasOpenFlag(orgId, row.id, true)) return null;
+  const row = await inOrg({ orgId }, async (db) => {
+    const [found] = await db
+      .select()
+      .from(inboxItems)
+      .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
+    if (
+      !found ||
+      found.status !== INBOX_ITEM_STATUS.UNMATCHED ||
+      found.documentId
+    ) {
+      return null;
+    }
+    // A flag of any status means a person has been or is being asked.
+    return (await hasOpenFlag(db, orgId, found.id, true)) ? null : found;
+  });
+  if (!row) return null;
   return settleStoredRow(orgId, row, options);
 }

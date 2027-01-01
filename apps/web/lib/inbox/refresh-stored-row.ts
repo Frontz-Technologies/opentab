@@ -10,7 +10,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
@@ -193,7 +193,7 @@ export async function refreshStoredRowLocked(
 ): Promise<IngestOutcome | null> {
   if (!MYDATA_SOURCES.includes(record.source)) return null;
   const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
-  const done = await db.transaction(async (tx) => {
+  const done = await inOrg({ orgId }, async (tx) => {
     const bill = await lockBillOfRow(tx, orgId, id);
     const [row] = await tx.select().from(inboxItems).where(own).for("update");
     if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return null;

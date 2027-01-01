@@ -8,7 +8,8 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import {
   InvalidContentError,
   PeriodClosedError,
@@ -19,8 +20,8 @@ import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
 import {
-  canDraftWithRealRate,
   draftKeyFor,
+  hasRealRate,
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
@@ -93,7 +94,8 @@ const candidateTarget = (decision: Decision): ExpenseTarget | null =>
         : [],
   );
 
-async function settleSourceReviewLocked(
+async function reviewInScope(
+  db: Db,
   orgId: string,
   row: InboxItem,
   options: IngestOptions,
@@ -121,7 +123,7 @@ export function settleSourceReview(
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   return withOrgLock(orgId, () =>
-    settleSourceReviewLocked(orgId, row, options),
+    inOrg({ orgId }, (db) => reviewInScope(db, orgId, row, options)),
   );
 }
 
@@ -139,6 +141,7 @@ const docOf = (row: InboxItem) => ({
 
 /** The card of a decision that needs a person, or null when it names no expense. */
 async function flagDecision(
+  db: Db,
   orgId: string,
   row: InboxItem,
   decision: Decision,
@@ -169,26 +172,37 @@ function choiceOf(decision: Decision): Choice {
 const needsDraft = (choice: Choice) =>
   choice.kind === "new" || choice.target.type === "source";
 
-/** Why a row that needs a draft gets none now, or null when it may be drafted. */
-async function notDrafted(
+type Rate = {
+  base: string;
+  record: { currency: string | null; issueDate: string };
+};
+
+/** The rate a new draft needs, or why the row gets none now. */
+async function draftCheck(
+  db: Db,
   orgId: string,
   row: InboxItem,
   options: IngestOptions,
-): Promise<IngestOutcome | null> {
-  const stay =
-    options.manualOnly ||
-    !!options.ignoreIfUnmatched ||
-    (isReceivedCreditNoteRow(row) && !options.prepare) ||
-    !(await canDraftWithRealRate(db, orgId, {
-      currency: row.currency,
-      issueDate: row.issueDate ?? (await companyToday(db, orgId)),
-    }));
-  if (!stay) return null;
+): Promise<{ outcome: IngestOutcome } | { rate: Rate }> {
   if (options.ignoreIfUnmatched) {
     await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
-    return { kind: "ignored", inboxItemId: row.id };
+    return { outcome: { kind: "ignored", inboxItemId: row.id } };
   }
-  return { kind: "unmatched", inboxItemId: row.id };
+  if (
+    options.manualOnly ||
+    (isReceivedCreditNoteRow(row) && !options.prepare)
+  ) {
+    return { outcome: { kind: "unmatched", inboxItemId: row.id } };
+  }
+  return {
+    rate: {
+      base: await orgCurrencyOf(db, orgId),
+      record: {
+        currency: row.currency,
+        issueDate: row.issueDate ?? (await companyToday(db, orgId)),
+      },
+    },
+  };
 }
 
 /** The provider's plan when it has one for the record, else one line as stated. */
@@ -202,10 +216,14 @@ const planOf = (
 export async function prepareBillOfRow(
   row: InboxItem,
 ): Promise<{ bill: BillPlan }> {
-  const issueDate = row.issueDate ?? (await companyToday(db, row.orgId));
-  const record = { ...row, issueDate };
-  const base = await orgCurrencyOf(db, row.orgId);
-  const plan = await prepareBillFromRecord(db, row.orgId, record, base);
+  const { record, base } = await inOrg({ orgId: row.orgId }, async (db) => ({
+    record: {
+      ...row,
+      issueDate: row.issueDate ?? (await companyToday(db, row.orgId)),
+    },
+    base: await orgCurrencyOf(db, row.orgId),
+  }));
+  const plan = await prepareBillFromRecord(row.orgId, record, base);
   return { bill: { ...plan, paid: fileProofOf(row) } };
 }
 
@@ -218,6 +236,7 @@ function fileProofOf(row: InboxItem): BillPlan["paid"] {
 
 /** A card for a write the books refused: against the expense it names, or on the row alone. */
 async function flagRefusal(
+  db: Db,
   orgId: string,
   row: InboxItem,
   decision: Review,
@@ -234,17 +253,15 @@ async function flagRefusal(
     return flagged(row, id);
   }
   // A fresh draft that would book other VAT than the record states.
-  const raised = await db.transaction((tx) =>
-    raiseAmountMismatch(tx, orgId, {
-      documentId: null,
-      inboxItemId: row.id,
-      documentAmount: row.amount ?? "0",
-      canonicalAmount: plan ? plannedTotals(plan).total : null,
-      documentVat: row.bookedVat,
-      canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
-      reason: "draft_vat_differs",
-    }),
-  );
+  const raised = await raiseAmountMismatch(db, orgId, {
+    documentId: null,
+    inboxItemId: row.id,
+    documentAmount: row.amount ?? "0",
+    canonicalAmount: plan ? plannedTotals(plan).total : null,
+    documentVat: row.bookedVat,
+    canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
+    reason: "draft_vat_differs",
+  });
   return flagged(row, raised.id);
 }
 
@@ -262,11 +279,14 @@ function outcomeOf(
   return { kind: "unmatched", inboxItemId: row.id };
 }
 
-async function settleLocked(
+/** Reads the row and answers what needs no new bill: ignore, flag, or stay. */
+async function readPurchase(
+  db: Db,
   orgId: string,
   given: InboxItem,
   options: IngestOptions,
-): Promise<IngestOutcome> {
+) {
+  const done = (outcome: IngestOutcome) => ({ outcome });
   // The row is read again in the turn: one settled meanwhile is not settled twice.
   const [row] = await db
     .select()
@@ -278,60 +298,82 @@ async function settleLocked(
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
-  if (!row) return { kind: "duplicate", inboxItemId: given.id };
+  if (!row) return done({ kind: "duplicate", inboxItemId: given.id });
   if (row.direction !== INBOX_ITEM_DIRECTION.PURCHASE) {
     throw new Error("Only a purchase becomes an expense");
   }
   if (await hasIgnoredSibling(db, orgId, row)) {
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
-    return { kind: "ignored", inboxItemId: row.id };
+    return done({ kind: "ignored", inboxItemId: row.id });
   }
   // A person voided the bill of this document: a new copy stays refused.
   if ((await billHeldBy(db, orgId, draftKeyFor(row)))?.gone) {
     await ignoreStillUnmatched(db, orgId, row.id, "user_deleted");
-    return { kind: "ignored", inboxItemId: row.id };
+    return done({ kind: "ignored", inboxItemId: row.id });
   }
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
-  const card = await flagDecision(orgId, row, decision);
-  if (card) return card;
+  const card = await flagDecision(db, orgId, row, decision);
+  if (card) return done(card);
 
   // A review that names only waiting records books this one as new.
   const choice = choiceOf(decision);
-  const draft = needsDraft(choice);
-  if (draft) {
-    const stay = await notDrafted(orgId, row, options);
-    if (stay) return stay;
-  }
-  const plan = draft ? await planOf(row, options) : null;
-  if (draft && !plan) return settleSourceReview(orgId, row, options);
+  const check = needsDraft(choice)
+    ? await draftCheck(db, orgId, row, options)
+    : null;
+  if (check && "outcome" in check) return check;
+  return { row, decision, choice, slot, rate: check?.rate ?? null };
+}
 
-  const written = writeRow(db, orgId, row, {
-    choice,
-    method:
-      decision.kind === "link"
-        ? methodOfVia(decision.via)
-        : INBOX_ITEM_LINK_METHOD.NEW,
-    plan,
-    claim: {},
-    afterLink: slot,
-    key: draftKeyFor(row),
-    suggestion: decision.kind === "new" ? decision.suggestion : undefined,
+async function settleLocked(
+  orgId: string,
+  given: InboxItem,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  const read = await inOrg({ orgId }, (db) =>
+    readPurchase(db, orgId, given, options),
+  );
+  if ("outcome" in read) return read.outcome;
+  const { row, decision, choice, slot, rate } = read;
+  // The rate and the plan ask over the network: no scope is open here.
+  if (rate && !(await hasRealRate(rate.base, rate.record))) {
+    return { kind: "unmatched", inboxItemId: row.id };
+  }
+  const plan = rate ? await planOf(row, options) : null;
+  if (rate && !plan) return settleSourceReview(orgId, row, options);
+
+  return inOrg({ orgId }, async (db) => {
+    const written = writeRow(db, orgId, row, {
+      choice,
+      method:
+        decision.kind === "link"
+          ? methodOfVia(decision.via)
+          : INBOX_ITEM_LINK_METHOD.NEW,
+      plan,
+      claim: {},
+      afterLink: slot,
+      key: draftKeyFor(row),
+      suggestion: decision.kind === "new" ? decision.suggestion : undefined,
+    });
+    const result = await written.catch((e: unknown) => keptInInbox(db, e, row));
+    if (!result) return { kind: "unmatched", inboxItemId: row.id };
+    const outcome = outcomeOf(row, result);
+    if (!("reason" in outcome)) return outcome;
+    return flagRefusal(db, orgId, row, outcome, plan);
   });
-  const result = await written.catch((e: unknown) => keptInInbox(e, row));
-  if (!result) return { kind: "unmatched", inboxItemId: row.id };
-  const done = outcomeOf(row, result);
-  if (!("reason" in done)) return done;
-  return flagRefusal(orgId, row, done, plan);
 }
 
 /**
  * A bill the books refuse stays in the inbox, and the row says why: dated in a
  * closed period, unpaid and naming nobody to owe, or finer than its currency.
  */
-async function keptInInbox(error: unknown, row: InboxItem): Promise<null> {
+async function keptInInbox(
+  db: Db,
+  error: unknown,
+  row: InboxItem,
+): Promise<null> {
   const buildFailure =
     error instanceof PeriodClosedError
       ? "period_closed"

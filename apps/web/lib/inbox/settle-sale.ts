@@ -7,7 +7,8 @@ import {
   organisations,
   type InboxItem,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import { candidatesOf, createFlag } from "./create-flag";
 import { reviewValues, saleAgrees } from "./decide";
 import { identityOfRow } from "./identity";
@@ -42,6 +43,7 @@ function saleFlagKind(decision: Review) {
  * decision found.
  */
 async function raiseSaleFlag(
+  db: Db,
   orgId: string,
   row: InboxItem,
   decision: Review,
@@ -69,7 +71,7 @@ async function raiseSaleFlag(
   return { kind: "flagged", inboxItemId: row.id, flagIds: [flagId] };
 }
 
-async function countryOf(orgId: string): Promise<string> {
+async function countryOf(db: Db, orgId: string): Promise<string> {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -85,6 +87,7 @@ async function countryOf(orgId: string): Promise<string> {
  * settled meanwhile.
  */
 async function linkSaleRow(
+  db: Db,
   orgId: string,
   row: InboxItem,
   identity: DocumentIdentity,
@@ -93,7 +96,7 @@ async function linkSaleRow(
   const { target } = decision;
   const docType = target.type;
   if (docType !== "invoice" && docType !== "credit_note") return null;
-  const country = await countryOf(orgId);
+  const country = await countryOf(db, orgId);
   // Tax IDs are compared the way `reconcileDocument` compared them.
   const arriving = {
     ...identity,
@@ -130,7 +133,7 @@ async function linkSaleRow(
             candidates: [target],
             differences: [],
           };
-    return raiseSaleFlag(orgId, row, refused);
+    return raiseSaleFlag(db, orgId, row, refused);
   }
   return docType === "invoice"
     ? { kind: "linked", inboxItemId: row.id, invoiceId: target.id }
@@ -145,7 +148,10 @@ async function buildSale(
 ): Promise<IngestOutcome> {
   const unmatched = { kind: "unmatched", inboxItemId: row.id } as const;
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
+    const reason = options.ignoreIfUnmatched;
+    await inOrg({ orgId }, (db) =>
+      ignoreStillUnmatched(db, orgId, row.id, reason),
+    );
     return { kind: "ignored", inboxItemId: row.id };
   }
   if (options.manualOnly) return unmatched;
@@ -165,11 +171,9 @@ async function buildSale(
   return { kind: "created_invoice", inboxItemId: row.id, invoiceId };
 }
 
-async function settleLocked(
-  orgId: string,
-  given: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
+/** Ignores, flags or links the row; a row that none of these settles is returned to be built. */
+async function readSale(db: Db, orgId: string, given: InboxItem) {
+  const done = (outcome: IngestOutcome) => ({ outcome });
   // The row is read again in the turn: one settled meanwhile is not settled twice.
   const [row] = await db
     .select()
@@ -181,22 +185,34 @@ async function settleLocked(
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
-  if (!row) return { kind: "duplicate", inboxItemId: given.id };
+  if (!row) return done({ kind: "duplicate", inboxItemId: given.id });
   if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
     throw new Error("Only a sale becomes an invoice or credit note");
   }
   if (await hasIgnoredSibling(db, orgId, row)) {
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
-    return { kind: "ignored", inboxItemId: row.id };
+    return done({ kind: "ignored", inboxItemId: row.id });
   }
   const identity = identityOfRow(row);
   const decision = await reconcileDocument(db, orgId, identity);
-  if (decision.kind === "review") return raiseSaleFlag(orgId, row, decision);
+  if (decision.kind === "review") {
+    return done(await raiseSaleFlag(db, orgId, row, decision));
+  }
   const linked =
     decision.kind === "link"
-      ? await linkSaleRow(orgId, row, identity, decision)
+      ? await linkSaleRow(db, orgId, row, identity, decision)
       : null;
-  return linked ?? buildSale(orgId, row, options);
+  return linked ? done(linked) : { row };
+}
+
+async function settleLocked(
+  orgId: string,
+  given: InboxItem,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  const read = await inOrg({ orgId }, (db) => readSale(db, orgId, given));
+  // The builders open their own scopes.
+  return "outcome" in read ? read.outcome : buildSale(orgId, read.row, options);
 }
 
 /**

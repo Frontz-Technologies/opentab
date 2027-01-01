@@ -17,7 +17,7 @@ import { companyToday } from "./company-day";
 import { matchSupplier } from "@/lib/expenses";
 import { columnRate, getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
-import { assertOutsideTenantScope } from "@/lib/tenancy";
+import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import { billFromRecord, type BillRecord } from "./bill-from-record";
 import { cancelledBefore, noteCancelledBefore } from "./cancelled-before";
 
@@ -29,11 +29,10 @@ export interface BillPlan {
 }
 
 /**
- * Reads what a record's bill needs beyond the record: the supplier's contact by
- * tax ID and the day's rate. A network call, so never inside a scope.
+ * Reads what a record's bill needs beyond the record: the day's rate and the
+ * supplier's contact by tax ID. A network call, so never inside a scope.
  */
 export async function prepareBillFromRecord(
-  db: Db,
   orgId: string,
   record: BillRecord & { issueDate: string; currency: string | null },
   base: string,
@@ -53,12 +52,14 @@ export async function prepareBillFromRecord(
           ).rate,
         );
   const supplier = record.counterpartyTaxId
-    ? await matchSupplier(
-        db,
-        orgId,
-        record.counterpartyTaxId,
-        null,
-        record.counterpartyCountry,
+    ? await inOrg({ orgId }, (db) =>
+        matchSupplier(
+          db,
+          orgId,
+          record.counterpartyTaxId!,
+          null,
+          record.counterpartyCountry,
+        ),
       )
     : null;
   const document = billFromRecord(orgId, record, {
