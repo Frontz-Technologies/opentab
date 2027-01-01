@@ -131,8 +131,13 @@ export function ProposalValue({
     : null;
   const parts =
     typeof value === "string"
-      ? composed(field, value, t as never, ctx.numberFormat, (on) =>
-          String(formattedDate(on, ctx.dateFormat)),
+      ? composed(
+          field,
+          value,
+          t as never,
+          (code) => words(`products.categories.${code}` as "contacts.type"),
+          ctx.numberFormat,
+          (on) => String(formattedDate(on, ctx.dateFormat)),
         )
       : null;
   const text = word

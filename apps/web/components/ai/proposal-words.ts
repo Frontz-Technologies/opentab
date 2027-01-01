@@ -22,6 +22,7 @@ export function composed(
   field: string,
   value: string,
   words: Words,
+  category: (code: string) => string,
   numberFormat: NumberFormat,
   date: (iso: string) => string,
 ): string | null {
@@ -43,7 +44,9 @@ export function composed(
         const m = TAX.exec(part);
         if (!m) return part;
         const [, head, code, reason, base, amount] = m;
-        const tax = head.replace(/^VAT\b/, t("values.vat"));
+        const tax = head
+          .replace(/^VAT\b/, t("values.vat"))
+          .replace(/\((\w+)\)/, (_, c) => `(${category(c)})`);
         const exempt =
           code === undefined
             ? ""

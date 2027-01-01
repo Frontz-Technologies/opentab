@@ -964,6 +964,24 @@ describe("editing", () => {
     expect(screen.queryByText(/προμηθευτή/)).toBeNull();
   });
 
+  it("says a line's VAT category in the reader's words", () => {
+    show(
+      {
+        initial: base({
+          diff: {
+            "lines.0.taxes": {
+              before: null,
+              after: "VAT 0% (AE) base 100.00 tax 0.00",
+            },
+          },
+          fields: null,
+        }),
+      },
+      { locale: "el" },
+    );
+    expect(screen.getByText(/Αντίστροφη χρέωση/)).toBeTruthy();
+  });
+
   it("says why the books refused, in the reader's words", async () => {
     const api = makeApi({
       approve: vi.fn(async () => ({

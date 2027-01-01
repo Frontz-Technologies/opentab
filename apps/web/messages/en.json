@@ -1248,7 +1248,9 @@
       "AE": "Reverse charge",
       "K": "Intra-EU supply",
       "G": "Export",
-      "O": "Outside VAT scope"
+      "O": "Outside VAT scope",
+      "L": "IGIC",
+      "M": "IPSI"
     },
     "vatRate": "VAT rate override",
     "vatRateHelp": "Leave empty to use the country's default rate",

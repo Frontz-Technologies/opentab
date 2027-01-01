@@ -1248,7 +1248,9 @@
       "AE": "Inversión del sujeto pasivo",
       "K": "Entrega intracomunitaria",
       "G": "Exportación",
-      "O": "No sujeto a IVA"
+      "O": "No sujeto a IVA",
+      "L": "IGIC",
+      "M": "IPSI"
     },
     "vatRate": "Tasa de IVA personalizada",
     "vatRateHelp": "Deje vacío para usar la tasa predeterminada del país",
