@@ -16,11 +16,6 @@ function principalOf(session: SessionContext): Principal {
   };
 }
 
-/** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
-export async function getPrincipal(): Promise<Principal> {
-  return principalOf(await currentSession());
-}
-
 /**
  * The principal plus the organisation and locale facts the session already
  * holds, for building an execution context without another query.
@@ -43,7 +38,7 @@ export async function getPrincipalContext() {
 export async function authorize(
   permission: Permission,
 ): Promise<Principal | null> {
-  const principal = await getPrincipal();
+  const principal = principalOf(await currentSession());
   return can(principal.role, permission) ? principal : null;
 }
 
