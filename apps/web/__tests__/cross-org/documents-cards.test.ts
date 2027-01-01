@@ -22,7 +22,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { describeExceptions, listExceptions } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "../helpers/inbox-readers";
 
 describe("cards: cross-org isolation", () => {
   let teardown: () => Promise<void>;

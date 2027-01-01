@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { getMonthChecklist } from "@/lib/accountant-package";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
-import { listExceptions } from "@/lib/inbox";
+import { listExceptions } from "../helpers/inbox-readers";
 
 // Accountant, exception list and VAT exception lookup read the global db; VAT
 // page action reads the session; both point at PGlite and the golden org.
