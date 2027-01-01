@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, type InboxItem } from "@opentab/db/schema";
 import {
-  planFor,
+  readFor,
   saleRow,
   seedFlag,
   seedInvoice,
@@ -23,6 +23,9 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -82,7 +85,7 @@ describe("review cards say why and what differs", () => {
   const settle = (org: string, row: InboxItem) =>
     settlePurchase(org, row, {
       prepare: async () =>
-        planFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
+        readFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
     });
   /** Only the cards: a typed bill without a receipt is a row of its own. */
   const views = async (org: string) =>

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import type { Db } from "@opentab/db";
-import { Money, type ContentInput, orgCurrencyOf } from "@/lib/books";
+import { Money, type ContentInput } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
+import type { SourceParty } from "@/lib/contacts";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -24,20 +24,9 @@ export type DraftableRecord = {
 
 /**
  * Needs the real rate to base currency; without one the record stays unmatched
- * for review, not rate 1 or a failed sync. A missing currency means the
- * organisation default. Reads the base currency through `db`, then asks for
- * the rate: pass a `db` that is not an open scope, or read `orgCurrencyOf` in
- * the scope and call `hasRealRate` after it closed.
+ * for review, not rate 1 or a failed sync. A missing currency means the base.
+ * A network call: read `orgCurrencyOf` in a scope and call this after it closed.
  */
-export async function canDraftWithRealRate(
-  db: Db,
-  orgId: string,
-  record: Pick<DraftableRecord, "currency" | "issueDate">,
-): Promise<boolean> {
-  return hasRealRate(await orgCurrencyOf(db, orgId), record);
-}
-
-/** The rate half of `canDraftWithRealRate`: a network call, so never inside a scope. */
 export async function hasRealRate(
   base: string,
   record: Pick<DraftableRecord, "currency" | "issueDate">,
@@ -86,6 +75,8 @@ export type DraftPlan = {
   /** The VAT was derived from the document itself: link without the VAT agreement check. */
   trusted?: boolean;
   bill: BillPlan;
+  /** The party `writeRow` finds or makes as the contact, in the booking's transaction. */
+  supplier?: SourceParty | null;
   /** Runs in the insert transaction when the draft is new (not for a replayed key). */
   afterInsert?(
     tx: Tx,

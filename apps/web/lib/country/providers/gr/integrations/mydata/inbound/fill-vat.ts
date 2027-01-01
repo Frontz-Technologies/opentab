@@ -8,11 +8,8 @@ import {
   type AfterLink,
   type PreparedVatFill,
 } from "@/lib/inbox";
-import {
-  BuildError,
-  payloadAsInvoice,
-  receivedRecordInput,
-} from "./received-builder";
+import { payloadAsInvoice, receivedRecordInput } from "./received-builder";
+import { BuildError } from "@/lib/inbox/client";
 
 /**
  * What a fill would write, prepared without a transaction. Null when the row is

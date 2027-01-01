@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboxItems } from "@opentab/db/schema";
-import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { readFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -19,6 +19,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -105,11 +108,12 @@ describe("ingest hooks used by the myDATA sync", () => {
 
   it("prepare replaces the default draft", async () => {
     const prepare = vi.fn(async () =>
-      planFor(dbHolder.current, orgId, "124.00", "24.00", {
+      readFor(dbHolder.current, orgId, "124.00", "24.00", {
         number: "PREPARED",
       }),
     );
-    const out = await ingestSourceRecord(orgId, sourceRecord(), { prepare });
+    const record = sourceRecord({ documentNumber: "PREPARED" });
+    const out = await ingestSourceRecord(orgId, record, { prepare });
     expect(out.kind).toBe("created");
     expect(prepare).toHaveBeenCalledTimes(1);
     const bills = await purchasesOf(dbHolder.current, orgId);

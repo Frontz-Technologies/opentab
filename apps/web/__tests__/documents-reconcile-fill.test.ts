@@ -140,7 +140,6 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const before = (await purchasesOf(dbHolder.current, orgId)).length;
     const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillOf("120.00", "24.00"),
-      prepare: vi.fn(),
     });
     expect(result).toEqual({ kind: "exists", expenseId: e.id });
     expect(await purchasesOf(dbHolder.current, orgId)).toHaveLength(before);

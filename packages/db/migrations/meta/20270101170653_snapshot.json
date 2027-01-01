@@ -1,5 +1,5 @@
 {
-  "id": "83a12584-47d7-4d4c-b77f-6bac4281224a",
+  "id": "ba22fabd-3550-4aed-94fe-d0586ffeaa46",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -976,6 +976,18 @@
           "type": "varchar(32)",
           "primaryKey": false,
           "notNull": false
+        },
+        "cause_job": {
+          "name": "cause_job",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cause_inbox_item_id": {
+          "name": "cause_inbox_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1028,6 +1040,10 @@
         "audit_event_actor_kind_check": {
           "name": "audit_event_actor_kind_check",
           "value": "\"audit_event\".\"actor_kind\" in ('user', 'agent', 'mcp_client', 'system')"
+        },
+        "audit_event_cause_job_check": {
+          "name": "audit_event_cause_job_check",
+          "value": "(\"audit_event\".\"actor_kind\" = 'system') = (\"audit_event\".\"cause_job\" is not null)"
         },
         "audit_event_channel_check": {
           "name": "audit_event_channel_check",

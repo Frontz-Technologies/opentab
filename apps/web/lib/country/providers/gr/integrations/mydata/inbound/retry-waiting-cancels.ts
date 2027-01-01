@@ -16,7 +16,7 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import { createLogger } from "@/lib/logging";
 import { CANCEL_IN_PAYLOAD, decidingCard } from "./cancel-sale-document";
 import { applyCancelledTarget, failureCode } from "./record-dispatch";
@@ -27,46 +27,45 @@ const log = createLogger("mydata-retry-cancels");
  * Linked records with a cancellation and a live document that no person decides,
  * oldest first, a batch at a time. One that throws never stops the rest.
  */
-export async function retryWaitingCancels(
-  db: Db,
-  orgId: string,
-): Promise<void> {
-  const rows = await db
-    .select({
-      id: inboxItems.id,
-      documentId: inboxItems.documentId,
-    })
-    .from(inboxItems)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, inboxItems.orgId),
-        eq(documents.id, inboxItems.documentId),
-      ),
-    )
-    .where(
-      and(
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-        isNotNull(CANCEL_IN_PAYLOAD),
-        ne(documents.status, "void"),
-        isNull(documents.deletedAt),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(documentFlags)
-            .where(
-              and(
-                eq(documentFlags.orgId, orgId),
-                eq(documentFlags.inboxItemId, inboxItems.id),
-                decidingCard(),
-              ),
-            ),
+export async function retryWaitingCancels(orgId: string): Promise<void> {
+  const rows = await inOrg({ orgId }, (db) =>
+    db
+      .select({
+        id: inboxItems.id,
+        documentId: inboxItems.documentId,
+      })
+      .from(inboxItems)
+      .innerJoin(
+        documents,
+        and(
+          eq(documents.orgId, inboxItems.orgId),
+          eq(documents.id, inboxItems.documentId),
         ),
-      ),
-    )
-    .orderBy(asc(inboxItems.updatedAt))
-    .limit(200);
+      )
+      .where(
+        and(
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+          isNotNull(CANCEL_IN_PAYLOAD),
+          ne(documents.status, "void"),
+          isNull(documents.deletedAt),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(documentFlags)
+              .where(
+                and(
+                  eq(documentFlags.orgId, orgId),
+                  eq(documentFlags.inboxItemId, inboxItems.id),
+                  decidingCard(),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(inboxItems.updatedAt))
+      .limit(200),
+  );
   for (const row of rows) {
     try {
       await applyCancelledTarget(orgId, {

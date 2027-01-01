@@ -20,6 +20,7 @@ export type { SweepResult } from "./sweep";
 export { getPdfCoverage } from "./coverage";
 export type { PdfCoverage } from "./coverage";
 export { fetchDocumentPdf } from "./fetch-document";
+export type { AttachSource } from "./fetch-document";
 export { classifyOutcome } from "./outcome";
 export { findPdfLink } from "./html-links";
 
