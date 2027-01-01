@@ -1,3 +1,4 @@
+import { Money } from "@/lib/books/client";
 import { quoteFigures } from "@/lib/books/quote-figures";
 import { toAmount } from "@/lib/validation";
 
@@ -35,16 +36,14 @@ export interface ReceiptNotice {
   totalMissing: boolean;
 }
 
-const cents = (amount: string) => Math.round(Number(amount) * 100);
-
 /** The form and printed amounts when they are more than `allowed` cents apart. */
 function differenceOf(
   form: string,
   printed: string,
   allowed: number,
 ): Difference | null {
-  return Math.abs(cents(form) - cents(printed)) > allowed
-    ? { form, printed: Number(printed).toFixed(2) }
+  return new Money(form).minus(printed).abs().times(100).gt(allowed)
+    ? { form, printed: new Money(printed).toFixed(2) }
     : null;
 }
 

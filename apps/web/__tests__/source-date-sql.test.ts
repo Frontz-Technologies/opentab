@@ -13,7 +13,7 @@ beforeAll(async () => {
 afterAll(() => teardown());
 
 describe("sourceDateSql", () => {
-  it("counts the fetch day in UTC, whatever the session's zone", async () => {
+  it("counts the fetch day in the company's zone, whatever the session's", async () => {
     const [org] = await db
       .insert(organisations)
       .values(testOrg({ name: "Org", slug: "org" }))
@@ -23,10 +23,12 @@ describe("sourceDateSql", () => {
       kind: "bill",
       direction: "purchase",
       source: "mailbox",
-      fetchedAt: new Date("2026-03-10T02:00:00Z"),
+      fetchedAt: new Date("2026-01-15T22:30:00Z"),
     });
     await db.execute(sql.raw("SET TIME ZONE 'America/Los_Angeles'"));
-    const [row] = await db.select({ day: sourceDateSql }).from(inboxItems);
-    expect(row.day).toBe("2026-03-10");
+    const [row] = await db
+      .select({ day: sourceDateSql("Europe/Athens") })
+      .from(inboxItems);
+    expect(row.day).toBe("2026-01-16");
   });
 });

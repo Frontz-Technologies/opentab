@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { todayInZone } from "@/lib/reports";
-import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { getSystemPrompt } from "@/lib/assistant/system-prompt";
 import type { SessionContext } from "@/lib/session";
 
 describe("AI system prompt", () => {

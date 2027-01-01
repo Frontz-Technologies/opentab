@@ -342,7 +342,7 @@ OpenTab is an EU-wide bookkeeping tool. The core platform is country-agnostic; e
 ```
 apps/web/lib/country/
 ├── index.ts                       # getCountryProvider(code), registry built from countries.ts
-├── countries.ts                   # the one registration file (COUNTRIES)
+├── countries.ts                   # registration (COUNTRIES)
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
@@ -375,7 +375,7 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
 
-- Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
+- Registration: add the package as a dependency of `apps/web`, one line in `apps/web/lib/country/countries.ts` and, for its time zone, one in `client.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
 - `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
 
 ### CountryProvider contract
@@ -441,7 +441,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts`, then add its `integrations.<kind>.*` translation keys.
+Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts` (and its time zone in `client.ts`), then add its `integrations.<kind>.*` translation keys.
 
 ### Plugin marketplace
 
@@ -506,20 +506,20 @@ The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter,
 
 ### Capabilities
 
-| Feature             | Location                        | Description                                                      |
-| ------------------- | ------------------------------- | ---------------------------------------------------------------- |
-| Receipt extraction  | `lib/expenses/ai-extraction.ts` | OCR and structured data extraction from uploaded receipts        |
-| Import column match | `lib/import/core/ai-match.ts`   | Suggests which column of an uploaded file is which field         |
-| Chat assistant      | `lib/ai/`, `components/ai/`     | Conversational interface with function calling for financial Q&A |
+| Feature             | Location                           | Description                                                      |
+| ------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| Receipt extraction  | `lib/expenses/ai-extraction.ts`    | OCR and structured data extraction from uploaded receipts        |
+| Import column match | `lib/import/core/ai-match.ts`      | Suggests which column of an uploaded file is which field         |
+| Chat assistant      | `lib/assistant/`, `components/ai/` | Conversational interface with function calling for financial Q&A |
 
 ### Chat Assistant Architecture
 
 The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamText` with function calling:
 
-- **System prompt** (`lib/ai/system-prompt.ts`) — provides org context, user role, and available capabilities
-- **Tools** (`lib/ai/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
+- **System prompt** (`lib/assistant/system-prompt.ts`) — provides org context, user role, and available capabilities
+- **Tools** (`lib/assistant/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
 - **Rate limiting** (`lib/rate-limit`) — per-org, per-user and sign-in limits in Redis, shared by every instance. Chat and MCP check a long window and a short burst window together (chat 20 per 60 s and 5 per 10 s, MCP 30 per 60 s and 10 per 10 s); sign-in and FX preview use one fixed window. Sign-in keys are an HMAC of the client address and path, so no address or reset token reaches Redis. When Redis is down every request is refused by default; the only exceptions are the session reads `/api/auth/get-session` and `/api/auth/list-sessions` (exact match) on the auth routes, and `/api/auth/sign-out`, which is never limited
-- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/ai/tools/` imports the shared `db` or a writer of `lib/books`
+- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/assistant/tools/` imports the shared `db` or a writer of `lib/books`
 - **Saved threads** (`lib/ai-threads/`, table `ai_chat_thread`) — each conversation is a row private to its user within one organisation (every query filters by `org_id` and `user_id`; a thread id of someone else answers 404). The server owns the history: the browser posts `{ id, message }` only, and `prepareTurn` merges that one message into the stored thread. From the browser it takes only the text of a new user message, so a replayed history cannot fake a tool result. The route reads its own copy of the stream to the end, so the thread gets the reply even when the browser stops reading. A disconnect cancels the model call and what was streamed so far is saved. Errors are logged by name or code only, never by message, since a message can quote the conversation. On end it re-reads the thread and writes only this turn's reply (by message id, after the message it answers) with a compare-and-set and a few retries, so two tabs on one thread keep each other's messages and a thread deleted meanwhile stays deleted. Caps: 50 threads per user and org; 100 messages and 512 KB per thread refuse only a new user message (413, with room kept for the reply). A reply to an accepted message is always stored, shortened with a note only past a far higher hard limit.
 - **Client** (`components/ai/ai-chat-provider.tsx`) — one `useChat` instance with `DefaultChatTransport`, mounted above the sheet so closing the sheet keeps the conversation. Assistant text renders as it streams. A proposal card calls the proposal actions itself; the chat is not part of the decision
 - **Markdown safety** (`components/ai/ai-markdown.tsx`) — model output is untrusted: images are dropped, raw HTML is skipped and links render as plain text with the URL shown
@@ -547,7 +547,7 @@ Outside AI apps get the generic tools (`describe`, `search`, `get`, `report`) ov
 - **Context is never model input.** `ExecutionContext` (principal `{ orgId, userId, role }`, actor, channel, `org` `{ countryCode, baseCurrency, timeZone, locale }`, now, db) is built on the server by `contextForWeb()`, `contextForAgent()` or `contextForMcp()` and closed over by the adapter. The schema the model sees has no org, user or role field. `todayFor(ctx)` gives today in the user's zone.
 - **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
 - **Caveats.** `meta.caveats` lists known limits of a figure (an estimate, an assumption, data that is not modelled) as a fixed `code` plus English text. Add a code to `CAVEAT_TEXT` in `meta.ts` (`lib/capabilities/areas/insights/`) instead of writing the limit into prose. The list holds at most `MAX_CAVEATS` (16); the output schema fails past that. `get_tax_set_aside` is at the limit (its estimate caveats plus the fallback and two sync caveats), so one more code fails the schema.
-- **Periods** go through `resolvePeriod` in `lib/reports` (`period.ts`, with `todayInZone` and `monthsBetween`): calendar months, quarters and years, comparison window one year earlier. Do not write another period parser.
+- **Periods** go through `resolvePeriod` in `lib/reports` (`period.ts`, with `monthsBetween`; `todayInZone` is in `lib/iso-date.ts`): calendar months, quarters and years, comparison window one year earlier. Do not write another period parser.
 - **Untrusted strings.** Names and numbers from third-party documents pass through `sanitizeUntrusted` and are declared with `untrustedText(max)` in the output schema (both in `lib/security`), so a tool that forgets to sanitize fails its own tests.
 - **Tax set-aside.** `get_tax_set_aside` is a rough estimate, labelled as one in every field (`isEstimate`, a fixed `statement`, `rules.reviewStatus`, one caveat per assumption). It takes the brackets and EFKA table from the country provider (`taxRules` names the one year they are for) and runs `calculateTax`; the tool only adds the year to date (with the EFKA of the calendar months begun so far, not 12), the straight-line full year (12 months) and the status checks. Each status other than `ok` returns no tax amount. To change a rate, change the provider table, not the tool. A year after `taxRules.year` still gets an estimate from the latest rules, labelled with `rules.fallback` and the `tax_rules_prior_year` caveat; add the new year's rules before 1 January so the label is never needed. The pinned tax widget reads the same `rules.fallback` (`dashboard-widgets/build.ts`) and shows a line naming the rules year, so a change to the `rules` shape must update that schema and `components/dashboard/pinned-widgets.tsx`. The advance on next year's tax uses `greekAdvanceRate(taxYear)`, which is year-aware.
 - **Accountant checklist.** `get_accountant_checklist` calls `getMonthChecklist`, the function the `/accountant` page uses, so counts, missing files and exceptions are the same. The default month and the future-month check use the user's time zone, like the other tools. Counts are exact and the lists show the first 15; the counts say how many more there are. It is read-only and returns no share data. Any role of the organisation can call it, as the page does. `tool-catalogue-contract.test.ts` runs every registered tool on an empty and a seeded organisation.

@@ -11,7 +11,7 @@ Pattern source: `apps/web/app/(app)/contacts/` (page.tsx + actions.ts + client l
 
 1. Create `apps/web/app/(app)/<page>/page.tsx` as an async server component. Do not add `"use client"` to it.
 2. Start with the session guard: `const session = await getSession(); if (!session) redirect("/login");` (`getSession` from `@/lib/session`, `redirect` from `next/navigation`).
-3. Read data through a query capability (`runAction` from `@/lib/capabilities`, or a thin action that calls it). Do not import `@/lib/db`. The organisation comes from the session inside the capability, never from the client.
+3. Read data through a query capability (`runAction` from `@/lib/web-context`, or a thin action that calls it). Do not import `@/lib/db`. The organisation comes from the session inside the capability, never from the client.
 4. Render `<PageHeader heading=... userName={session.user.name} userEmail={session.user.email} actions=... />` from `@/components/layout/page-header`, then a `<main>` body. Sub-pages can pass `headingPrefix` (see `app/(app)/reports/vat/page.tsx`).
 5. Extract interactivity (state, handlers, forms) into a `"use client"` component in the same folder (e.g. `contact-list.tsx`). Keep data fetching in the server page and pass plain props down.
 6. List pages: use `parsePage`, `paginationOffset`, `DEFAULT_PAGE_SIZE` from `@/lib/pagination` and `components/ui/pagination`.
@@ -37,7 +37,7 @@ Nav items are plain arrays inside client components. Add the entry where users s
 Put them in `apps/web/app/(app)/<page>/actions.ts`.
 
 1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead. `pnpm lint` fails on this (`opentab-actions/use-server-async-exports`).
-2. An action is a thin wrapper: `return runAction("<capability_name>", input)` from `@/lib/capabilities`, nothing else. It imports only `@/lib/capabilities` and `next/navigation`; the coverage test fails on any other value import.
+2. An action is a thin wrapper: `return runAction("<capability_name>", input)` from `@/lib/web-context`, nothing else. It imports only `@/lib/web-context`, `@/lib/capabilities` and `next/navigation`; the coverage test fails on any other value import.
 3. The capability lives in `apps/web/lib/capabilities/areas/<area>.ts`. Follow `adding-capability` for the input and output schemas, the permission, the risk level and the surfaces. Input schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`).
 4. Auth, role, organisation scope and the audit row come from the capability executor. Use `ctx.db` and `ctx.principal`; do not read the session or import `@/lib/db`. Before writing a foreign-key id from user input, verify it with the helpers in `@/lib/security`. See `docs/CONVENTIONS.md` "Cross-org safety".
 5. A write lists its pages in `revalidate`; the executor revalidates them after the commit. Work that waits on a queue or the network runs in `prepare` (before the transaction) or `ctx.afterCommit`.

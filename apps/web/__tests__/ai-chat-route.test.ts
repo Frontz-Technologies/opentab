@@ -61,7 +61,7 @@ vi.mock("@/lib/ai/provider", async (importOriginal) => ({
   createChatModel: createChatModelMock,
 }));
 
-vi.mock("@/lib/ai/system-prompt", () => ({
+vi.mock("@/lib/assistant/system-prompt", () => ({
   getSystemPrompt: getSystemPromptMock,
 }));
 
@@ -109,6 +109,9 @@ vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/capabilities")>()),
   propose: proposeMock,
   withdrawOpen: withdrawOpenMock,
+}));
+vi.mock("@/lib/web-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/web-context")>()),
   contextForAgent: async () => ({
     channel: "agent",
     principal: {

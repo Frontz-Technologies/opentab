@@ -58,7 +58,10 @@ async function autoBill(over: Partial<NewDocument> = {}, orgId = org) {
     (tx) =>
       createBill(tx, {
         document: header(over, orgId),
-        paid: { origin: "record" },
+        paid: {
+          origin: "record",
+          today: new Date().toISOString().slice(0, 10),
+        },
       }),
     orgId,
   );

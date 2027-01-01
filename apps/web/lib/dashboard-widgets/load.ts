@@ -2,11 +2,11 @@ import "server-only";
 import type { SessionContext } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 import {
-  contextForWeb,
   execute,
   type CapabilityName,
   type ExecutionContext,
 } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { getVatPositionOnce } from "./vat-position";
 import {
   buildRevenueWidget,

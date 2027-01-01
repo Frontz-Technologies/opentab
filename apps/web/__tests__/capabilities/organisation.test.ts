@@ -166,6 +166,18 @@ describe("update_organisation_settings", () => {
     });
   });
 
+  it("takes the company's new year, late in the UTC evening", async () => {
+    await tax(form({ country: "GR" }));
+    // 00:30 on 1 January in Greece.
+    const now = () => new Date("2030-12-31T22:30:00Z");
+    const r = await execute(
+      "update_organisation_settings",
+      form({ businessStartYear: "2031" }),
+      ctxFor(db, { now }),
+    );
+    expect(r.ok).toBe(true);
+  });
+
   it("removes the conversion switch when it is sent as no", async () => {
     await tax(form({ formedByConversionOrMerger: "yes" }));
     expect((await row(ORG)).taxSettings).toEqual({

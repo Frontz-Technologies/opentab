@@ -31,9 +31,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (k: string) => k,
 }));
-vi.mock("@/lib/capabilities", async () => ({
+vi.mock("@/lib/capabilities", async () => ({ todayFor: () => "2026-12-10" }));
+vi.mock("@/lib/web-context", async () => ({
   contextForWeb: async () => ({ db: (await import("@/lib/db")).db }),
-  todayFor: () => "2026-12-10",
 }));
 // Reads resolve to an empty result.
 vi.mock("@/lib/contacts", () => {

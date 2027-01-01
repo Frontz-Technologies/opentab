@@ -23,7 +23,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: m.toastError } }));
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/app/actions/ai-settings", () => ({
   updateAiSettings: m.updateAiSettings,
   testAiConnection: m.testAiConnection,
   deleteApiKey: vi.fn(),

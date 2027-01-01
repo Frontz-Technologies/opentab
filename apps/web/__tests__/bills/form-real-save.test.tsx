@@ -36,16 +36,13 @@ vi.mock("@/lib/tenancy/pool", async () =>
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // Only the web session is replaced: the capability runs on the test database.
-vi.mock("@/lib/capabilities", async (original) => {
-  const real = await original<typeof import("@/lib/capabilities")>();
-  return {
-    ...real,
-    runAction: async (name: CapabilityName, input: unknown) => {
-      const { ctxFor } = await import("../helpers/capability-fixtures");
-      return real.execute(name, input, ctxFor(h.db as never));
-    },
-  };
-});
+vi.mock("@/lib/web-context", () => ({
+  runAction: async (name: CapabilityName, input: unknown) => {
+    const { execute } = await import("@/lib/capabilities");
+    const { ctxFor } = await import("../helpers/capability-fixtures");
+    return execute(name, input, ctxFor(h.db as never));
+  },
+}));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
   uploadReceipt: vi.fn(),
   addReceiptToDocument: vi.fn(),

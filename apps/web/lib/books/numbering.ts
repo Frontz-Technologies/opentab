@@ -35,8 +35,8 @@ export type SeriesFormat = Pick<
  */
 function counterReader(
   row: SeriesFormat,
-  year?: number,
-  month?: number,
+  year: number,
+  month: number,
 ): (stored: string) => number | null {
   const text = formatInvoiceNumber({
     prefix: row.prefix,

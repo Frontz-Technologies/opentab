@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** The API key is in the input and in no result, error or log line. */
 export async function updateAiSettings(input: unknown) {

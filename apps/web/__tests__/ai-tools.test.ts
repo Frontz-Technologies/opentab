@@ -26,7 +26,7 @@ describe("AI tools", () => {
   });
 
   it("offers the shared tools for reading, and no write call among them", async () => {
-    const { createTools } = await import("@/lib/ai/tools");
+    const { createTools } = await import("@/lib/assistant/tools");
     const names = Object.keys(createTools(ctx, { role: "owner" }));
     const shared = names.filter(
       (n) => !n.startsWith("createDraft") && n !== "bookExpense",
@@ -36,7 +36,7 @@ describe("AI tools", () => {
   });
 
   it("offers search and get to every role, accountant included", async () => {
-    const { createTools } = await import("@/lib/ai/tools");
+    const { createTools } = await import("@/lib/assistant/tools");
     for (const role of ["owner", "member", "accountant"] as const) {
       expect(createTools(ctx, { role }), role).toHaveProperty("search");
       expect(createTools(ctx, { role }), role).toHaveProperty("get");
@@ -44,7 +44,7 @@ describe("AI tools", () => {
   });
 
   it("exposes write tools only for non-accountant roles", async () => {
-    const { createTools } = await import("@/lib/ai/tools");
+    const { createTools } = await import("@/lib/assistant/tools");
 
     const ownerTools = createTools(ctx, { role: "owner" });
     const accountantTools = createTools(ctx, { role: "accountant" });

@@ -169,7 +169,9 @@ export const inboxItems = pgTable(
       .notNull(),
     /** The file of the record; its bytes are there while `file.stored_at` is set. */
     fileId: uuid("file_id"),
-    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
     // Null state: no link, or not looked at yet.
     pdfState: varchar("pdf_state", { length: 20 }).$type<InboxItemPdfState>(),

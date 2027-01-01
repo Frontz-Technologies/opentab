@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { todayInZone } from "@/lib/iso-date";
 import { inboxItems } from "@opentab/db/schema";
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -18,11 +19,9 @@ const realMailDateSql = sql<boolean>`(case
     or substr(${MAIL_DATE}, 1, 4)::int % 400 = 0)
   else false end)`;
 
-/**
- * Day a record counts in: document date, else mail date, else fetch date. Mail
- * date is validated as a real day so bad values cannot fail the query.
- */
-export const sourceDateSql = sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, (${inboxItems.fetchedAt} AT TIME ZONE 'UTC')::date)`;
+/** Day a record counts in: document date, else mail date (checked to be real), else the fetch day in `zone`. */
+export const sourceDateSql = (zone: string) =>
+  sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, (${inboxItems.fetchedAt} at time zone ${zone}::text)::date)`;
 
 /** A `YYYY-MM-DD` text that is a real calendar day. */
 function isRealDay(value: string): boolean {
@@ -37,11 +36,14 @@ export type DateBasis = "document" | "mail" | "fetched";
 type DatedSource = {
   issueDate: string | null;
   rawPayloadJson: unknown;
-  fetchedAt: Date | null;
+  fetchedAt: Date;
 };
 
 /** The same day in code, for one row, with what it is. */
-export function datedSource(row: DatedSource): {
+export function datedSource(
+  row: DatedSource,
+  zone: string,
+): {
   date: string;
   basis: DateBasis;
 } {
@@ -51,8 +53,7 @@ export function datedSource(row: DatedSource): {
   if (typeof mail === "string" && isRealDay(mail)) {
     return { date: mail, basis: "mail" };
   }
-  const fetched = (row.fetchedAt ?? new Date()).toISOString().slice(0, 10);
-  return { date: fetched, basis: "fetched" };
+  return { date: todayInZone(row.fetchedAt, zone), basis: "fetched" };
 }
 
 /**

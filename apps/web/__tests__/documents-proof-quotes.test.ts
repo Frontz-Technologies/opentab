@@ -442,7 +442,7 @@ const verdictOf = (
   const data = normalizeExtractedData(answer(over));
   const now = new Date(`${day}T12:00:00Z`);
   const reading = classifyExtraction(data, now);
-  return paidProofOf(data, reading, now, orgCurrency) === null
+  return paidProofOf(data, reading, day, orgCurrency) === null
     ? "not proof"
     : "paid";
 };
