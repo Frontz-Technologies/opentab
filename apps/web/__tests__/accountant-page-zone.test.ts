@@ -22,11 +22,6 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/tenancy/pool", () => ({
-  get appDb() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
