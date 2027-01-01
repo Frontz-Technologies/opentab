@@ -3,10 +3,10 @@ import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   computeDocument,
+  contentOf,
   counterpartyPreview,
   normalizeDocumentNumber,
   totalsFromRows,
-  type LineInput,
 } from "@/lib/books";
 import {
   contactNameKey,
@@ -25,22 +25,21 @@ export type NewBill = {
   currencyCode: string;
   pricesIncludeTax?: boolean;
   amountsMode?: "computed" | "recorded";
-  lines: unknown[];
+  lines: Parameters<typeof contentOf>[1];
 };
 
 /** The total the bill will have; null when the lines do not add up, which the write then refuses. */
 function totalOf(bill: NewBill): string | null {
-  const lines = (bill.lines as LineInput[]).map((l, i) => ({
-    ...l,
-    position: i + 1,
-  }));
+  const placed = <T>(lines: T[]) =>
+    lines.map((l, i) => ({ ...l, position: i + 1 }));
   try {
     return bill.amountsMode === "recorded"
-      ? totalsFromRows(lines as never).payableTotal
+      ? totalsFromRows(placed(contentOf("recorded", bill.lines).lines))
+          .payableTotal
       : computeDocument({
           currency: bill.currencyCode,
           pricesIncludeTax: bill.pricesIncludeTax ?? false,
-          lines,
+          lines: placed(bill.lines),
         }).totals.payableTotal;
   } catch {
     return null;

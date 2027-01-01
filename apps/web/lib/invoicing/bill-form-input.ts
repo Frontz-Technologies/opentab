@@ -26,7 +26,6 @@ function headerOf(form: BillFormValues) {
 }
 
 type FormLine = BillFormValues["lines"][number];
-type TaxType = NonNullable<FormLine["otherTaxes"]>[number]["taxType"];
 type StoredVat = FormLine["storedVat"];
 
 /** What the form's VAT controls show for a stored VAT row (null: no row). */
@@ -101,7 +100,6 @@ export function otherTaxFigures(form: BillFormValues) {
   if (!lines.some((l) => l.taxes.some((t) => t.taxType !== "vat"))) return null;
   try {
     const content = contentOf("computed", lines);
-    if (content.mode !== "computed") return null;
     const { totals } = computeDocument({
       currency: form.currencyCode,
       pricesIncludeTax: form.pricesIncludeTax,
@@ -197,7 +195,8 @@ export function billFormAmounts(
     amountsMode: content.mode,
     ...(documentTaxes.length > 0 && { documentTaxes }),
     lines: lines.map((line, i) => {
-      const taxes = content.lines[i].taxes as StoredTax[];
+      const taxes: Parameters<typeof contentOf>[1][number]["taxes"] =
+        content.lines[i].taxes;
       const vat = taxes.find((t) => t.taxType === "vat");
       const others = taxes.filter((t) => t !== vat);
       return {
@@ -212,8 +211,8 @@ export function billFormAmounts(
           ? {
               categoryCode: vat.categoryCode,
               rate: vat.rate,
-              exemptionReasonCode: vat.exemptionReasonCode,
-              exemptionReasonText: vat.exemptionReasonText,
+              exemptionReasonCode: vat.exemptionReasonCode ?? null,
+              exemptionReasonText: vat.exemptionReasonText ?? null,
             }
           : null,
         ...(recorded && {
@@ -225,7 +224,6 @@ export function billFormAmounts(
         ...(others.length > 0 && {
           otherTaxes: others.map(({ baseAmount, amount, ...t }) => ({
             ...t,
-            taxType: t.taxType as TaxType,
             ...(recorded && { baseAmount, amount }),
           })),
         }),

@@ -14,7 +14,7 @@ import type { Kind } from "./kinds";
 import type { TaxType } from "./totals";
 
 /** A document's lines in order, each with its tax rows. */
-async function storedLines(db: Db, orgId: string, id: string) {
+export async function storedLines(db: Db, orgId: string, id: string) {
   const of = (t: typeof documentLines | typeof documentLineTaxes) =>
     and(eq(t.orgId, orgId), eq(t.documentId, id));
   const lines = await db

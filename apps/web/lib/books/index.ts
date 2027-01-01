@@ -95,6 +95,7 @@ export {
   linksOf,
   storedContent,
   storedDocument,
+  storedLines,
   taxBreakdownOf,
 } from "./read";
 export type { NewDocument } from "./create";
