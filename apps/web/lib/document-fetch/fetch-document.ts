@@ -18,6 +18,7 @@ const log = createLogger("document-fetch");
 
 /** A claimed row is not picked again for this long, so a crash or a second run does not repeat at once. */
 const CLAIM_MS = 10 * 60 * 1000;
+
 export type FetchDocumentResult =
   "gone" | "no_link" | "not_claimed" | "skipped" | PdfDecision["state"];
 

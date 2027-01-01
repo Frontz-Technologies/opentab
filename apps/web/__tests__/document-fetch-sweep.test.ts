@@ -158,6 +158,41 @@ describe("runDocumentFetchSweep", () => {
     expect(done.filter((d) => d.pdfState === "fetched")).toHaveLength(3);
   });
 
+  it("an organisation whose read fails does not stop the others", async () => {
+    await reset();
+    const broken = await doc(orgA, "https://a.example/1");
+    const fine = await doc(orgB, "https://b.example/1");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
+      runDocumentFetchSweep(
+        {
+          system: jobs.system,
+          forEachOrg: (ids, fn) =>
+            jobs.forEachOrg(ids, (orgId, inOrg) =>
+              fn(
+                orgId,
+                orgId === orgA
+                  ? () => Promise.reject(new Error("read failed"))
+                  : inOrg,
+              ),
+            ),
+        },
+        {
+          fetchImpl: server(() => ({ status: 200, body: PDF })),
+          pacer: instant(),
+        },
+      ),
+    )({} as Job);
+    const lines = logged.mock.calls.map((c) => c.join(" "));
+    logged.mockRestore();
+    expect(res.failed).toBe(1);
+    expect((await state(broken.id)).pdfState).toBeNull();
+    expect((await state(fine.id)).pdfState).toBe("fetched");
+    expect(
+      lines.filter((l) => l.includes("jobs.org_failed") && l.includes(orgA)),
+    ).toHaveLength(1);
+  });
+
   it("serves at most 10 documents per organisation, so a big org cannot starve another", async () => {
     await reset();
     for (let i = 0; i < 15; i++) await doc(orgA, `https://big.example/${i}`);

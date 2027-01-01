@@ -99,7 +99,7 @@ export const system = {
     return rows.map((r) => r.orgId);
   },
 
-  /** Where to look for PDFs to fetch: the organisations that have records due. */
+  /** Organisations that may have a PDF to fetch: the link is checked in each organisation's own scope. */
   async orgsWithDuePdfs(now: Date): Promise<string[]> {
     const rows = await systemDb()
       .selectDistinct({ orgId: inboxItems.orgId })
