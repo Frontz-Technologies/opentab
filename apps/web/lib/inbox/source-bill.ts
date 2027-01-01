@@ -26,15 +26,14 @@ export async function planSourceBill(
   row: InboxItem,
   read: SourceBill,
 ): Promise<DraftPlan> {
-  const { bill } = await prepareBillOfRow({
-    ...row,
-    issueDate: row.issueDate ?? read.issueDate,
-  });
+  const { bill } = await prepareBillOfRow(
+    { ...row, issueDate: row.issueDate ?? read.issueDate },
+    false,
+  );
   return {
     bill: {
       document: {
         ...bill.document,
-        contactId: null,
         content: read.content,
         internalNotes: read.internalNotes,
       },

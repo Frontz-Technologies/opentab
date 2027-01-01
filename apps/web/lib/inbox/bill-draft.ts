@@ -37,6 +37,7 @@ export async function prepareBillFromRecord(
   orgId: string,
   record: BillRecord & { issueDate: string; currency: string | null },
   base: string,
+  lookUpSupplier = true,
 ): Promise<BillPlan> {
   assertOutsideTenantScope("The exchange rate");
   const currency = record.currency?.toUpperCase() ?? base;
@@ -52,15 +53,16 @@ export async function prepareBillFromRecord(
             )
           ).rate,
         );
-  const supplier = record.counterpartyTaxId
-    ? await matchSupplier(
-        db,
-        orgId,
-        record.counterpartyTaxId,
-        null,
-        record.counterpartyCountry,
-      )
-    : null;
+  const supplier =
+    lookUpSupplier && record.counterpartyTaxId
+      ? await matchSupplier(
+          db,
+          orgId,
+          record.counterpartyTaxId,
+          null,
+          record.counterpartyCountry,
+        )
+      : null;
   const document = billFromRecord(orgId, record, {
     issueDate: record.issueDate,
     currencyCode: currency,
