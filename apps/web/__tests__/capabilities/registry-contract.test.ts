@@ -145,18 +145,20 @@ describe("registry contract", () => {
     ).toEqual([expect.stringContaining("secretOutput is web only")]);
   });
 
-  it("flags a record id that is not a uuid unless auditId says how it looks", () => {
+  it("flags a record id that is not a uuid unless audit says how it looks", () => {
     const output = z.object({ id: z.string() });
     expect(check(cap({ output }))).toEqual([
-      expect.stringContaining("auditId"),
+      expect.stringContaining("set audit"),
     ]);
     const update = {
       name: "update_thing",
       operation: "update",
       input: z.object({ id: z.string() }),
     };
-    expect(check(cap(update))).toEqual([expect.stringContaining("auditId")]);
-    expect(check(cap({ ...update, auditId: () => null }))).toEqual([]);
+    expect(check(cap(update))).toEqual([expect.stringContaining("set audit")]);
+    expect(
+      check(cap({ ...update, audit: () => ({ entityId: null }) })),
+    ).toEqual([]);
   });
 
   it("flags a write on agent or mcp without facts or with no dry run", () => {

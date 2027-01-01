@@ -1,5 +1,5 @@
 import { APIError, type createAuthMiddleware } from "better-auth/api";
-import { can, type Role } from "@/lib/permissions";
+import { can, type MemberRole } from "@/lib/permissions";
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
@@ -7,7 +7,7 @@ import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 
 /** Whether a person may give an app the write scope. */
 export function canGrantWrite(role: string | null, isDemo: boolean): boolean {
-  return !isDemo && !!role && can(role as Role, "books.write");
+  return !isDemo && !!role && can(role as MemberRole, "books.write");
 }
 
 function refuse(description: string): APIError {

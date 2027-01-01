@@ -112,8 +112,8 @@ export function contractViolations(
       if (operation === "act" && target === "entity" && hasKey(input, "id")) {
         bad('act with target "entity" must not have top-level "id"');
       }
-      if (idIsNotUuid(input) && !c.auditId) {
-        bad("id is not a uuid: set auditId");
+      if (idIsNotUuid(input) && !c.audit) {
+        bad("id is not a uuid: set audit");
       }
       const secretKeys = findKeys(input, (k) => SECRET_KEY_PATTERN.test(k));
       if (secretKeys.length > 0 && !c.secretInput) {
@@ -149,8 +149,8 @@ export function contractViolations(
       if (operation === "create" && !hasKey(output, "id")) {
         bad('output is missing top-level "id"');
       }
-      if (operation === "create" && idIsNotUuid(output) && !c.auditId) {
-        bad("id is not a uuid: set auditId");
+      if (operation === "create" && idIsNotUuid(output) && !c.audit) {
+        bad("id is not a uuid: set audit");
       }
       const secretOut = findKeys(output, (k) => SECRET_KEY_PATTERN.test(k));
       if (secretOut.length > 0 && !c.secretOutput) {

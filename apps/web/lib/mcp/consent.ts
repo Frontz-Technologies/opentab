@@ -1,11 +1,11 @@
-import { can, type Role } from "@/lib/permissions";
+import { can, type MemberRole } from "@/lib/permissions";
 import { sanitizeUntrusted } from "@/lib/security";
 import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 import { canGrantWrite } from "./write-consent";
 
 /** Roles that may connect an outside app. Members are refused. */
 export function canUseMcp(role: string): boolean {
-  return can(role as Role, "mcp.use");
+  return can(role as MemberRole, "mcp.use");
 }
 
 /** Scopes a request may carry: read, suggesting changes, refresh tokens. */

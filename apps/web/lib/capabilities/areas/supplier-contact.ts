@@ -56,7 +56,7 @@ export const addSupplierContact = defineCapability({
     "Creates a supplier contact, or returns the one that has the tax ID already.",
   input: quickCreateSupplierSchema.strict(),
   output: supplierOption,
-  auditId: (_input, output) => (output as { id: string }).id,
+  audit: (_input, output) => ({ entityId: output.id }),
   revalidate: () => ["/contacts"],
   handler: async (ctx, input) => {
     const { countryCode } = ctx.org;

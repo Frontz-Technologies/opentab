@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { organisations, users } from "@opentab/db/schema";
 import { updateProfileSchema } from "@/lib/entities";
 import { isDemoModeEnabled, removeFilesBefore, resetDemoOrg } from "@/lib/demo";
+import { userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -38,7 +39,7 @@ const updateProfile = defineCapability({
     const [row] = await ctx.db
       .update(users)
       .set({ name, updatedAt: ctx.now() })
-      .where(eq(users.id, ctx.principal.userId))
+      .where(eq(users.id, userOf(ctx)))
       .returning({ name: users.name });
     if (!row) throw new CapabilityError("not_found", "User not found");
     return row;
