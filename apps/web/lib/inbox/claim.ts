@@ -6,6 +6,7 @@ import {
   sql,
   TransactionRollbackError,
 } from "drizzle-orm";
+import { lockPeriods } from "@/lib/books";
 import {
   documentFlags,
   type Document,
@@ -246,6 +247,7 @@ export async function insertKeyedDraft(
     throw new Error("A transmitted sale cannot become a bill");
   }
   const { afterLink, onReuse, suggestionOf, ...claim } = options;
+  await lockPeriods(tx, orgId, "shared");
   // Every document this write will touch is locked before the record is
   // claimed. The draft itself is new, or already held by the key: that one first.
   const held = (await billHeldBy(tx, orgId, key))?.id;

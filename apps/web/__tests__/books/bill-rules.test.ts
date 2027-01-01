@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { CapabilityError } from "@/lib/capabilities/core/errors";
 import { and, eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
@@ -1051,6 +1052,51 @@ const paymentRow = async (paymentId: string) =>
   (await db.select().from(payments).where(eq(payments.id, paymentId)))[0];
 
 describe("a payment this edit did not change stays (FA-1)", () => {
+  it("a new supplier does not change the payer of a payment in a closed period", async () => {
+    const bill = (await make()).id;
+    const { paymentId } = await payBy(
+      bill,
+      { contactId: contact },
+      "2025-03-12",
+    );
+    await closePeriod(db, org, "2025-03-01", "2025-03-31");
+    const next = await newContact();
+    await expect(
+      edit(bill, { changes: { contactId: next } }),
+    ).rejects.toSatisfy(
+      (e) =>
+        (translate(e, "bill") as CapabilityError).extra?.issues?.[0]
+          ?.message === "payment_period_closed",
+    );
+    expect((await rowOf(bill)).contactId).toBe(contact);
+    expect((await paymentRow(paymentId)).contactId).toBe(contact);
+  });
+
+  it("says the same when the unchanged payment day is sent along", async () => {
+    const bill = (await make()).id;
+    await payBy(bill, { contactId: contact }, "2025-04-12");
+    await closePeriod(db, org, "2025-04-01", "2025-04-30");
+    await expect(
+      edit(bill, {
+        changes: { contactId: await newContact() },
+        paidOn: "2025-04-12",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        (translate(e, "bill") as CapabilityError).extra?.issues?.[0]
+          ?.message === "payment_period_closed",
+    );
+    expect((await rowOf(bill)).contactId).toBe(contact);
+  });
+
+  it("a new supplier name alone does not move the payer of a payment", async () => {
+    const bill = (await make()).id;
+    const other = await newContact();
+    const { paymentId } = await payBy(bill, { contactId: other });
+    await edit(bill, { changes: { counterpartyName: "Renamed supplier" } });
+    expect((await paymentRow(paymentId)).contactId).toBe(other);
+  });
+
   it("a notes save with the same day leaves a payment at another rate, payer or none, in a closed period too", async () => {
     const usd = (await make({ currencyCode: "USD", exchangeRate: "0.92" })).id;
     const { paymentId } = await payBy(usd, {
@@ -1178,7 +1224,7 @@ describe("a bill credited after it was paid keeps what was really paid", () => {
   };
 
   it.each(["24.80", "62.00"])(
-    "62.00 paid, then a credit of %s: notes, an unchanged save and the same lines leave the payment, in a closed period too",
+    "62.00 paid, then a credit of %s: notes, an unchanged save and the same lines leave the payment, in a closed period too; a new supplier is refused",
     async (amount) => {
       const day = amount === "24.80" ? "2027-01-10" : "2027-02-10";
       const id = (await make({}, day)).id;
@@ -1192,11 +1238,16 @@ describe("a bill credited after it was paid keeps what was really paid", () => {
       await edit(id, { paidOn: day });
       await edit(id, { content: net("50.00"), paidOn: day });
       await edit(id, { changes: { notes: "a" }, paidOn: day });
-      await edit(id, {
-        changes: { contactId: await newContact() },
-        paidOn: day,
+      await expect(
+        edit(id, {
+          changes: { contactId: await newContact() },
+          paidOn: day,
+        }),
+      ).rejects.toBeInstanceOf(PeriodClosedError);
+      expect(await rowOf(id)).toMatchObject({
+        notes: "a",
+        contactId: contact,
       });
-      expect((await rowOf(id)).notes).toBe("a");
       expect((await paymentsOf(id)).map((p) => [p.amount, p.voided])).toEqual([
         ["62.00", false],
       ]);

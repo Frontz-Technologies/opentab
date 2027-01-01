@@ -127,7 +127,7 @@ One table holds every booked record. `document.kind` says what it is (`invoice`,
 - **Files**: `file` rows, attached through `document_attachment`.
 - **Inbox item**: what arrived from outside, before or beside the document it belongs to (`inbox_item`, below).
 
-**Period lock.** A closed `fiscal_period` refuses a write dated inside it (`assertPeriodOpen`). Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. Writers hold the organisation's period lock shared and closing takes it exclusive.
+**Period lock.** In a closed `fiscal_period`, booked records and payments dated inside it cannot change, and nothing can be issued or booked there (`assertPeriodOpen`). A draft dated inside may be created and edited, since it is not booked; it cannot be issued. Quote steps and resending are free. A receipt can still be attached to a booked record, and a contact's corrected country still reaches its booked purchases: neither changes an amount. Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. A writer takes the organisation's period lock (shared) before it locks a payment or document row (`lockPayments`, `lockExistingDocuments`); closing takes it exclusive.
 
 **Sale documents for screens** (`lib/invoicing/`): the form inputs, the row and state a list shows (`saleState`, `toSaleRow`) and the invoice and credit note PDFs. The records themselves are written by `lib/books`.
 
