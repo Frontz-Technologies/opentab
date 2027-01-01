@@ -113,15 +113,17 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          defineSystemJob(QUEUE.CLEANUP_TEMP_FILES, ({ job, system }) =>
-            // Each step runs even if another fails; the first error is
-            // rethrown so BullMQ still shows the job as failed.
-            runAllSteps([
-              () => processCleanupTempFiles(job.data),
-              () => processExpirePackages(),
-              () => processPurgeIdempotencyKeys(system),
-              () => processPurgeProposals(system),
-            ]),
+          defineSystemJob(
+            QUEUE.CLEANUP_TEMP_FILES,
+            ({ job, system, forEachOrg }) =>
+              // Each step runs even if another fails; the first error is
+              // rethrown so BullMQ still shows the job as failed.
+              runAllSteps([
+                () => processCleanupTempFiles(job.data),
+                () => processExpirePackages({ system, forEachOrg }),
+                () => processPurgeIdempotencyKeys(system),
+                () => processPurgeProposals(system),
+              ]),
           ),
           { connection: getRedisConnection() },
         ),

@@ -1517,8 +1517,6 @@
     "filterConverted": "Converted",
     "searchPlaceholder": "Search quotes...",
     "validUntilRequired": "Enter the valid-until date.",
-    "saveAsDraft": "Save draft",
-    "saving": "Saving...",
     "send": "Send Quote",
     "sendConfirm": "Mark this quote as sent? OpenTab does not email it.",
     "accept": "Accept",
@@ -1530,7 +1528,6 @@
     "deleteConfirm": "Are you sure you want to delete this quote?",
     "convertConfirm": "Convert this quote to an invoice?",
     "deleted": "Quote deleted",
-    "selectClient": "Select a client",
     "restoreInvoice": "Restore the invoice",
     "convertedDeleted": "The invoice made from this quote was deleted."
   },

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 import { getMonthChecklist } from "@/lib/accountant-package";
+import { orgScope } from "../helpers/org-scope";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { listExceptions } from "../helpers/inbox-readers";
@@ -216,7 +217,10 @@ describe("assistant evaluation: golden numbers", () => {
       expect(page.total).toBe(e.totals.outstanding);
       expect(page.overdueTotal).toBe(e.totals.overdue);
     } else if (g.tool === "get_accountant_checklist") {
-      const page = await getMonthChecklist(org, out.period);
+      const page = await orgScope(
+        dbHolder.current,
+        org,
+      )((tx) => getMonthChecklist(org, out.period, tx));
       expect(page.counts).toEqual(e.counts);
       expect(page.exceptions.length).toBe(e.exceptions.total);
     } else if (g.tool === "list_expense_exceptions") {

@@ -41,8 +41,8 @@ const { dbHolder, storageHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -94,7 +94,8 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   };
 });
 
-import { buildPackage, getMonthChecklist } from "@/lib/accountant-package";
+import { buildPackage } from "@/lib/accountant-package";
+import { getMonthChecklist } from "./helpers/accountant-package-scoped";
 
 const PERIOD = "2026-03";
 // More than the 200-row cap that the documents list pages by.

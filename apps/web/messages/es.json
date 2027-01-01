@@ -1517,8 +1517,6 @@
     "filterConverted": "Convertida",
     "searchPlaceholder": "Buscar cotizaciones...",
     "validUntilRequired": "Introduzca la fecha de validez.",
-    "saveAsDraft": "Guardar borrador",
-    "saving": "Guardando...",
     "send": "Enviar cotización",
     "sendConfirm": "¿Marcar esta cotización como enviada? OpenTab no la envía por correo.",
     "accept": "Aceptar",
@@ -1530,7 +1528,6 @@
     "deleteConfirm": "¿Está seguro de que desea eliminar esta cotización?",
     "convertConfirm": "¿Convertir esta cotización en factura?",
     "deleted": "Cotización eliminada",
-    "selectClient": "Seleccionar un cliente",
     "restoreInvoice": "Restaurar la factura",
     "convertedDeleted": "La factura creada a partir de esta cotización se eliminó."
   },

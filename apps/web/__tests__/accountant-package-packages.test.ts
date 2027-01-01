@@ -3,6 +3,14 @@ import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
+import { orgScope } from "./helpers/org-scope";
+import { seedReadyPackage } from "./helpers/share-fixture";
+import * as lib from "@/lib/accountant-package";
+import {
+  createShare,
+  getShareView,
+  hashShareToken,
+} from "@/lib/accountant-package";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -12,8 +20,8 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -23,7 +31,8 @@ import {
   getPackageForDownload,
   listPackages,
   markPackageFailed,
-} from "@/lib/accountant-package";
+  listShareEvents,
+} from "./helpers/accountant-package-scoped";
 
 describe("accountant package rows", () => {
   let teardown: () => Promise<void>;
@@ -199,5 +208,51 @@ describe("accountant package rows", () => {
       const [failed] = await listPackages(a.orgId, "2023-08");
       expect(failed.status).toBe("failed");
     });
+  });
+});
+
+describe("row-level security", () => {
+  let teardown: () => Promise<void>;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("another organisation's scope sees no package or share, even asked by its id", async () => {
+    const db = dbHolder.current;
+    const a = await seedOrgWithUser(db, "rls-a");
+    const b = await seedOrgWithUser(db, "rls-b");
+    const pkg = await seedReadyPackage(db, a, { period: "2026-03" });
+    const share = await orgScope(
+      db,
+      a.orgId,
+    )((tx) =>
+      createShare(
+        { ...a, packageId: pkg.id, expiryDays: 7, maxDownloads: 3 },
+        tx,
+      ),
+    );
+
+    // The visitor's link opens without any account.
+    const view = await getShareView(hashShareToken(share!.token));
+    expect(view?.period).toBe("2026-03");
+
+    // The queries name organisation A; only the scope of B hides its rows.
+    await orgScope(
+      db,
+      b.orgId,
+    )(async (tx) => {
+      expect(await lib.listPackages(a.orgId, "2026-03", tx)).toEqual([]);
+      expect(await lib.getPackageForDownload(a.orgId, pkg.id, tx)).toBeNull();
+      expect(await lib.listLiveShares(a.orgId, "2026-03", tx)).toEqual({});
+      expect(await lib.listShareEvents(a.orgId, pkg.id, tx)).toEqual([]);
+    });
+    expect(await listShareEvents(a.orgId, pkg.id)).toHaveLength(1);
   });
 });

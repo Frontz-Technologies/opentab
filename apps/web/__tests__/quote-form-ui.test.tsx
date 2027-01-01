@@ -198,7 +198,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 
-import { QuoteForm } from "@/app/(app)/quotes/new/quote-form";
+import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
 const contacts = [
   {
@@ -238,7 +238,8 @@ const item = (
 function renderForm(today = "2026-12-01") {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <QuoteForm
+      <SaleForm
+        kind="quote"
         contacts={contacts}
         products={[]}
         baseCurrency="EUR"

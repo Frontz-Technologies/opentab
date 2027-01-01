@@ -14,11 +14,6 @@ const { dbHolder, logCalls } = vi.hoisted(() => ({
   logCalls: [] as unknown[],
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;
@@ -37,12 +32,14 @@ import {
   createShare,
   getShareView,
   hashShareToken,
-  listLiveShares,
-  listShareEvents,
   releaseDownload,
   revokeShare,
   shareMatchesToken,
 } from "@/lib/accountant-package";
+import {
+  listLiveShares,
+  listShareEvents,
+} from "./helpers/accountant-package-scoped";
 
 describe("share links", () => {
   let teardown: () => Promise<void>;
