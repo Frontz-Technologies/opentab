@@ -5,7 +5,7 @@ import {
   listIntegrationSchedulers,
   scheduleIntegrationSync,
   unscheduleIntegrationSync,
-} from "./queues";
+} from "@/lib/jobs";
 
 const log = createLogger("job:integration-schedulers");
 

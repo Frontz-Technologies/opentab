@@ -118,7 +118,7 @@ describe("delete-stored-files payload", () => {
     await writeFile(join(dir, "e1.IMG 12"), "x");
     await writeFile(join(dir, "e1.pdf"), "x");
     const { processDeleteStoredFiles } =
-      await import("@/lib/jobs/processors/delete-stored-files");
+      await import("@/lib/worker/delete-stored-files");
     await processDeleteStoredFiles({
       orgId: ORG,
       ownerId: "e1",
@@ -135,7 +135,7 @@ describe("delete-stored-files payload", () => {
     `${ORG}//a.pdf`,
   ])("rejects the key %j", async (filePath) => {
     const { processDeleteStoredFiles } =
-      await import("@/lib/jobs/processors/delete-stored-files");
+      await import("@/lib/worker/delete-stored-files");
     await expect(
       processDeleteStoredFiles({
         orgId: ORG,

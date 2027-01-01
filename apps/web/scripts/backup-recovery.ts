@@ -1,6 +1,6 @@
-import { recoverBackup } from "../lib/jobs/backup/recovery";
-import { pruneRecoveryPoints } from "../lib/jobs/backup/repository";
-import { backupSet } from "../lib/jobs/backup/tools";
+import { recoverBackup } from "../lib/backup/recovery";
+import { pruneRecoveryPoints } from "../lib/backup/repository";
+import { backupSet } from "../lib/backup/tools";
 
 async function main() {
   const [command, snapshot, ...extra] = process.argv.slice(2);

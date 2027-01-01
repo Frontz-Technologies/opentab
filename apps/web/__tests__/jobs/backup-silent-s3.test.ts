@@ -20,7 +20,7 @@ const { procs, spawnMock } = vi.hoisted(() => {
 });
 vi.mock("node:child_process", () => ({ spawn: spawnMock, execFile: vi.fn() }));
 
-import { processBackup } from "../../lib/jobs/processors/backup";
+import { processBackup } from "../../lib/worker/backup";
 
 const realSetTimeout = globalThis.setTimeout;
 const LIMIT = 4 * 60 * 60 * 1000;
