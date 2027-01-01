@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { documents } from "./documents";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
+import { LINK_PAIRS, quoted } from "../rules";
 
 /** Directed link between two documents, e.g. a credit note against an invoice. */
 export const documentLinks = pgTable(
@@ -53,7 +54,7 @@ export const documentLinks = pgTable(
     index("document_link_org_to_idx").on(t.orgId, t.toDocumentId),
     check(
       "document_link_type_valid",
-      sql`${t.type} in ('credits','debits','converted_from')`,
+      sql`${t.type} in (${sql.raw(quoted(Object.keys(LINK_PAIRS)))})`,
     ),
     check(
       "document_link_amount_valid",

@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import { unitCodeValid } from "./one-of";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
+import { LINE_CATEGORIES, quoted } from "../rules";
 
 export const products = pgTable(
   "product",
@@ -49,7 +50,7 @@ export const products = pgTable(
     check("product_unit_code_valid", unitCodeValid(table.unitCode)),
     check(
       "product_category_code_valid",
-      sql`${table.categoryCode} in ('S','Z','E','AE','K','G','O')`,
+      sql`${table.categoryCode} in (${sql.raw(quoted(LINE_CATEGORIES))})`,
     ),
     check(
       "product_rate_category_valid",

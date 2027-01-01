@@ -119,6 +119,7 @@ const { describeExceptions, listExceptions } =
   await import("./helpers/inbox-readers");
 const { resolveFlag } = await import("./helpers/inbox-writers");
 const { voidBill, voidPayment } = await import("@/lib/books");
+const { closeStaleDoubts } = await import("@/lib/inbox");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
 
@@ -197,8 +198,13 @@ const doubts = async () =>
   (await listExceptions(orgId)).filter((r) => r.flagKind === "payment_doubted");
 const inDays = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-const undo = async () =>
-  voidPayment(db(), { orgId, paymentId: (await live())[0].id });
+const undo = async () => {
+  const [{ id }] = await live();
+  await db().transaction(async (tx) => {
+    await voidPayment(tx, { orgId, paymentId: id });
+    await closeStaleDoubts(tx, orgId);
+  });
+};
 
 beforeAll(async () => {
   const ctx = await createTestDb();

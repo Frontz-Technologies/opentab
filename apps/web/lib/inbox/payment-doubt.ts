@@ -5,7 +5,9 @@ import {
   inArray,
   isNull,
   ne,
+  not,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import {
@@ -14,6 +16,7 @@ import {
   paymentAllocations,
   payments,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -22,7 +25,7 @@ import { savedPaymentDemand } from "./incomplete";
 /** The live payments of a bill. */
 const livePayments = (db: Db, orgId: string, billId: string) =>
   db
-    .select({ origin: payments.origin, proof: payments.proof })
+    .select({ id: payments.id, origin: payments.origin, proof: payments.proof })
     .from(payments)
     .innerJoin(
       paymentAllocations,
@@ -96,7 +99,7 @@ export async function raisePaymentDoubt(
       kind: DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED,
       documentId: billId,
       inboxItemId: rowId,
-      detailJson: { quote: live[0].proof },
+      detailJson: { quote: live[0].proof, paymentId: live[0].id },
     })
     .onConflictDoNothing();
 }
@@ -112,6 +115,7 @@ export async function raiseDoubtsAfterMerge(
     .from(inboxItems)
     .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, billId)))
     .orderBy(inboxItems.id);
+  await closeStaleDoubts(db, orgId);
   for (const { id } of rows) await raisePaymentDoubt(db, orgId, id, billId);
 }
 
@@ -236,6 +240,23 @@ export async function standingPayments(
     .orderBy(payments.paidOn, payments.createdAt);
 }
 
+/**
+ * Closes the doubts whose payment is undone. Call it after a void, in the same
+ * transaction: the bills are still locked, so a link raising one has committed.
+ */
+export async function closeStaleDoubts(db: Db, orgId: string): Promise<void> {
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        not(doubtStillStands(db, orgId)),
+      ),
+    );
+}
+
 /** A doubt is about a payment: once that is undone, its card has nothing to ask. */
 export const doubtStillStands = (db: Db, orgId: string): SQL =>
   or(
@@ -255,7 +276,7 @@ export const doubtStillStands = (db: Db, orgId: string): SQL =>
           and(
             eq(payments.orgId, orgId),
             eq(paymentAllocations.documentId, documentFlags.documentId),
-            eq(payments.origin, "file"),
+            sql`${payments.id}::text = ${documentFlags.detailJson}->>'paymentId'`,
             isNull(payments.voidedAt),
           ),
         ),

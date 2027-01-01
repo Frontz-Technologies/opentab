@@ -1,5 +1,5 @@
 {
-  "id": "83a12584-47d7-4d4c-b77f-6bac4281224a",
+  "id": "ae854dd3-7e4f-41f9-a2e2-ddebd9e51dd0",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1764,6 +1764,16 @@
           "notNull": true,
           "default": 0
         },
+        "unclear": {
+          "name": "unclear",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "status in (4, 6) and attempt_count > 0 and coalesce(error_code = 'SEND_UNCLEAR', response_json is null)",
+            "type": "stored"
+          }
+        },
         "next_retry_at": {
           "name": "next_retry_at",
           "type": "timestamp with time zone",
@@ -2517,7 +2527,7 @@
         },
         "document_line_tax_vat_category": {
           "name": "document_line_tax_vat_category",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or coalesce(\"document_line_tax\".\"category_code\" in ('S','Z','E','AE','K','G','O','L','M'), false)"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or coalesce(\"document_line_tax\".\"category_code\" in ('L', 'M', 'S', 'Z', 'E', 'AE', 'K', 'G', 'O'), false)"
         },
         "document_line_tax_vat_s": {
           "name": "document_line_tax_vat_s",
@@ -2725,7 +2735,7 @@
         },
         "document_line_unit_code_valid": {
           "name": "document_line_unit_code_valid",
-          "value": "\"document_line\".\"unit_code\" is null or \"document_line\".\"unit_code\" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')"
+          "value": "\"document_line\".\"unit_code\" is null or \"document_line\".\"unit_code\" in ('C62', 'HUR', 'DAY', 'E48', 'MON', 'KGM', 'LTR', 'MTR', 'KMT', 'MTK')"
         }
       },
       "isRLSEnabled": false
@@ -2873,7 +2883,7 @@
       "checkConstraints": {
         "document_link_type_valid": {
           "name": "document_link_type_valid",
-          "value": "\"document_link\".\"type\" in ('credits','debits','converted_from')"
+          "value": "\"document_link\".\"type\" in ('credits', 'debits', 'converted_from')"
         },
         "document_link_amount_valid": {
           "name": "document_link_amount_valid",
@@ -7035,11 +7045,11 @@
         },
         "product_unit_code_valid": {
           "name": "product_unit_code_valid",
-          "value": "\"product\".\"unit_code\" is null or \"product\".\"unit_code\" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')"
+          "value": "\"product\".\"unit_code\" is null or \"product\".\"unit_code\" in ('C62', 'HUR', 'DAY', 'E48', 'MON', 'KGM', 'LTR', 'MTR', 'KMT', 'MTK')"
         },
         "product_category_code_valid": {
           "name": "product_category_code_valid",
-          "value": "\"product\".\"category_code\" in ('S','Z','E','AE','K','G','O')"
+          "value": "\"product\".\"category_code\" in ('S', 'Z', 'E', 'AE', 'K', 'G', 'O')"
         },
         "product_rate_category_valid": {
           "name": "product_rate_category_valid",

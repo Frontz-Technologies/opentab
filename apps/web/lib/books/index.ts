@@ -53,14 +53,10 @@ export {
   SIGN,
   TYPE_CODE,
   canLink,
+  KIND_STATUSES,
 } from "./kinds";
 export type { Kind, LinkType } from "./kinds";
-export {
-  ACTIONS,
-  KIND_STATUSES,
-  allowedActions,
-  resolveAction,
-} from "./transitions";
+export { ACTIONS, allowedActions, resolveAction } from "./transitions";
 export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor, unitWord } from "./units";
 export type { UnitCode } from "./units";

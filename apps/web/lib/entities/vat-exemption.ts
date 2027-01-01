@@ -1,8 +1,4 @@
-/** The VAT categories a product or a line form offers (UNCL5305). */
-export const LINE_CATEGORIES = ["S", "Z", "E", "AE", "K", "G", "O"] as const;
-
-/** What a sale line can hold: the offered ones and the lower rates L and M of stored lines. */
-export const SALE_CATEGORIES = ["L", "M", ...LINE_CATEGORIES] as const;
+import { LINE_CATEGORIES, SALE_CATEGORIES } from "@opentab/db/rules";
 
 /**
  * Reasons for a line without VAT, the same for every EU country. Codes follow
@@ -136,3 +132,5 @@ export function exemptionCodeFault(tax: {
     return "exemption_reason_unknown";
   return undefined;
 }
+
+export { LINE_CATEGORIES, SALE_CATEGORIES };

@@ -46,7 +46,6 @@ export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 export { recordPaidOnSpot } from "./providers/gr/integrations/mydata/inbound/document-policy";
 export {
-  copyWord,
   copyWordOf,
   currentCopies,
   sendOutcome,

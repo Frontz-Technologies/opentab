@@ -26,7 +26,7 @@ import { assertHasLines } from "./state";
 import { DIRECTION, TYPE_CODE, isRecordStatus, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
-import { KIND_STATUSES } from "./transitions";
+import { KIND_STATUSES } from "./kinds";
 import type { Totals } from "./totals";
 
 /** Header columns a caller may set; kind decides direction and type code. */

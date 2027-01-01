@@ -147,8 +147,7 @@ export async function gateRetry(
       kind: submissions.kind,
       status: submissions.status,
       attemptCount: submissions.attemptCount,
-      errorCode: submissions.errorCode,
-      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
+      unclear: submissions.unclear,
       stale: sql<boolean>`${staleSql}`,
     })
     .from(submissions)
