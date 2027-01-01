@@ -3,7 +3,7 @@ import { test, expect, signUp } from "./fixtures";
 import { createContact } from "./helpers";
 import { draftSale } from "./sale-form";
 
-// Smoke test for /api/invoices/[id]/activity.csv. Failure-surface
+// Smoke test for /api/documents/[id]/activity.csv. Failure-surface
 // coverage (RFC-4180 quoting, system-row formatting, helper
 // best-effort behaviour) is in the unit tests at:
 //   apps/web/__tests__/activities-record.test.ts
@@ -42,7 +42,7 @@ test.describe("Invoice activity log CSV", () => {
 
   test("CSV endpoint returns 200 text/csv with the expected header + at least one row", async () => {
     const response = await page.request.get(
-      `/api/invoices/${invoiceId}/activity.csv`,
+      `/api/documents/${invoiceId}/activity.csv`,
     );
 
     expect(response.status()).toBe(200);

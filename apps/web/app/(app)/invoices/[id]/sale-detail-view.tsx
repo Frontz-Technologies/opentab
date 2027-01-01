@@ -180,7 +180,7 @@ export function SaleDetailView({
                 </a>
               )}
               <a
-                href={`${screen.api}/${sale.id}/activity.csv`}
+                href={`/api/documents/${sale.id}/activity.csv`}
                 target="_blank"
                 rel="noreferrer"
                 className={link}

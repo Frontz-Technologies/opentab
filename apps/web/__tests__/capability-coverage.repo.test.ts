@@ -131,9 +131,10 @@ const LISTS: CoverageLists = {
  */
 const CATEGORY_SEED = "ensureCategoriesSeeded";
 const CATEGORY_SEED_CALLERS = [
-  "app/(app)/expenses/active-categories.ts",
+  "app/(app)/expenses/[id]/page.tsx",
   "app/(app)/expenses/categories/page.tsx",
   "app/(app)/expenses/new/load-form.ts",
+  "app/(app)/expenses/page.tsx",
   "lib/demo/populate.ts",
   "lib/expenses/category-seed.ts",
   "lib/import/resolve-expense-rows.ts",
