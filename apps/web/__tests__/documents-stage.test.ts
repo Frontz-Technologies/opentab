@@ -61,6 +61,7 @@ import {
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { orgScope } from "./helpers/org-scope";
 
 let n = 0;
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);
@@ -105,7 +106,11 @@ describe("stage and complete a mailbox file", () => {
   });
 
   async function stage(org: string, text: string) {
-    const out = await stageSourceFile(org, input(pdf(text)));
+    const out = await stageSourceFile(
+      orgScope(db(), org),
+      org,
+      input(pdf(text)),
+    );
     if (out.kind !== "staged") throw new Error("expected staged");
     return out.inboxItemId;
   }
@@ -115,7 +120,7 @@ describe("stage and complete a mailbox file", () => {
   it("keeps an unread row with the file and the mail date", async () => {
     const buffer = pdf("one");
     const id = await stage(orgA, "one");
-    const row = await getStagedSource(orgA, id);
+    const row = await getStagedSource(db(), orgA, id);
     expect(row).toMatchObject({
       status: INBOX_ITEM_STATUS.UNMATCHED,
       source: "mailbox",
@@ -138,27 +143,37 @@ describe("stage and complete a mailbox file", () => {
       db().select().from(inboxItems).where(eq(inboxItems.orgId, org));
 
     storeFault.on = true;
-    await expect(stageSourceFile(org, file)).rejects.toThrow("store down");
+    await expect(
+      stageSourceFile(orgScope(db(), org), org, file),
+    ).rejects.toThrow("store down");
     storeFault.on = false;
     expect(await rows()).toHaveLength(0);
 
-    expect((await stageSourceFile(org, file)).kind).toBe("staged");
+    expect((await stageSourceFile(orgScope(db(), org), org, file)).kind).toBe(
+      "staged",
+    );
     expect(await rows()).toHaveLength(1);
   });
 
   it("answers duplicate for the same bytes, whatever the row status or the mail", async () => {
     const id = await stage(orgA, "twice");
-    expect(await stageSourceFile(orgA, input(pdf("twice")))).toEqual({
+    expect(
+      await stageSourceFile(orgScope(db(), orgA), orgA, input(pdf("twice"))),
+    ).toEqual({
       kind: "duplicate",
     });
-    await ignoreStagedSource(orgA, id, "other");
-    expect(await stageSourceFile(orgA, input(pdf("twice")))).toEqual({
+    await ignoreStagedSource(db(), orgA, id, "other");
+    expect(
+      await stageSourceFile(orgScope(db(), orgA), orgA, input(pdf("twice"))),
+    ).toEqual({
       kind: "duplicate",
     });
     const rows = await db()
       .select()
       .from(inboxItems)
-      .where(eq(inboxItems.fileId, (await getStagedSource(orgA, id))!.fileId!));
+      .where(
+        eq(inboxItems.fileId, (await getStagedSource(db(), orgA, id))!.fileId!),
+      );
     expect(rows).toHaveLength(1);
   });
 
@@ -201,10 +216,14 @@ describe("stage and complete a mailbox file", () => {
       fileId: held.id,
       provenance: "original",
     });
-    expect(await stageSourceFile(orgA, input(onExpense))).toEqual({
+    expect(
+      await stageSourceFile(orgScope(db(), orgA), orgA, input(onExpense)),
+    ).toEqual({
       kind: "duplicate",
     });
-    expect(await stageSourceFile(orgA, input(onInvoice))).toEqual({
+    expect(
+      await stageSourceFile(orgScope(db(), orgA), orgA, input(onInvoice)),
+    ).toEqual({
       kind: "duplicate",
     });
   });
@@ -221,14 +240,18 @@ describe("stage and complete a mailbox file", () => {
         size: 10,
         originalName: "a.pdf",
       });
-    expect((await stageSourceFile(orgA, input(abandoned))).kind).toBe("staged");
+    expect(
+      (await stageSourceFile(orgScope(db(), orgA), orgA, input(abandoned)))
+        .kind,
+    ).toBe("staged");
   });
 
   it("does not treat another organisation's identical file as known", async () => {
     await stage(orgA, "shared");
-    expect((await stageSourceFile(orgB, input(pdf("shared")))).kind).toBe(
-      "staged",
-    );
+    expect(
+      (await stageSourceFile(orgScope(db(), orgB), orgB, input(pdf("shared"))))
+        .kind,
+    ).toBe("staged");
   });
 
   it("refuses input that is not a plain PDF or image with a clean name", async () => {
@@ -239,7 +262,9 @@ describe("stage and complete a mailbox file", () => {
       input(pdf("z"), { mailDate: "yesterday" }),
     ];
     for (const b of bad) {
-      await expect(stageSourceFile(orgA, b)).rejects.toThrow();
+      await expect(
+        stageSourceFile(orgScope(db(), orgA), orgA, b),
+      ).rejects.toThrow();
     }
   });
 
@@ -248,12 +273,12 @@ describe("stage and complete a mailbox file", () => {
     const orgC = await seedOrg(db(), "stage-count");
     await stage(orgC, "c1");
     await stage(orgC, "c2");
-    expect(await countSourceFilesSince(orgC, before)).toBe(2);
-    expect(await countSourceFilesSince(orgC, new Date(Date.now() + 5000))).toBe(
-      0,
-    );
+    expect(await countSourceFilesSince(db(), orgC, before)).toBe(2);
+    expect(
+      await countSourceFilesSince(db(), orgC, new Date(Date.now() + 5000)),
+    ).toBe(0);
     const orgD = await seedOrg(db(), "stage-count-d");
-    expect(await countSourceFilesSince(orgD, before)).toBe(0);
+    expect(await countSourceFilesSince(db(), orgD, before)).toBe(0);
   });
 
   it("completes a stored row into one draft expense, once", async () => {
@@ -266,7 +291,7 @@ describe("stage and complete a mailbox file", () => {
     const first = await completeSourceRecord(orgA, id, unique);
     expect(first).toMatchObject({ kind: "created", inboxItemId: id });
     expect(await expenseCount(orgA)).toBe(before + 1);
-    const row = await getStagedSource(orgA, id);
+    const row = await getStagedSource(db(), orgA, id);
     expect(row).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
       amount: "124.00",
@@ -295,31 +320,53 @@ describe("stage and complete a mailbox file", () => {
     expect(await completeSourceRecord(orgB, id, read())).toEqual({
       kind: "not_found",
     });
-    expect(await getStagedSource(orgB, id)).toBeNull();
-    expect((await getStagedSource(orgA, id))?.amount).toBeNull();
+    expect(await getStagedSource(db(), orgB, id)).toBeNull();
+    expect((await getStagedSource(db(), orgA, id))?.amount).toBeNull();
+  });
+
+  it("hides another organisation's row in a job's scope, whatever it asks for", async () => {
+    const id = await stage(orgA, "scoped");
+    const seenBy = (org: string) =>
+      orgScope(db(), org)((tx) => getStagedSource(tx, orgA, id));
+    expect(await seenBy(orgA)).not.toBeNull();
+    expect(await seenBy(orgB)).toBeNull();
   });
 
   it("changes the read state only of an unread row of the organisation", async () => {
     const id = await stage(orgA, "state");
-    expect(await setReadState(orgB, id, "failed")).toBe(false);
-    expect(await setReadState(orgA, id, "no_ai")).toBe(true);
-    expect((await getStagedSource(orgA, id))?.rawPayloadJson).toMatchObject({
+    expect(await setReadState(db(), orgB, id, "failed")).toBe(false);
+    expect(await setReadState(db(), orgA, id, "no_ai")).toBe(true);
+    expect(
+      (await getStagedSource(db(), orgA, id))?.rawPayloadJson,
+    ).toMatchObject({
       mail: { date: "2026-03-09" },
       read: { state: "no_ai" },
     });
     await completeSourceRecord(orgA, id, read({ documentNumber: "S-1" }));
-    expect(await setReadState(orgA, id, "failed")).toBe(false);
+    expect(await setReadState(db(), orgA, id, "failed")).toBe(false);
   });
 
   it("keeps a not-invoice file and blocks its twin", async () => {
     const orgF = await seedOrg(db(), "stage-import");
     const id = await stage(orgF, "newsletter");
-    expect(await ignoreStagedSource(orgB, id, NOT_INVOICE_REASON)).toBe(false);
-    expect(await ignoreStagedSource(orgF, id, NOT_INVOICE_REASON)).toBe(true);
-    expect(await stageSourceFile(orgF, input(pdf("newsletter")))).toEqual({
+    expect(await ignoreStagedSource(db(), orgB, id, NOT_INVOICE_REASON)).toBe(
+      false,
+    );
+    expect(await ignoreStagedSource(db(), orgF, id, NOT_INVOICE_REASON)).toBe(
+      true,
+    );
+    expect(
+      await stageSourceFile(
+        orgScope(db(), orgF),
+        orgF,
+        input(pdf("newsletter")),
+      ),
+    ).toEqual({
       kind: "duplicate",
     });
-    expect((await listNotInvoiceSources(orgF)).map((r) => r.id)).toEqual([id]);
-    expect(await listNotInvoiceSources(orgB)).toEqual([]);
+    expect((await listNotInvoiceSources(db(), orgF)).map((r) => r.id)).toEqual([
+      id,
+    ]);
+    expect(await listNotInvoiceSources(db(), orgB)).toEqual([]);
   });
 });

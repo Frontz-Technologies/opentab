@@ -99,7 +99,7 @@ export async function completeSourceRecord(
     if (!updated) return { kind: "duplicate", inboxItemId };
     const outcome = await settleStoredRow(orgId, updated);
     if (outcome.kind !== "unmatched" && outcome.kind !== "duplicate") {
-      await markSourceSettled(orgId, inboxItemId);
+      await markSourceSettled(db, orgId, inboxItemId);
     }
     return outcome;
   });
