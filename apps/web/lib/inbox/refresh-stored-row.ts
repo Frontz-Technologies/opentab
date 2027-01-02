@@ -17,7 +17,7 @@ import type { IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
 import { takeOrgTurn } from "./lock";
 import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
-import { followOnDocument } from "./refresh-document";
+import { followOnDocument } from "./refresh-bill";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
