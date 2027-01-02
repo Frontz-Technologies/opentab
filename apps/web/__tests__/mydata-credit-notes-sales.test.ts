@@ -29,9 +29,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// Synced sales credit notes (5.1, 5.2, 11.4) become read-only credit notes in
-// `document` that lower revenue and VAT in their own month; the tax call is
-// stubbed.
+// Synced sales credit notes (5.1, 5.2, 11.4) lower revenue and VAT in their own month.
+// The tax call is stubbed.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

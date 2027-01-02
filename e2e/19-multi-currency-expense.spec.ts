@@ -8,36 +8,8 @@ import {
 } from "./helpers";
 import { fillVat } from "./sale-form";
 
-// Happy-path coverage for the multi-currency expense flow.
-//
-// Flow:
-//   1. Sign in to a test EUR-base org. Fresh registrations default the
-//      organisations.default_currency column to 'EUR' (see
-//      packages/db/src/schema/organisations.ts), so no extra seeding is
-//      required to put the org in EUR-base mode.
-//   2. Seed a supplier contact so the form's required supplier field is
-//      satisfiable. This mirrors e2e/06-expenses.spec.ts.
-//   3. Open /expenses/new, switch the currency Combobox to USD, fill in
-//      a line item, and assert the rate field fills.
-//   4. Save. The form opens the new expense.
-//   5. Find it in the list and on its page, and assert the original
-//      USD amount AND the EUR equivalent line both render via
-//      <MoneyWithBase>.
-//
-// FX rate sourcing
-// ----------------
-// The form's rate field and the create action both ask for the rate of
-// the date, USD to EUR. When the cache row is
-// absent, the active provider (Frankfurter) is consulted live and the
-// result is written back to fx_rate_cache. The expense's issue date
-// defaults to today, which Frankfurter publishes (it serves the latest
-// ECB reference rate). We deliberately keep that default rather than
-// pinning to a fixed past date so the test does not depend on weekend /
-// holiday gaps in ECB data.
-//
-// If the test infrastructure has restricted outbound HTTPS the rate
-// field stays empty — the test asserts the filled field to fail
-// loudly in that environment rather than producing a false green.
+// A missing rate is fetched live, so without outbound HTTPS the test fails, not passes falsely.
+// The issue date stays today to avoid weekend and holiday gaps in the rates.
 test.describe.configure({ mode: "serial" });
 
 test.describe("Multi-currency expense happy path", () => {
@@ -48,10 +20,6 @@ test.describe("Multi-currency expense happy path", () => {
     page = await browser.newPage();
     await signUp(page);
 
-    // Seed a supplier contact (required for expense creation in this
-    // app's UX — the supplier select is mandatory unless free-text
-    // supplierName is filled, but the saved e2e supplier mirrors how
-    // 06-expenses.spec.ts proves the happy path).
     await createContact(page, {
       company: "FX Test Supplier (USD)",
       email: "fx-supplier@test.com",
@@ -66,14 +34,7 @@ test.describe("Multi-currency expense happy path", () => {
   test("USD expense in EUR-base org snapshots ECB rate and shows base equivalent", async () => {
     await goReady(page, "/expenses/new");
 
-    // 1. Open the currency Combobox (rendered by CurrencyCombobox →
-    //    Combobox → PopoverTrigger that renders a Button with
-    //    aria-haspopup="listbox"). The Currency label sits in a
-    //    sibling <label>, so target the trigger via its placeholder
-    //    text ("Select currency", from messages/en.json:common.
-    //    currencyPlaceholder) which is shown when value is unset, OR
-    //    by the currently-selected default ("EUR — Euro") when value
-    //    matches the org default.
+    // The currency trigger shows the placeholder or the org default, "EUR — Euro".
     const currencyTrigger = page
       .locator('button[aria-haspopup="listbox"]')
       .filter({ hasText: /^(EUR\s*—|Select currency)/ })
@@ -117,10 +78,6 @@ test.describe("Multi-currency expense happy path", () => {
     await page.getByTestId("expense-save").click();
     await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15_000 });
 
-    // 7. The expense list cell renders MoneyWithBase, which prints
-    //    "USD 100.00" with a smaller "≈ EUR …" line beneath. Confirm
-    //    both pieces are present in the row before drilling into the
-    //    detail page.
     await goReady(page, "/expenses");
     const listRow = page
       .getByTestId("expense-row")
@@ -135,9 +92,6 @@ test.describe("Multi-currency expense happy path", () => {
     await page.waitForURL(/\/expenses\/[a-z0-9-]+$/i, { timeout: 10_000 });
     expenseDetailUrl = page.url();
 
-    // The detail page renders <MoneyWithBase> beside the Total label
-    // (apps/web/app/(app)/expenses/[id]/page.tsx). Both lines must be
-    // present.
     await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
     await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });
@@ -145,9 +99,7 @@ test.describe("Multi-currency expense happy path", () => {
   test("expense detail page persists the snapshot rate across reloads", async () => {
     test.skip(!expenseDetailUrl, "previous test did not capture a detail URL");
     await goReady(page, expenseDetailUrl!);
-    // Re-rendering from the persisted exchange_rate column (not from
-    // a fresh getFxRate call) — proves the snapshot was committed at
-    // save time rather than re-derived per request.
+    // From the stored exchange_rate, not a new rate lookup.
     await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
     await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });

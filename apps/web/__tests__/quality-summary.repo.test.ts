@@ -4,9 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-// The quality-summary script prints the report-only ESLint and jscpd results
-// as markdown for the pr-check job summary. It runs here as a child process
-// on small fixture reports.
+// scripts/quality-summary.mjs run as a child process on small fixture reports.
 const root = path.resolve(__dirname, "../../..");
 const script = path.join(root, "scripts/quality-summary.mjs");
 

@@ -1,9 +1,5 @@
-// no-restricted-syntax entries for tests and e2e specs: a test never compares
-// today's year or month to a number literal. Tax rules change every year, so
-// such a test fails on 1 January. Shared by the apps/web and e2e eslint configs.
-// Only a receiver that is today counts: `new Date()` or `new Date(Date.now())`.
-// A fixed date (`new Date("2026-01-01")`) or a plain member (`invoice.issueDate`)
-// is not flagged.
+// A test never compares today's year or month to a number literal: it fails on 1 January.
+// Only `new Date()` and `new Date(Date.now())` count as today. Shared by both eslint configs.
 const message =
   "Do not compare the current year or month to a number: it breaks when the date rolls over. Pin the clock instead (vi.setSystemTime, Playwright page.clock, or pass the date in) and assert against that date.";
 

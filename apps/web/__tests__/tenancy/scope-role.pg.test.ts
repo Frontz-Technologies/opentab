@@ -1,9 +1,4 @@
-/**
- * The role of a tenant scope on real PostgreSQL connections: it ends with the
- * transaction and never stays on a pooled connection. Runs only with
- * TENANCY_PG=1 and DATABASE_URL naming a migrated database owned by a
- * superuser; CI fails the file when TENANCY_PG is missing.
- */
+/** The tenant role ends with the transaction, never stays on a pooled connection. TENANCY_PG=1 only. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";

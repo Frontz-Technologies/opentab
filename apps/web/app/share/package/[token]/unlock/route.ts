@@ -57,9 +57,8 @@ async function readPassword(request: Request): Promise<string | null> {
 }
 
 /**
- * Not a server action: with no referrer Origin is null and it would be refused.
- * Wrong password, unknown link and locked link redirect alike, so a link is not
- * revealed.
+ * A route, not a server action: with no referrer Origin is null and an action would refuse it.
+ * Wrong password, unknown and locked link redirect alike, so a link is not revealed.
  */
 export async function POST(
   request: Request,

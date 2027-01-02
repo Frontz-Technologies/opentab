@@ -58,9 +58,8 @@ function isPublicIp(ip: string): boolean {
   return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
-// Cloud metadata addresses, refused in every mode: some are unique-local or
-// public, so range checks miss them. The local-use NAT64 range (RFC 8215) is
-// blocked; other NAT64 prefixes are covered by the exact-host allowlist.
+// Cloud metadata addresses, refused in every mode: range checks miss some. Local-use NAT64
+// (RFC 8215) is blocked; other NAT64 prefixes are covered by the exact-host allowlist.
 const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
 const LOCAL_NAT64_PREFIX = ipaddr.IPv6.parse("64:ff9b:1::");
 const METADATA_ADDRESSES = new Set([

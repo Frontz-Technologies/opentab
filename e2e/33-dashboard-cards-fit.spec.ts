@@ -55,9 +55,7 @@ test.describe("Dashboard summary cards never cut an amount", () => {
       type: "supplier",
     });
 
-    // Eight-digit revenue. Whole numbers: the form reads "." as a thousands
-    // separator in the default number format. The line carries 24% VAT, which
-    // keeps every figure eight digits.
+    // Whole numbers ("." is read as a thousands separator); with 24% VAT all stay eight digits.
     await draftSale(page, {
       client: "Cards Fit Client",
       name: "Large project",

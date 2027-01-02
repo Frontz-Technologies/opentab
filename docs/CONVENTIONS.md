@@ -326,6 +326,7 @@ Comments and test labels describe present-tense **behaviour**, not the historica
 
 **Rules:**
 
+- A comment holds at most two lines of text (lint: `opentab-comments/max-comment-lines`). Only a law, race, security, tenancy or database trap may be longer, with `// eslint-disable-next-line opentab-comments/max-comment-lines -- <reason>` above it.
 - No `(#NNN)`, `PR #NNN`, `tester PR #NNN`, `carry-over from #N`, or `post-#N` framing in comments or test names.
 - Keep comments that capture non-obvious **why** — Postgres semantics, race-window guards, Drizzle index requirements, AI-extraction edge cases. Strip the issue references inside them.
 - Delete comments whose only content was a GitHub-internal reference. The git blame keeps the trail.

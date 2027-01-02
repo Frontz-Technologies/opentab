@@ -16,19 +16,8 @@ export const APRIL_END = new Date("2026-04-30T00:00:00Z");
 export type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
 /**
- * Expected figures for the April 2026 seed below (EUR organisation).
- *
- * | Document                     | Net    | VAT   | Gross  | Status    |
- * | Invoice 1, 24%               | 1000   | 240   | 1240   | paid      |
- * | Invoice 2, 13%               | 500    | 65    | 565    | sent      |
- * | Invoice 3, 0%                | 200    | 0     | 200    | sent      |
- * | Invoice 4, USD at 0.92, 24%  | 92     | 22.08 | 114.08 | partial   |
- * | Invoice 5, 24%               | 300    | 72    | 372    | published |
- * | Credit note 1, 24%           | 100    | 24    | 124    | published |
- * | Expense 1, 24%               | 400    | 96    | 496    |           |
- * | Expense 2, 0%                | 100    | 0     | 100    |           |
- * | Expense 3, USD at 0.92, 24%  | 46     | 11.04 | 57.04  |           |
- * A draft (1240) and a cancelled invoice (800) count nowhere.
+ * Expected April 2026 figures (EUR): invoices 1-5 and one credit note count, draft 1240 and
+ * cancelled 800 do not; expenses 400 at 24%, 100 at 0%, USD 50 at 0.92.
  */
 export const EXPECTED = {
   revenue: 1992,

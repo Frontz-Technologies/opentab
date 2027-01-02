@@ -1,9 +1,4 @@
-/**
- * The switch to opentab_app for the login that runs db-sync, on real PostgreSQL: db-sync
- * grants it, keeps it on the next run, and the tenant scope then runs as opentab_app. Runs only
- * with TENANCY_PG=1 and DATABASE_URL naming a superuser's database; CI fails the file when
- * TENANCY_PG is missing.
- */
+/** db-sync grants its login opentab_app and keeps it on the next run. Runs only with TENANCY_PG=1. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";

@@ -10,12 +10,7 @@ test.describe("Navigation", () => {
     page = await browser.newPage();
     await signUp(page);
     await goReady(page, "/dashboard");
-    // Expand the sidebar so nav-link labels are in the accessible name
-    // tree. The sidebar defaults to icon-collapsed, which strips label
-    // spans (`group-data-[collapsible=icon]:hidden`) and breaks
-    // `getByRole("link", { name: /Dashboard/ })`. Tests that require
-    // the collapsed rail toggle it back explicitly; the
-    // expanded-persistence test re-adds the same cookie.
+    // The collapsed rail hides labels from the accessible names; tests that need it toggle back.
     await page
       .context()
       .addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
@@ -128,9 +123,7 @@ test.describe("Navigation", () => {
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
   });
 
-  // Real app bug, not a test problem: an unknown top-level route for a signed-in
-  // user renders the root not-found (no sidebar, "Go to sign in" link) instead of
-  // the in-shell 404 with "Back to Dashboard" that this spec expects.
+  // App bug: an unknown top-level route renders the root not-found, not the in-shell 404.
   test.fixme("unknown route renders styled 404 inside the app shell", async () => {
     await goReady(page, "/totally-fake-route");
     // App shell still present

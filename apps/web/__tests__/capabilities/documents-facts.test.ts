@@ -1,8 +1,6 @@
 /**
- * The change previews (`facts`) of the document writes, as opentab_app with
- * two organisations. A preview is the RESULT read after a dry run: what the
- * document holds once the write has run. Figures are worked out by hand: net
- * 50.00 at 24% is VAT 12.00, payable 62.00; net 100.00 is payable 124.00.
+ * A preview is the result read after a dry run. Figures are worked out by hand:
+ * net 50.00 at 24% is VAT 12.00, payable 62.00.
  */
 import {
   afterAll,
@@ -489,11 +487,7 @@ describe("what the approver saw is what runs", () => {
   });
 });
 
-/**
- * Every input field of every document write changes the diff, or is listed
- * with its reason. Each row: write, the document it runs on, field, a value
- * that differs from the stored one, and the key of the preview that shows it.
- */
+/** Every input field of every document write changes the diff, or is listed with its reason. */
 type Row = [
   name: string,
   on: string,

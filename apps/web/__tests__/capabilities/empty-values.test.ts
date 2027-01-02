@@ -67,12 +67,7 @@ const noDecimal = fc.oneof(
   text.filter((t) => readDecimal(t, 4) === null),
 );
 
-/**
- * Numbers a field must take whatever its extra rules (a refinement the
- * minimum and maximum do not show, such as "not in the future"). A field
- * whose rule narrows the range below its limits must be listed here, so the
- * generator below cannot end up with nothing to draw.
- */
+/** Values for fields whose extra rule narrows the range, so the generator always has one to draw. */
 const GOOD: Record<string, number[]> = {
   businessStartYear: [1900, 2000],
   // A rate is at most 100.
@@ -178,11 +173,8 @@ const PRODUCT = {
   categoryCode: "S",
 };
 
-/*
- * Three lists below (BASES, DEFAULTS, ZERO) and GOOD above name every number
- * field on purpose. When a new capability or schema adds one, a failing test
- * prints the exact entry to add, and where.
- */
+// BASES, DEFAULTS, ZERO and GOOD name every number field on purpose:
+// a failing test prints the entry to add, and where.
 
 /**
  * A payload each root accepts, as a form sends it. A root that parses `{}`
@@ -234,11 +226,7 @@ const BASES: Record<string, unknown> = {
   create_accountant_share_link: { packageId: UUID, expiryDays: 7 },
 };
 
-/**
- * The defaults a create or read input fills on purpose, with the value each
- * must give when the key is missing. An update never fills one: a missing key
- * is "keep what is stored". A new default has to be added here.
- */
+/** Defaults a create or read fills for a missing key. An update never fills one: it keeps the stored value. */
 const DEFAULTS: Record<string, number> = {
   "save_mailbox.maxAgeDays": 60,
   "createAccountantShareSchema.maxDownloads": 5,
@@ -376,10 +364,8 @@ describe("a missing number key stays missing", () => {
 });
 
 /**
- * Whether a field takes zero. "ok" keeps 0 and "0"; "decimal" keeps them as
- * the text "0"; a number is the declared
- * minimum that refuses it; "list" refuses it because the value is not on an
- * allow-list. A new number field has to be added here.
+ * Whether a field takes zero: "ok", "decimal" (kept as text "0"), "list" (not on the allow-list)
+ * or the minimum that refuses it.
  */
 const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   // Row numbers of a file: the first data row is 2.
@@ -457,9 +443,7 @@ describe("VAT rate: missing, cleared and zero differ", () => {
   afterAll(() => teardown());
 
   const MISSING = Symbol("missing");
-  // [label, what the form or agent sends, what the update parses to, the
-  // column after an update of a product that stored 24.00, the column after
-  // a create]. Missing keeps, null and "" clear to NULL, 0 stores 0.00.
+  // [label, input, parsed update, column after updating a stored 24.00, column after create]
   const rows = [
     ["missing", MISSING, undefined, "24.0000", null],
     ["null", null, null, null, null],

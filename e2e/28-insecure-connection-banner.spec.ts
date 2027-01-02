@@ -1,9 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, goReady, reloadHydrated } from "./fixtures";
 
-// The banner keys off window.isSecureContext, which is false on plain HTTP
-// to any host other than localhost. Force the value before page scripts run
-// so the spec does not depend on which origin the e2e server uses.
+// window.isSecureContext is forced, so the spec does not depend on the e2e server's origin.
 async function forceSecureContext(page: Page, secure: boolean) {
   await page.addInitScript((value) => {
     Object.defineProperty(window, "isSecureContext", { value });

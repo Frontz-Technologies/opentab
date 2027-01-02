@@ -18,16 +18,12 @@ test.describe("Contacts", () => {
 
   test("contacts list page shows empty state", async () => {
     await goReady(page, "/contacts");
-    // `{ exact: true }` prevents the matcher from also picking up the
-    // empty-state "No contacts yet" h3 (substring match includes the
-    // word "Contacts").
+    // exact: "No contacts yet" also contains "Contacts".
     await expect(
       page.getByRole("heading", { name: "Contacts", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("No contacts yet")).toBeVisible();
-    // Two "Add Contact" links render on the empty-state page: the
-    // header CTA and the empty-state body CTA. Assert that at least
-    // one is visible rather than triggering strict-mode on the pair.
+    // The empty page has two "Add Contact" links (header and body).
     await expect(
       page.getByRole("link", { name: "Add Contact" }).first(),
     ).toBeVisible();

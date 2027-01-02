@@ -1,9 +1,4 @@
-/**
- * The purchase capabilities (bill, supplier credit) as opentab_app with two
- * organisations: payment with `paidOn`, recorded amounts, the amount lock,
- * void with its payment, credits, the contact's country. Every figure is
- * worked out by hand: net 50.00 at 24% is VAT 12.00, payable 62.00.
- */
+// As opentab_app with two organisations. Figures by hand: net 50.00 at 24% is VAT 12.00, payable 62.00.
 import { randomUUID } from "node:crypto";
 import {
   afterAll,

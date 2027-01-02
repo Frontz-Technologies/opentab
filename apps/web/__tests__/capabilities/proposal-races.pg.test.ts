@@ -1,11 +1,6 @@
 /**
- * Races on one proposal, on real connections as opentab_app (PGlite has one
- * connection), through the service: approve, edit, reject and withdraw in
- * both orders, a running follow-up step, and a record changed between the dry
- * run and the approval. A test holds one side inside its transaction, starts
- * the other, waits until PostgreSQL shows it blocked, then lets go. Runs only
- * against real PostgreSQL (TENANCY_PG=1, see tenancy.pg.test.ts); CI fails
- * when TENANCY_PG is missing. A red test here is a finding, not a rerun.
+ * Races on one proposal: one side is held in its transaction until the other is blocked.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts). A red test is a finding, not a rerun.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

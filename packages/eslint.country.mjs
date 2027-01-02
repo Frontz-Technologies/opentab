@@ -2,12 +2,25 @@
 // `typescript-eslint` and its folder in, so this file needs no dependencies.
 // Complexity and size rules are errors here, so the quality gate and
 // `pnpm lint` agree for these packages.
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const maxCommentLines = require("../apps/web/eslint-rules/max-comment-lines.cjs");
+
 export function countryPackageConfig(tseslint, rootDir) {
   return tseslint.config(
     { ignores: ["node_modules/**", "coverage/**", "test/**"] },
     ...tseslint.configs.recommended,
     // Without a root, the parser stops when run from the repo root (quality gate).
     { languageOptions: { parserOptions: { tsconfigRootDir: rootDir } } },
+    {
+      plugins: {
+        "opentab-comments": {
+          rules: { "max-comment-lines": maxCommentLines },
+        },
+      },
+      rules: { "opentab-comments/max-comment-lines": "error" },
+    },
     {
       files: ["src/**/*.ts"],
       rules: {

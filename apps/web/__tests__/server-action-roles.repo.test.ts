@@ -183,9 +183,8 @@ describe("a role without the permission is refused before anything is written, b
       const fn = (await load(file))[name] as (...args: unknown[]) => unknown;
       state.role = role;
 
-      // A refused action returns the forbidden result; a throw would reach
-      // the screen as an error boundary.
-      // A moved action takes form data; the refusal comes before it is read.
+      // A refusal returns the forbidden result (a throw would show an error boundary), before
+      // form data is read.
       const args =
         "capability" in ACTIONS[key]! ? [new FormData(), new FormData()] : [];
       expect(isRefusal(await fn(...args))).toBe(true);

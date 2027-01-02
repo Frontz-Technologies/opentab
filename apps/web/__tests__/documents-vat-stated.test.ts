@@ -18,9 +18,8 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 
 /**
- * A linked tax office record stating VAT 0 (reverse charge) is not missing VAT,
- * and "no VAT" cannot be confirmed on it. A record stating 24, or no VAT, hides
- * nothing: a later edit to 0% still shows as missing VAT.
+ * VAT 0 stated by a linked tax office record (reverse charge) is not missing VAT.
+ * A record stating 24 or nothing hides no later edit to 0%.
  */
 import { seedBill } from "./helpers/purchase-view";
 import {

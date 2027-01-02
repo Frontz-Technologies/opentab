@@ -13,10 +13,8 @@ import {
   listOutstandingInvoices,
 } from "@/lib/reports/queries";
 
-// A fresh bulk import: 1,000 documents written in one go, no ANALYZE afterwards.
-// For g = 1..400: invoice g (every tenth void, every fifth part paid 50.00),
-// credit note g for even g (124.00 against invoice g, so it settles it in full) and bill g.
-// Every document is 100.00 net + 24.00 VAT on one line, dated within 2026.
+// A bulk import without ANALYZE, all in 2026 at 100.00 + 24.00: 400 invoices (every 10th void,
+// every 5th part paid 50.00), a full credit for each even one, and 400 bills.
 
 type Exec = { execute: (q: ReturnType<typeof sql>) => Promise<unknown> };
 
@@ -55,10 +53,8 @@ const S = new Date("2026-01-01T00:00:00Z");
 const E = new Date("2026-12-31T00:00:00Z");
 
 /**
- * Every report reader once, with its time in milliseconds and its result. The figures
- * of the seed above, by hand: 400 invoices (the 40 void ones are credited in full) less
- * 200 credits = 20,000.00 revenue; 400 bills = 40,000.00; the 200 odd invoices are owed,
- * 40 of them part paid: 40 * 74.00 + 160 * 124.00 = 22,800.00.
+ * Times every report reader. By hand: 400 invoices (the void ones credited in full) less 200 credits = 20,000.00;
+ * bills 40,000.00; owed 22,800.00 (40 * 74.00 + 160 * 124.00).
  */
 export async function timeReaders(orgId: string, tx: Db) {
   const timings: Record<string, number> = {};

@@ -2,10 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Only pull request runs may be cancelled by a newer push; a cancelled run
-// shows red on main and drops a PR from the merge queue. Runs on main and in
-// the queue need a group each; a shared group keeps only the newest pending run
-// and cancels the rest.
+// A cancelled run shows red on main and drops a PR from the merge queue. Runs there need a
+// group each: a shared group keeps only the newest pending run.
 const root = path.resolve(__dirname, "../../..");
 const workflowsDir = path.join(root, ".github/workflows");
 

@@ -342,11 +342,7 @@ export const seedCreditNote = (
   over: SaleOverrides = {},
 ) => seedSale(db, orgId, "credit_note", over);
 
-/**
- * Unmatched mydata_transmitted sale, client 987654321, number "A 0040"
- * (normalised A40, bare 0040), 2026-03-10, EUR 124.00 with VAT 24.00, own UID
- * and MARK. Override what a test cares about.
- */
+/** Unmatched transmitted sale "A 0040": 2026-03-10, EUR 124.00 with VAT 24.00. */
 export async function saleRow(
   db: TestDb,
   orgId: string,

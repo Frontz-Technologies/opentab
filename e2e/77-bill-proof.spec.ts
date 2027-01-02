@@ -3,9 +3,7 @@ import { seedBills } from "./bills";
 import { expect, test } from "./fixtures";
 import { MAIL_PERIOD, seedMail } from "./proof-rows";
 
-// What the app decides about a payment or a supplier when a mail file becomes
-// a bill, and how a person takes it back or answers it. The rows hold what the
-// reader kept from each file.
+// The rows hold what the reader kept from each mail file.
 
 const EXPENSE_PAGE = /\/expenses\/[0-9a-f-]{36}$/;
 const INBOX = `/inbox?from=${MAIL_PERIOD.from}&to=${MAIL_PERIOD.to}`;

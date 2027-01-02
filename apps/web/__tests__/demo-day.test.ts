@@ -9,9 +9,7 @@ import { resetDemoOrg } from "../lib/demo/reset";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
-// The demo day on the document tables: populate, the reset the capability
-// uses, populate again. Only the connection is mocked; the real reports,
-// search and demo code run on the test database.
+// Only the connection is mocked; the real reports, search and demo code run on the test database.
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
 
 vi.mock("@/lib/db", async () =>

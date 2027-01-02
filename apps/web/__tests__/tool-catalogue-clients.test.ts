@@ -14,15 +14,8 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 
-// April 2026, org A, all SENT:
-//   Alpha 400 + renamed "Alpha Ltd" 200 (same contact, later date) = 600,
-//   2 invoices, with a credit note of 30: 570. The report shows the client's
-//   current name "Alpha", not the name on the last invoice.
-//   Beta 300, hostile-name client 100
-//   credit note of 50 for Gamma, who has no invoices.
-// Revenue = 1000 - 30 - 50 = 920. Gamma is listed with -50, so the clients
-// add up to 920 and otherTotal is 0. A limit that cuts Gamma off puts -50 in
-// otherTotal.
+// Alpha (also "Alpha Ltd", same contact) 600 - credit 30 = 570, Beta 300, hostile name 100,
+// Gamma only a credit of -50. Revenue 920; a limit that cuts Gamma off puts -50 in otherTotal.
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 
@@ -90,9 +83,8 @@ describe("list_top_clients", () => {
     await teardown();
   });
 
-  // Shares are of the clients with positive net revenue: 570 + 300 + 100 = 970
-  // (not the revenue total of 920, which Gamma's credit note lowers).
-  // 570 / 970 = 58.8, 300 / 970 = 30.9, 100 / 970 = 10.3. Gamma has no share.
+  // Shares are of the positive clients, 570 + 300 + 100 = 970, not of the 920 total:
+  // 58.8, 30.9, 10.3; Gamma none.
   it("takes every share of the revenue of clients with positive net revenue", async () => {
     const out = await run(APRIL);
     expect(out.total).toBe(920);
@@ -139,10 +131,8 @@ describe("list_top_clients", () => {
     expect(out.otherShare).toBe(0); // the cut-off client has no positive revenue
   });
 
-  // By hand, over 970: the top three add up to 970, so top3Share is 100
-  // whatever the limit. Cut off by the limit: limit 1 leaves 300 + 100 = 400
-  // positive (400 / 970 = 41.2) and 920 - 570 = 350 net; limit 2 leaves 100
-  // (10.3) and 920 - 870 = 50 net; limit 10 lists everyone, so 0 and 0.
+  // Over 970: top3Share is always 100. Limit 1 leaves 400 positive (41.2) and 350 net,
+  // limit 2 leaves 100 (10.3) and 50 net.
   it.each([
     [1, 350, 41.2],
     [2, 50, 10.3],

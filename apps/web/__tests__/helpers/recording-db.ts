@@ -1,10 +1,8 @@
 import type { Db } from "@opentab/db";
 
 /**
- * Wraps a db so each transaction it opens reports its calls, in order:
- * "lock" for an advisory lock, "execute" for other raw SQL, and the builder
- * name ("select", "insert", ...) for the rest. `afterLock` runs once the lock
- * statement has finished, so a test can hold a lock open.
+ * Reports each transaction's calls in order: "lock" (advisory), "execute" (raw SQL) or the
+ * builder name. `afterLock` runs after the lock statement, to hold a lock open.
  */
 export function recordingDb(
   db: Db,

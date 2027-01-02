@@ -3,16 +3,8 @@ import { test, expect, signUp } from "./fixtures";
 import { createContact } from "./helpers";
 import { draftSale } from "./sale-form";
 
-// Smoke test for /api/invoices/[id]/pdf — golden path through the
-// Gotenberg wrapper. Failure-surface coverage (timeout / retry /
-// transient-vs-deterministic classification) is in the unit test at
-// apps/web/__tests__/invoicing-pdf.test.ts.
-//
-// This spec needs a reachable Gotenberg instance. The Playwright
-// webServer config does not start one, so devs must either:
-//   1. `docker compose -f docker/docker-compose.dev.yml up -d gotenberg`
-//      and set GOTENBERG_URL=http://localhost:3100 before pnpm e2e, or
-//   2. accept that this test self-skips when Gotenberg isn't reachable.
+// PDF route smoke test; failure cases are in __tests__/invoicing-pdf.test.ts. Self-skips without
+// Gotenberg (compose `up -d gotenberg`, GOTENBERG_URL=http://localhost:3100).
 test.describe.configure({ mode: "serial" });
 
 const GOTENBERG_PROBE_URL = (

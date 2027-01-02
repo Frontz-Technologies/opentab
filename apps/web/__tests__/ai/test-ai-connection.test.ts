@@ -11,10 +11,6 @@ import {
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
-// Verifies the base URL reaches the provider, failures map to message codes
-// (never the raw message), invalid env URLs fail before any request, and roles
-// are gated.
-
 const {
   dbHolder,
   getSessionMock,

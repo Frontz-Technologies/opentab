@@ -135,9 +135,8 @@ beforeEach(async () => {
 
 describe("external invoice amounts", () => {
   it("keeps net, VAT per rate and total to the cent, and the AADE VAT as sent", async () => {
-    // Worked by hand. Category 1 (24%): 100.00 + 33.33 net, VAT 24.00 + 8.00
-    // (AADE rounded 7.9992 up; it is not recomputed). Category 2 (13%): 50.00,
-    // VAT 6.50. Category 7 (0%): 20.00. Net 203.33, VAT 38.50, total 241.83.
+    // By hand: 24% 100.00 + 33.33 net, VAT 24.00 + 8.00 (AADE rounds up, not recomputed);
+    // 13% 50.00 + 6.50; 0% 20.00. Net 203.33, VAT 38.50, total 241.83.
     const doc = issued(1, {
       lines: [
         { net: "100.00", vat: "24.00", cat: "1" },

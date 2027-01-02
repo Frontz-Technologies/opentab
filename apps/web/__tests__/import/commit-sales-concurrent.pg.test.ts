@@ -1,11 +1,6 @@
 /**
- * Two imports of one company at once on a real PostgreSQL, through the
- * capability on separate connections as opentab_app: every document and every
- * new contact is saved exactly once, and two files that name the same new
- * clients in opposite order do not deadlock. A third connection holds the first
- * document of each call until both calls wait, so the overlap is forced. Runs
- * only with TENANCY_PG=1 and DATABASE_URL naming a migrated database owned by a
- * superuser; CI fails the file when TENANCY_PG is missing.
+ * Two imports of one company at once save every document and contact exactly once, without
+ * deadlock. Real PostgreSQL only (TENANCY_PG=1), overlap forced by a third connection.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

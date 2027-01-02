@@ -3,9 +3,7 @@ import { expect, test } from "./fixtures";
 import { createContact } from "./helpers";
 import { seedEmailProposal, storedEmail } from "./proposal-rows";
 
-// The approvals page. No app can write yet, so this spec starts from stored
-// proposals. A suggestion of an app cannot be approved before apps may write,
-// so approving is covered with a chat proposal opened by id.
+// No app can write yet, so stored proposals are seeded; approving is covered with a chat one.
 
 const APP = "https://e2e-approvals.example.test/client.json";
 

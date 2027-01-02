@@ -57,11 +57,7 @@ import { createFlag } from "@/lib/inbox/create-flag";
 import { resolveInboxFlag } from "@/app/(app)/documents/actions";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
-/**
- * Covers "not a duplicate" and "Create expense" on stored rows via resolveFlag
- * and createBillFromRecord. Rows carry no booked VAT, so the default
- * draft links without a VAT check.
- */
+// Rows carry no booked VAT, so the default draft links without a VAT check.
 describe("not a duplicate, create expense (engine)", () => {
   let teardown: () => Promise<void>;
   let n = 0;

@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Receipt extraction and import matching pass the configured base URL to the
-// provider; capability lookup learns about custom endpoints. Provider calls
-// mocked.
-
 const mocks = vi.hoisted(() => ({
   createAiProvider: vi.fn(),
   modelCapabilities: vi.fn(),

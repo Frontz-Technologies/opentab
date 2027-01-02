@@ -1,8 +1,4 @@
-/**
- * The sale capabilities (invoice, credit note, debit note, proforma) as
- * opentab_app with two organisations: money, credits, due dates, one-step
- * create and issue, inputs, roles, history. Every figure is worked out by hand.
- */
+// The sale capabilities as opentab_app with two organisations. Every figure is worked out by hand.
 import {
   afterAll,
   afterEach,

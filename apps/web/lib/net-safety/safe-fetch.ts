@@ -40,11 +40,11 @@ export interface SafeFetchOptions {
    * first URL and each redirect hop, before DNS lookup or connect. Unset: any.
    */
   allowedPorts?: readonly number[];
+  // eslint-disable-next-line opentab-comments/max-comment-lines -- security: who may set the outbound allowlist and what it never allows
   /**
-   * Http and private or loopback for exact OUTBOUND_ALLOWED_HOSTS entries only;
-   * never metadata or link-local. Set from deployment config only, never from
-   * user, mail or provider input. A redirect into a listed host needs the
-   * previous hop listed too.
+   * Http, private and loopback for exact OUTBOUND_ALLOWED_HOSTS entries; never metadata or
+   * link-local. Set from deployment config only, never from user, mail or provider input.
+   * A redirect into a listed host needs the previous hop listed too.
    */
   allowListedHosts?: boolean;
   /**

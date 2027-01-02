@@ -3,11 +3,8 @@ import { randomUUID } from "node:crypto";
 import { goReady } from "./fixtures";
 
 /**
- * Run tag source for seeded row numbers (see seed.ts). Specs get their users
- * from the `account` fixture in ./fixtures, never from this one.
- *
- * `email` uses `OPENTAB_E2E_RUN_ID`, which Playwright's config generates once
- * per invocation. A local fallback UUID is used if it is unset.
+ * Run tag for seeded rows (see seed.ts) from `OPENTAB_E2E_RUN_ID`, else a local UUID.
+ * Specs get their users from the `account` fixture, never from here.
  */
 const RUN_ID = process.env.OPENTAB_E2E_RUN_ID ?? randomUUID().slice(0, 8);
 export const TEST_USER = {
@@ -21,14 +18,8 @@ export const businessToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Athens" }).format();
 
 /**
- * POST to a Better Auth endpoint, waiting out its built-in rate limit.
- * The production build throttles sign-in/sign-up (about 3 calls per 10 s per
- * IP), and the suite signs in once per spec file from one IP, so a 429 is
- * expected under load. Honour `x-retry-after` and retry.
- *
- * Better Auth validates the `Origin` header whenever the request carries a
- * cookie. Right after sign-up the session cookie is already stored, so the
- * next sign-in POST got a 403 without it. Always send the app origin.
+ * POST to Better Auth, waiting out its rate limit (`x-retry-after`). Always send `Origin`:
+ * with a cookie Better Auth checks it and answers 403 without.
  */
 export async function postAuth(
   page: Page,
@@ -48,11 +39,7 @@ export async function postAuth(
   return response;
 }
 
-/**
- * Open a Radix `Select` (shadcn) via its trigger and pick an option.
- * The trigger is a `role="combobox"` button; the options render in a
- * portal as `role="option"`. Native `<select>` helpers do not work here.
- */
+/** Picks an option of a Radix `Select`: native `<select>` helpers do not work. */
 export async function chooseSelectOption(
   page: Page,
   trigger: Locator,
@@ -68,11 +55,7 @@ export async function chooseSelectOption(
     .click();
 }
 
-/**
- * Create a contact through `/contacts/new`. The form defaults to
- * type=client / classification=business, so only a non-default type needs
- * a click. Type and classification are selects with hidden inputs.
- */
+/** Creates a contact at `/contacts/new`; only a non-default type needs a click. */
 export async function createContact(
   page: Page,
   opts: {
@@ -141,10 +124,8 @@ export const RECEIPT_PNG = Buffer.from(
 );
 
 /**
- * Make the receipt upload on /expenses/new return `data` as its extraction,
- * so no AI provider is called. The real upload still runs (attachment
- * metadata stays real); only `"extractedData":null` is swapped. The e2e
- * stack has no AI key, which is why the real response carries `null`.
+ * The receipt upload returns `data` as extraction, so no AI provider is called.
+ * The upload itself is real; only `"extractedData":null` is swapped.
  */
 export async function mockReceiptExtraction(
   page: Page,
@@ -186,9 +167,7 @@ export async function mockReceiptExtraction(
   await page.route((url) => url.pathname === "/expenses/new", handler);
 }
 
-// The chat needs the assistant switched on and a key stored for the org. The
-// model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
-// the key is never sent anywhere.
+// The model is the scripted mock, so the stored key is never sent anywhere.
 export async function saveDummyAiKey(page: Page) {
   await goReady(page, "/settings/integrations/ai");
   // "Enable AI assistant". The settings layout renders the form twice (desktop
@@ -199,11 +178,7 @@ export async function saveDummyAiKey(page: Page) {
   await expect(page.getByText("Settings saved.")).toBeVisible();
 }
 
-/**
- * Fails when the page scrolls sideways at the current viewport. Pass locators
- * (money cells, table cells) to also require their boxes to sit inside the
- * viewport width.
- */
+/** Fails on sideways page scroll, or when a passed locator's box leaves the viewport. */
 export async function expectNoHorizontalOverflow(
   page: Page,
   ...clipChecks: Locator[]

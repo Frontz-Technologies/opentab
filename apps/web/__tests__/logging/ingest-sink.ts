@@ -1,11 +1,5 @@
-// Local stand-in for an error-tracker ingest endpoint, for manual checks of
-// remote log forwarding. It listens on localhost only and records every
-// envelope item it receives.
-//
-//   pnpm exec tsx __tests__/logging/ingest-sink.ts --port 8999 --out items.jsonl
-//   SENTRY_DSN=http://public@127.0.0.1:8999/1 LOG_FORWARD_LEVEL=info pnpm dev
-//
-// `--hang` accepts every request and never answers, to test bounded shutdown.
+// Local error-tracker stand-in (localhost only): `tsx __tests__/logging/ingest-sink.ts --port 8999
+// --out items.jsonl`, app with SENTRY_DSN=http://public@127.0.0.1:8999/1; `--hang` never answers.
 import { createServer, type Server } from "node:http";
 import { appendFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";

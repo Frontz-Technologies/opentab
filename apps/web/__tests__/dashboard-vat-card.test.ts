@@ -67,10 +67,7 @@ import { getVatPosition, resolveReclaimsVat } from "@/lib/reports";
 import { loadVatCardData } from "@/lib/capabilities/areas/dashboard-vat-card";
 import { seedBill } from "./helpers/purchase-view";
 
-// VAT by month (net = output minus input):
-//   December 2026: sales 12            -> 12
-//   June 2026:     sales 240, buy 24   -> 216
-//   July 2026:     sales 50            -> 50
+// VAT by month (output minus input): Dec 2026 12, June 2026 240 - 24 = 216, July 2026 50.
 describe("the dashboard's VAT card", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

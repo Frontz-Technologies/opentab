@@ -3,10 +3,8 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-// `postgres` is a dependency of packages/db, not of the root. It ships as
-// ESM, so require() returns the module namespace: take its default export.
-// No `import.meta`: Playwright compiles this file to CJS, and `import.meta`
-// makes Node load it as ESM ("exports is not defined").
+// `postgres` is an ESM dependency of packages/db: take require()'s default export.
+// No `import.meta`: Playwright compiles to CJS, and it would load the file as ESM.
 function loadPostgres(rootDir: string) {
   const mod = createRequire(path.join(rootDir, "packages/db/package.json"))(
     "postgres",
@@ -15,10 +13,8 @@ function loadPostgres(rootDir: string) {
 }
 
 /**
- * Creates the local e2e database if missing and applies the migrations to it.
- * `E2E_DATABASE_URL` is set by playwright.config.ts for local runs only, so
- * CI (which has its own service DB) skips this. Only touches the
- * `opentab_e2e` database: it refuses any other name.
+ * Creates and migrates the local `opentab_e2e` database and refuses any other name.
+ * CI has its own database and skips this (`E2E_DATABASE_URL` is local only).
  */
 async function prepareLocalDatabase(
   url: string,
@@ -49,19 +45,8 @@ async function prepareLocalDatabase(
 }
 
 /**
- * Warm Next.js dev-mode routes before any spec runs.
- *
- * `next dev` compiles each route on first hit; a cold `/login` or
- * `/api/auth/sign-in/email` compile commonly exceeds 45 s on the
- * Colima dev VM. Playwright has no awareness of compile state, so
- * `e2e/01-auth.spec.ts`'s first `page.goto("/login")` times out, and
- * every downstream spec's `beforeAll` cascades (`registerTestUser` /
- * `loginTestUser` hit cold auth endpoints and fail).
- *
- * This setup fires throwaway requests at each cold route so Next has
- * compiled them before any test runs. We do not care whether the
- * requests succeed — dummy POST payloads will fail auth validation
- * and that is fine; only the compile is needed.
+ * `next dev` compiles a route on first hit, which can pass 45 s and time out the first specs.
+ * Warm them with throwaway requests; failures of dummy payloads do not matter.
  */
 const WARMUP_ROUTES: Array<{
   method: "GET" | "POST";
@@ -71,10 +56,7 @@ const WARMUP_ROUTES: Array<{
   { method: "GET", path: "/login" },
   { method: "GET", path: "/register" },
   { method: "GET", path: "/dashboard" },
-  // Auth-gated routes that specs navigate to after login. Cold-compile
-  // on first visit otherwise lands inside a spec's test body and blows
-  // the test timeout. Unauthenticated GETs get redirected to /login,
-  // which is fine — middleware + the page component still compile.
+  // Signed-in routes too: unauthenticated GETs redirect to /login but still compile them.
   { method: "GET", path: "/inbox" },
   { method: "GET", path: "/products" },
   { method: "GET", path: "/contacts" },
@@ -121,11 +103,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
         await ctx.post(r.path, { data: r.data });
       }
     } catch (err) {
-      // Auth-validation failures on dummy payloads (400/422) are
-      // expected and swallowed silently — the HTTP call already forced
-      // Next.js to compile the route, which is all we need. Log
-      // anything else (connection refused, DNS failure, timeout) so a
-      // real misconfiguration doesn't fail quietly.
+      // 4xx on dummy payloads is expected; log anything else, such as a refused connection.
       const msg = err instanceof Error ? err.message : String(err);
       if (!/\b(40\d|41\d|42\d)\b/.test(msg)) {
         console.warn(

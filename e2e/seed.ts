@@ -7,14 +7,8 @@ import { TEST_USER } from "./helpers";
 import { seedItemFile } from "./item-file";
 
 /**
- * Test data for specs that need rows the UI cannot create (documents found
- * in a tax-authority source, open flags). Plain SQL against the database the
- * app under test uses. It lives under `e2e/`, is never imported by the app
- * and ships in no bundle.
- *
- * Guard: it refuses to run unless the database host is local and the run is
- * either a local Playwright run (`E2E_DATABASE_URL`) or CI (`CI` is set and
- * `DATABASE_URL` is the workflow's service database).
+ * Seeds rows the UI cannot create, by SQL; never imported by the app. Refuses unless the host
+ * is local and it is a local Playwright run (`E2E_DATABASE_URL`) or CI's service database.
  */
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -96,11 +90,7 @@ async function deleteBillsBetween(
   );
 }
 
-/**
- * Inserts the documents-page rows for a user's organisation (the shared e2e
- * user's by default). Call it after the user is registered. Reruns never collide: every number carries
- * the run tag, and earlier seeded rows are removed first.
- */
+/** Documents-page rows for a user's organisation; call after registering. Safe to rerun. */
 export async function seedDocuments(email: string): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
@@ -552,11 +542,7 @@ export const UNREAD_FILES = {
   waitingAi: `scan-${tag}-ai.pdf`,
 };
 
-/**
- * Three stored mail files with no amount: one that could not be read, one
- * still being read and one waiting for AI. They carry no document date, only
- * the mail date, so the page must place them by that day.
- */
+/** Three mail files without amount or document date, so the page places them by mail date. */
 export async function seedUnreadMail(email: string): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
@@ -685,11 +671,7 @@ export async function setTestOrgCountry(
   await sql`UPDATE organisation SET country_code = ${countryCode} WHERE id = ${orgId}`;
 }
 
-/**
- * Where the app under test reads stored files: UPLOADS_DIR, else `uploads`
- * in the web app's working directory (CI and the local Playwright server both
- * start it from `apps/web`).
- */
+/** Where the app under test reads files: UPLOADS_DIR, else apps/web/uploads. */
 function uploadsDir(): string {
   return path.resolve(
     process.env.UPLOADS_DIR || path.join(__dirname, "../apps/web/uploads"),

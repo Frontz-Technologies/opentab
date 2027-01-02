@@ -292,11 +292,8 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
   });
 
   it("holds for mixed rates, inclusive prices, foreign currency and reverse charge", async () => {
-    // 24%: net 100, VAT 24. 13%: net 100, VAT 13. 0% (reverse charge): 100.
-    // Inclusive 6% line of 25.93: net 24.46, VAT 1.47 (total stays 25.93).
-    // USD at 0.9: net 50, VAT 12 -> 62 USD; counts 45 net in base currency.
-    // subtotal is left at its 0.00 default on purpose: only
-    // total - tax_amount may be read.
+    // 24%: 100 + 24. 13%: 100 + 13. 0%: 100. Inclusive 6% of 25.93: 24.46 + 1.47. USD 62 at 0.9: net 45.
+    // subtotal stays 0.00 on purpose: only total - tax_amount may be read.
     await invoice({ status: SALE.SENT, total: "124.00", tax: "24.00" });
     await invoice({ status: SALE.PAID, total: "113.00", tax: "13.00" });
     await invoice({ status: SALE.PUBLISHED, total: "100.00", tax: "0.00" });

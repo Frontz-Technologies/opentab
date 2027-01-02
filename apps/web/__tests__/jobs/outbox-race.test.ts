@@ -1,8 +1,4 @@
-/**
- * Race checks for the outbox drain. Need real PostgreSQL (PGlite has one
- * connection); run via scripts/documents-race.sh, with DOCUMENTS_RACE=1 and
- * DATABASE_URL pointing at a database with the schema applied.
- */
+/** The outbox drain. Real PostgreSQL only: scripts/documents-race.sh (DOCUMENTS_RACE=1). */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";

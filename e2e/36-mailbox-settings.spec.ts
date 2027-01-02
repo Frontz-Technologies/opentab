@@ -2,10 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
-// The mailbox settings page, with no mail server. CI runs a real worker, so
-// the spec never saves an account that is switched on and never presses Test
-// connection with a host that would be contacted: a public IP literal needs
-// no DNS, and the account stays paused until it is disconnected.
+// CI runs a real worker: never save a switched-on account or test a contacted host.
+// A public IP literal needs no DNS, and the account stays paused.
 
 test.describe.configure({ mode: "serial" });
 

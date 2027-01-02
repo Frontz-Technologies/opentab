@@ -12,9 +12,7 @@ import { testOrg } from "@opentab/db/test-utils";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
 
-// The connection mocks only: the test database stands in for the pool, and the
-// tenant scope runs on it. Nothing else is mocked — the capabilities, the
-// books and the reports are the real ones.
+// Only the connection is mocked: capabilities, books and reports are the real ones.
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );

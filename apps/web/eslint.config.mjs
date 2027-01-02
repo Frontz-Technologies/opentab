@@ -93,9 +93,7 @@ const eslintConfig = [
     ignores: ["__tests__/**", "e2e/**"],
     rules: { "opentab-env/env-in-turbo-passthrough": "error" },
   },
-  // ============================================================
-  // Deep-module boundary enforcement (#291) — eslint-plugin-boundaries v6
-  // ============================================================
+  // Deep-module boundaries (eslint-plugin-boundaries).
   {
     // Registered twice, so the layer rule keeps its own severity and options.
     plugins: { boundaries, layers: boundaries },
@@ -286,6 +284,17 @@ const eslintConfig = [
         ...realDateSelectors,
       ],
     },
+  },
+  // See docs/CONVENTIONS.md "Comment hygiene".
+  {
+    plugins: {
+      "opentab-comments": {
+        rules: {
+          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
+        },
+      },
+    },
+    rules: { "opentab-comments/max-comment-lines": "error" },
   },
   // "use server" files export async functions only. See the
   // adding-feature-page skill.

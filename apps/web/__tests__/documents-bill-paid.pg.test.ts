@@ -1,8 +1,6 @@
 /**
- * Races around the automatic payment on a real PostgreSQL: a mailed receipt and
- * a card record of one purchase, Undo next to a link that raises a doubt, and a
- * CSV import next to the sync. Needs more than PGlite's one connection, so it
- * runs only with TENANCY_PG=1 (see documents-bill-race.pg).
+ * Races around the automatic payment: receipt and card record, Undo, CSV import beside the sync.
+ * Real PostgreSQL only (TENANCY_PG=1, see documents-bill-race.pg).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";

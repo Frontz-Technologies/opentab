@@ -33,9 +33,8 @@ vi.mock("@/components/import/upload-dropzone", () => ({
 vi.mock("@/components/import/review-list", () => ({ ReviewList: () => null }));
 
 import { ImportWizard } from "@/app/(app)/import/[entity]/import-wizard";
-// The wizard loads these two after the upload. Loaded here first: the first load
-// compiles them, which on a busy machine takes longer than a test waits for the
-// review step.
+// Loaded before the test: the first compile on a busy machine takes longer than the wait
+// for the review step.
 import "@/lib/import/core/mapper";
 import "@/lib/import/importers";
 

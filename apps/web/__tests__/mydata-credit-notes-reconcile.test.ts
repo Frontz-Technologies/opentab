@@ -117,11 +117,7 @@ const sourceRows = () =>
   db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-/**
- * "Not a duplicate" only exists on a possible_duplicate card; a credit note of
- * other values is an amount_mismatch. Turn the card into a possible_duplicate
- * with reason no_tax_id.
- */
+/** "Not a duplicate" exists only on possible_duplicate, so the card is turned into one. */
 async function asDuplicate(flagId: string) {
   await db()
     .update(documentFlags)

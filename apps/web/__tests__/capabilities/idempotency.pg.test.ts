@@ -1,8 +1,6 @@
 /**
- * Two calls with one key at the same moment, on two connections as
- * opentab_app, in each phase: prepare, handler, hooks. PGlite has one
- * connection, so these run only against real PostgreSQL (TENANCY_PG=1, see
- * tenancy.pg.test.ts); CI fails them there when TENANCY_PG is missing.
+ * Two calls with one key at once, in each phase: prepare, handler, hooks.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

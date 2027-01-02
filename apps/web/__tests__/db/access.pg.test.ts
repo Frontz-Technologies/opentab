@@ -1,8 +1,6 @@
 /**
- * The rights script on a real PostgreSQL, through postgres.js (what db-sync uses). Runs only
- * when TENANCY_PG=1 and DATABASE_URL names a database owned by a superuser; CI runs it in the
- * "Real Postgres tests" step. It works in a database of its own, so the shared one is not
- * touched, and logs in as members of the real roles.
+ * The rights script through postgres.js, as db-sync runs it, in a database of its own and
+ * as members of the real roles. Runs only with TENANCY_PG=1 and a superuser DATABASE_URL.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

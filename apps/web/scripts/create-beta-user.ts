@@ -1,9 +1,6 @@
 /**
- * Provisions a closed-beta user and mails the reset URL (printed without SMTP).
- * From apps/web, with DATABASE_URL and APP_URL set:
- *
- * pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts
- *   <email> "<full name>" <country code> <currency> ["<org name>"]
+ * Creates a closed-beta user and mails the reset URL (prints it without SMTP). In apps/web:
+ * pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" <country code> <currency> ["<org name>"]
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });

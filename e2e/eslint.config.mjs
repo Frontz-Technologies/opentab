@@ -1,10 +1,5 @@
-// Lint for e2e/. Run with `pnpm lint:e2e` (it borrows the eslint install and
-// TypeScript parser of apps/web; the root has neither).
-//
-// Specs take `test` from ./fixtures, so each test gets its own account and
-// waits for hydration. Importing `test` from "@playwright/test" is an error,
-// and so is `page.goto` / `page.reload`: a fill right after them can reach a
-// page that has not hydrated yet.
+// Lint for e2e/ (`pnpm lint:e2e`), with the ESLint and parser of apps/web; the root has neither.
+// Specs must use `test` and hydration-safe navigation from ./fixtures.
 import { createRequire } from "node:module";
 
 const require = createRequire(
@@ -19,6 +14,16 @@ const LEGACY_SPECS = ["fixtures.ts"];
 
 export default [
   { ...tsParser, files: ["**/*.ts"] },
+  {
+    plugins: {
+      "opentab-comments": {
+        rules: {
+          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
+        },
+      },
+    },
+    rules: { "opentab-comments/max-comment-lines": "error" },
+  },
   {
     files: ["**/*.ts"],
     rules: {

@@ -2,9 +2,8 @@ import net from "node:net";
 import { afterEach } from "vitest";
 
 /**
- * A unit test never reaches a real host: a connection to anything but this
- * machine is cut, and the test that opened it fails, also when the code under
- * test swallows the error. Mock the client or the fetch instead.
+ * A unit test never reaches a real host: such a connection is cut and fails its test,
+ * even when the code swallows the error. Mock the client or fetch.
  */
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|::1|0\.0\.0\.0)$/;
 const blocked: string[] = [];

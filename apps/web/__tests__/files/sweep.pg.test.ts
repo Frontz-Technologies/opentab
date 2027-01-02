@@ -1,7 +1,6 @@
 /**
- * The file sweep beside a writer, on a real PostgreSQL (PGlite has one
- * connection). One side holds its transaction open, so the order is stated and
- * not left to timing. Runs only with TENANCY_PG=1 (see documents-bill-race.pg).
+ * The file sweep beside a writer, one side held open so the order is not left to timing.
+ * Real PostgreSQL only (TENANCY_PG=1, see documents-bill-race.pg).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";

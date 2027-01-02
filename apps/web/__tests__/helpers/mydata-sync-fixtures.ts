@@ -12,9 +12,8 @@ interface LineSpec {
   cat?: string;
 }
 
-// Every test that uses these fixtures runs on this day, so none depends on the real date.
-// The day stands still, also for PGlite, which reads the same clock; timers and a real PostgreSQL
-// keep running. Measure a duration with performance.now().
+// A fixed day for every test using these fixtures, also in PGlite. Timers and a real PostgreSQL
+// keep running: measure durations with performance.now().
 vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
 
 /** Default issue date: in the past, because nothing pays a record by itself for a future date. */
@@ -149,11 +148,7 @@ export const token = (n: number) => ({
   nextRowKey: `rk${n}`,
 });
 
-/**
- * Makes the database refuse the row of one MARK: a record that fails before
- * anything is stored, for a reason its content does not explain. Returns the
- * way back.
- */
+/** Makes the database refuse the row of one MARK. Returns the way back. */
 export async function refuseStoring(db: Db, mark: string) {
   await db.execute(
     sql.raw(`create or replace function refuse_row() returns trigger

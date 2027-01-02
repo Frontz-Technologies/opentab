@@ -4,9 +4,8 @@ import { EU_COUNTRY_CODES } from "@/lib/geo";
 import { readableTaxSql } from "./tax-id-sql";
 
 /**
- * One key per tax ID, own country bare; keying twice changes nothing.
- * Unreadable text stays as written and never matches: check `hasTaxId`. Keep in
- * step with its SQL, `documentTaxIdKeySql`.
+ * One key per tax ID, own country bare, idempotent. Unreadable text stays and never matches:
+ * check `hasTaxId`. Keep in step with its SQL, `documentTaxIdKeySql`.
  */
 export function documentTaxIdKey(
   raw: string,

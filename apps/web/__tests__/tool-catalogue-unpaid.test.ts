@@ -20,17 +20,8 @@ import {
 const TODAY = "2026-07-15";
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 
-// Today is 2026-07-15 (UTC). Unpaid invoices of org A, in due-date order:
-//   P5 USD 1000 at 0.9, due 04-01 (105 days late)  -> 900, over_90
-//   P4 SENT total 500, balance 150, due 05-01 (75 days) -> 150, 61_90
-//   P1 100, due 07-14 (1 day)                      -> 100, 1_30
-//   P2 200, due today                              -> not_due
-//   P3 300, due 07-16, hostile client name         -> not_due
-//   P6 400, no due date                            -> no_due_date
-//   P7 PUBLISHED 999, due 01-01 (195 days late)    -> 999, over_90
-// Total 3049, overdue 2149 (4 invoices). A published invoice is a real
-// receivable (gross, VAT included). Draft, cancelled and paid (balance 0)
-// invoices are not unpaid.
+// Today is 2026-07-15. Total 3049, overdue 2149 (4 invoices); USD 1000 at 0.9 is 900.
+// A published invoice is a receivable (gross); draft, cancelled and paid ones are not.
 describe("list_unpaid_invoices", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

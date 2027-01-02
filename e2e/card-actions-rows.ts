@@ -24,11 +24,7 @@ export const ACTION_CARDS = {
   fileName: "act-card-record.pdf",
 };
 
-/**
- * Seeds two Inbox cards for the user's organisation: an amount mismatch
- * between the user's bill (100,00) and a received record (130,00), and a
- * possible duplicate of a sale record that has no number. Returns the bill id.
- */
+/** Seeds an amount mismatch (100.00 vs 130.00) and a duplicate sale without number; returns the bill id. */
 export async function seedActionCards(email: string): Promise<string> {
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });

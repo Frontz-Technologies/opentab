@@ -43,13 +43,8 @@ import {
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { seedBill } from "./helpers/purchase-view";
 
-// April 2026 (today is 2026-07-15), VAT reclaimed (net amounts):
-//   Software: 04-01 124 (VAT 24) -> 100, 04-30 62 (VAT 12) -> 50      = 150
-//   Travel:   04-15 100 (VAT 0) -> 100, 04-20 USD 100 at 0.9 -> 90    = 190
-//   no category: 04-10 248 (VAT 48) -> 200
-//   total 540 over 5 expenses; gross 186 + 190 + 248 = 624.
-// Outside: 03-31 and 05-01, org B. One year earlier (net): Software 50 on
-// 2025-04-10, Meals 30 on 2025-04-12 (a category with no spend this year).
+// April net: Software 150, Travel 190 (USD 100 at 0.9 = 90), no category 200; total 540, gross 624.
+// A year earlier: Software 50, Meals 30. Today is 2026-07-15.
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 
 describe("get_expense_breakdown", () => {

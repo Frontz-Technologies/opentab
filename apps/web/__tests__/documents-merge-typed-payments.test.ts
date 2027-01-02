@@ -1,8 +1,4 @@
-/**
- * "Same document" on two bills a person paid by hand voids one of the two
- * payments: the card says which, and the merge waits for a confirmation. Both
- * bills are net 100.00 at 24%, payable 124.00, paid on 10 and 15 March.
- */
+// Both bills are net 100.00 at 24%, payable 124.00, paid on 10 and 15 March.
 import {
   afterAll,
   beforeAll,

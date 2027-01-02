@@ -1,9 +1,4 @@
-/**
- * Voiding an invoice that was sent: the cancel is queued in the same
- * transaction, and `get` shows what is known about each copy. As opentab_app
- * with two organisations. No tax authority is contacted: rows are written by
- * hand and nothing here calls an integration.
- */
+// No tax authority is contacted: submission rows are written by hand.
 import {
   afterAll,
   afterEach,

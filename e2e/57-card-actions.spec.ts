@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures";
 import { ACTION_CARDS, seedActionCards } from "./card-actions-rows";
 
-// Inbox cards show only the buttons that work. "Keep mine" attaches the
-// record and leaves the user's expense as it is; a sale card only says "Mark
-// as done".
-
 test("keep mine clears the card and leaves the expense; a sale card has one button", async ({
   page,
   account,

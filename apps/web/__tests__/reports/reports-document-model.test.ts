@@ -15,10 +15,8 @@ import { expected, payableOf, resolveCredit, vatOf } from "./business-model";
 import { credits, put } from "./doc-put";
 import { createOrg } from "./seed-business";
 
-// A seeded random business with stamp duty, fees, debit notes, a credit over two
-// invoices, near-full credits and documents without a contact, written into `document`
-// and read back by every reader as opentab_app. The expected figures come from the plain
-// TypeScript model in business-model.ts. Two organisations per seed, each checked.
+// A seeded random business read back by every reader as opentab_app; expected figures come from
+// the plain model in business-model.ts. Two organisations per seed.
 
 const D = (s: string) => new Date(`${s}T00:00:00Z`);
 const RANGES = [

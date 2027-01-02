@@ -23,12 +23,7 @@ export const SUGGESTION = {
   fileName: "suggestion-record.pdf",
 };
 
-/**
- * Seeds one "Possibly the same as" card for the user's organisation: an older
- * bill, a draft booked from a record with no number (the record is linked
- * to it and its file is on it) and the card. `tag` keeps two seeds apart.
- * Returns the draft's and the older bill's numbers.
- */
+/** One "Possibly the same as" card: older bill, unnumbered draft with file. Returns both numbers. */
 export async function seedSuggestion(
   email: string,
   tag: string,

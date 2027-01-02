@@ -1,10 +1,6 @@
 /**
- * Pooled-connection checks for the tenant transaction. PGlite has one
- * connection, so these need real PostgreSQL: they run only when TENANCY_PG=1
- * and DATABASE_URL names a migrated database owned by a superuser. CI runs
- * them in their own step, and fails them there when TENANCY_PG is missing.
- * The run logs in as a temporary member of the runtime role; the role itself
- * is never altered.
+ * Pooled-connection checks of the tenant transaction. Real PostgreSQL only: TENANCY_PG=1 and a
+ * superuser DATABASE_URL (own CI step). Logs in as a temporary member of the runtime role.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -318,9 +314,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     expect(r.written).toBe(1);
   });
 
-  // A nested query that hit an SQL error fails the whole command, even when
-  // its handler swallowed the error: a nested write is refused (25006) and
-  // nothing is written.
+  // The command fails even when the handler swallows the nested error (25006).
   it("refuses a write in a nested read and fails the command loudly", async () => {
     const r = await nestedScenario(true);
     expect(r.nestedCode).toBe("25006");

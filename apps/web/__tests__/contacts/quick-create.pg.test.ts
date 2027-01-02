@@ -1,8 +1,6 @@
 /**
- * Two quick creates of one supplier tax ID at the same moment, on two
- * connections: one contact comes out, and both calls return it. PGlite has one
- * connection, so this runs only against real PostgreSQL (TENANCY_PG=1, see
- * tenancy.pg.test.ts); CI fails it there when TENANCY_PG is missing.
+ * Two quick creates of one supplier tax ID make one contact, returned to both.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -115,9 +113,8 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
 
   describe("a writer that meets one holding the tax ID lock", () => {
     /**
-     * Holds the lock of a tax ID in an open transaction, starts `run`, checks
-     * that it waits, then makes the contact in the holder and commits: `run`
-     * must find that contact and make none of its own.
+     * Holds a tax ID lock, waits until `run` blocks on it, then creates the contact and commits:
+     * `run` must return that contact and make none.
      */
     async function overlapped<T>(
       vat: string,

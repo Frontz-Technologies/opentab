@@ -3,13 +3,7 @@ import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact } from "./helpers";
 import { draftSale, publishDraft } from "./sale-form";
 
-// Smoke test for the invoice-number-deferred-to-publish behaviour.
-// Failure-surface coverage (idempotency + concurrent-publish race
-// safety) is in the unit test at:
-//   apps/web/__tests__/invoicing-assign-number.test.ts
-// This spec exercises the full Server-Action flow through the UI:
-// create draft → assert no number cell → publish → assert number
-// assigned and the chip flipped from DRAFT to PUBLISHED.
+// Concurrent publish and idempotency: __tests__/invoicing-assign-number.test.ts.
 test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice number deferral", () => {

@@ -1,7 +1,6 @@
 /**
- * Mailbox and sync ingests beside other writers of their organisation, on a
- * real PostgreSQL: the bytes are stored before the organisation's turn. Runs
- * only with TENANCY_PG=1 (see documents-bill-race.pg).
+ * Mailbox and sync ingests beside other writers; bytes are stored before the organisation's turn.
+ * Real PostgreSQL only (TENANCY_PG=1, see documents-bill-race.pg).
  */
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";

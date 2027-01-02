@@ -1,10 +1,8 @@
 import type { TestDatabase } from "@opentab/db/test-utils";
 
 /**
- * The test database seen as the system role: every statement a lookup runs is
- * executed as `opentab_system`, so a missing grant fails here and not in
- * production. The role is set for the statement only, so seeding as the owner
- * still works around it. Use it as `systemDb: () => systemRoleDb(db)`.
+ * Runs each statement as `opentab_system`, so a missing grant fails here, not in production.
+ * Seeding as the owner still works around it. Use: `systemDb: () => systemRoleDb(db)`.
  */
 export function systemRoleDb(db: TestDatabase): TestDatabase {
   // Straight on the client, so a test that spies on `db.execute` sees only its own calls.

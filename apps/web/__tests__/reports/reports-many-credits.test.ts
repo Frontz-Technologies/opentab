@@ -5,9 +5,8 @@ import { asApp } from "../books/writer-fixtures";
 import { credits, put } from "./doc-put";
 import { createOrg } from "./seed-business";
 
-// 500 credits on one void invoice, no table statistics (no ANALYZE here). The void invoice
-// is 100.00 and the credits add up to 50.00 (500 x 0.10), so it is not covered: neither it
-// nor any of its credits counts. Revenue is 0 with count 0, and the reader must stay fast.
+// Void invoice 100.00, 500 credits of 0.10: 50.00 does not cover it, so neither it nor any
+// credit counts. The reader must stay fast without table statistics.
 
 const S = new Date("2026-01-01T00:00:00Z");
 const E = new Date("2026-12-31T00:00:00Z");

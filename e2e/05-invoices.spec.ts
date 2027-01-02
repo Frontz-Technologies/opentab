@@ -280,9 +280,7 @@ test.describe("Invoices", () => {
     expect(toggleText?.trim()).toMatch(
       /^(Prices include VAT|Οι τιμές περιλαμβάνουν ΦΠΑ|Los precios incluyen IVA)$/,
     );
-    // The toggle must NOT live in the form's top section near the currency selector.
-    // Verify it sits inside the same scrollable region as the line-items table by
-    // confirming it's vertically below the line-items heading.
+    // The toggle sits with the line items, below their heading, not by the currency selector.
     const itemsHeading = page
       .getByRole("heading", { level: 2 })
       .filter({ hasText: /items|προϊόντα|líneas/i })

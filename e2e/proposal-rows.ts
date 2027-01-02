@@ -16,11 +16,7 @@ function databaseUrl(): string {
   return url;
 }
 
-/**
- * Stores an open proposal to change the e-mail of the user's contact, as the
- * assistant's gate would: the input as sent and the diff a dry run gives.
- * Returns the proposal id. No app can write yet, so a spec cannot ask for one.
- */
+/** Stores an open e-mail change proposal as the assistant's gate would; no app can write yet. */
 export async function seedEmailProposal(
   email: string,
   company: string,

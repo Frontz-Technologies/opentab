@@ -1,6 +1,4 @@
-// Dashboard widgets from the tool catalogue: revenue year to date and unpaid
-// invoices, and "Ask about this" opening the chat with a question that is not
-// sent. The server answers from a scripted mock model, so no key is real.
+// "Ask about this" opens the chat with the question unsent. The model is a scripted mock.
 import type { Account } from "./fixtures";
 import { expect, goReady, reloadHydrated, test } from "./fixtures";
 import { chooseSelectOption, createContact, saveDummyAiKey } from "./helpers";
@@ -70,9 +68,7 @@ test("a new account sees why there is no tax figure, and its VAT", async ({
   ).toHaveText(/48[.,]00/);
 });
 
-// A Greek tax number sets the country and unlocks the tax profile, which
-// shows after a save and a reload. VAT is set to registered, so the VAT tool
-// does not fall back to "detected from your invoices".
+// VAT is set to registered, so the VAT tool does not fall back to "detected from your invoices".
 async function seedGreekFreelancer(page: Page) {
   await goReady(page, "/settings/organisation");
   const taxId = page.locator('input[name="taxId"]:visible');

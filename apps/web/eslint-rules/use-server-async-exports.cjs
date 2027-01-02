@@ -69,9 +69,7 @@ module.exports = {
               data: { name: decl.id ? decl.id.name : "default" },
             });
           }
-          // TS interfaces / type aliases / enums: not runtime function exports
-          // the directive cares about; typescript-eslint marks types with
-          // exportKind "type" above.
+          // Types, interfaces and enums are not runtime exports; type aliases have exportKind "type".
           return;
         }
 

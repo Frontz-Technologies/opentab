@@ -5,11 +5,8 @@ import { asApp } from "../books/writer-fixtures";
 import { BOUND_MS, SEED_FIGURES, seedImport, timeReaders } from "./import-seed";
 import { createOrg } from "./seed-business";
 
-// A fresh bulk import: every reader still answers in time on 1,000 documents,
-// whatever statistics the planner holds. Three starting points, each in its own
-// database: no ANALYZE at all, ANALYZE while the tables were empty, and ANALYZE
-// while another organisation held only three rows.
-// The same run on real PostgreSQL: reports-no-stats.pg.test.ts.
+// Every reader answers in time on 1,000 documents: no ANALYZE, ANALYZE on empty tables, or with
+// another organisation's three rows. Real PostgreSQL: reports-no-stats.pg.test.ts.
 
 const ANALYZE = sql`VACUUM ANALYZE document, document_line, document_line_tax, document_link`;
 

@@ -1,10 +1,5 @@
-/**
- * Two cancels of one invoice at once, on real PostgreSQL (PGlite has one
- * connection, so it cannot overlap them). Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the
- * file when TENANCY_PG is missing. The integration is a stub: no tax authority
- * is contacted.
- */
+// Two cancels of one invoice at once. Real PostgreSQL only (TENANCY_PG=1). The integration
+// is a stub: no tax authority is contacted.
 import { numberColumns } from "@/lib/books";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

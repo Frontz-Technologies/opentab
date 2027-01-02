@@ -3,11 +3,7 @@ import { dirname, join, relative, resolve, sep } from "path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-/**
- * The worker runs from source (tsx worker.ts) in the Docker images, which COPY
- * only some folders; a missing import fails at runtime. This checks every
- * apps/web file against each image stage's COPY lines.
- */
+/** Docker images COPY only some folders and the worker runs from source: a missed import fails late. */
 
 const webDir = resolve(__dirname, "..");
 const repoDir = resolve(webDir, "../..");

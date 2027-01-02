@@ -13,9 +13,8 @@ import { invoice } from "./helpers/mydata-sync-fixtures";
 import { purchaseLines, purchasesOf } from "./helpers/purchase-view";
 
 /**
- * A new bill of a stored record takes its VAT from the record's lines. One
- * planned without them books 0.00 VAT, so a record that states another VAT makes
- * no bill: the row gets amount_mismatch and stays unmatched.
+ * A record planned without lines books 0.00 VAT: if it states another VAT, no bill is made,
+ * the row gets amount_mismatch and stays unmatched.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

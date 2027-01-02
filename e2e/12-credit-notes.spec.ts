@@ -3,17 +3,6 @@ import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact, pickClient, fillLineItem } from "./helpers";
 import { fillVat, savedSale } from "./sale-form";
 
-// Happy-path coverage for credit notes.
-//
-// Flow:
-//   1. Seed a client + an invoice that the credit note will reference.
-//   2. From the invoice detail page, click "Issue Credit Note" — this
-//      navigates to /credit-notes/new pre-filled with invoiceId.
-//   3. Add a line, save → credit note appears in the list as DRAFT.
-//   4. Open detail, Publish → status flips, number is assigned.
-//   5. Send → status flips again.
-//   6. Hit the activity CSV endpoint and confirm the lifecycle rows
-//      were written.
 test.describe.configure({ mode: "serial" });
 
 test.describe("Credit notes happy path", () => {

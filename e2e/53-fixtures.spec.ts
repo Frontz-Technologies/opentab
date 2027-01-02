@@ -1,6 +1,4 @@
-// The fixtures themselves: every test gets its own account and organisation,
-// pages are hydrated after gotoReady, and a second account sees nothing of the
-// first. Safe to repeat (`--repeat-each`), because nothing is shared.
+// The fixtures themselves. Safe with `--repeat-each`: nothing is shared.
 import { test, expect, goReady } from "./fixtures";
 import type { Page } from "@playwright/test";
 

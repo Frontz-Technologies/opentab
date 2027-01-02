@@ -1,8 +1,6 @@
 /**
- * Two connections, one organisation: a mailbox save must wait for another
- * save's lock, and a blank password must never reach a new host. PGlite has one
- * connection, so these run only against real PostgreSQL (TENANCY_PG=1, see
- * tenancy.pg.test.ts); CI fails them there when TENANCY_PG is missing.
+ * A mailbox save waits for another's lock, and a blank password never reaches a new host.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

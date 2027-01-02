@@ -3,9 +3,8 @@ import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentTaxIdKey, documentTaxIdKeySql } from "@/lib/inbox/tax-id-key";
 
-// One key per tax ID and country, in TypeScript and in SQL: EL is GR, a prefix
-// is never put twice, bare means the organisation's own country, text that
-// cannot be read stays as written in TypeScript and is NULL (matches nothing) in SQL.
+// TypeScript and SQL: EL is GR, a prefix is never doubled, bare means the organisation's
+// country; unreadable text stays as written in TypeScript and is NULL (matches nothing) in SQL.
 type Row = [
   org: string | null,
   raw: string,

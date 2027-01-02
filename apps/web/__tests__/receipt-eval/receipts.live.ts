@@ -14,20 +14,8 @@ vi.mock("@/lib/ai-usage", async (original) => ({
 }));
 
 /**
- * Does the reader see proof of payment only where there is some? Made-up
- * documents, a real model: it costs money (69 calls) and is skipped without
- * OPENROUTER_API_KEY, and always in CI. From the repository root:
- *
- *   OPENROUTER_API_KEY=... pnpm --filter @opentab/web test:live receipts
- *
- * LIVE_MODEL picks the model (default Haiku 5.5). A sample that is wrong in
- * any run is run again with anthropic/claude-sonnet-5.5 and reported.
- * Pass: nothing that must not pay is paid in any run, and at most one paid
- * sample is missed in any run. Every total must be read as expected, and no
- * total where the document has none.
- *
- * RECEIPT_SAMPLES_DIR names a folder with more samples of your own: the files
- * and an expected.json like the one here. They are held to the same bar.
+ * Real model, costs money, never in CI: `OPENROUTER_API_KEY=... pnpm --filter @opentab/web test:live receipts`.
+ * No unproven payment, at most one paid sample missed, exact totals; RECEIPT_SAMPLES_DIR adds samples.
  */
 const RUNS = 3;
 const apiKey = process.env.OPENROUTER_API_KEY;

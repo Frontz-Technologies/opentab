@@ -100,10 +100,8 @@ afterAll(async () => {
 
 const EU_132 = { exemption_reason_code: "VATEX-EU-132" };
 const ZERO = { rate: 0, amount: 0 };
-// Rule texts: https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/ (EN 16931 business
-// rules as published for Peppol BIS Billing 3.0); categories: .../codelist/UNCL5305/.
-// Per category, the rate rule (-05), the zero tax amount rule (-09) and the exemption reason
-// rule (-10) of BR-S, BR-Z, BR-E, BR-AE, BR-IC (K), BR-G, BR-O and BR-AF/BR-AG (L, M).
+// Rule texts: https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/ ; categories: .../codelist/UNCL5305/.
+// Per category: rate rule (-05), zero tax amount (-09), exemption reason (-10).
 
 describe("document_line_tax constraints", () => {
   const CASES: [string, Row, string | null][] = [

@@ -62,9 +62,8 @@ function exists(base: string, c: string): boolean {
   );
 }
 
-// Links resolve against the file's own folder only. In folder guides, bare
-// names also resolve against the guide's folder, apps/web and the root; @/ maps
-// to apps/web/.
+// Links resolve against the file's folder only. Bare names in folder guides also resolve
+// against that folder, apps/web and the root; @/ maps to apps/web/.
 function checkGuideRefs(relPath: string, text: string): string[] {
   const dir = path.dirname(path.join(root, relPath));
   const nested = relPath.endsWith("/AGENTS.md");

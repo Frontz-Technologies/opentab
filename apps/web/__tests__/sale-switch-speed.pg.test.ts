@@ -1,8 +1,4 @@
-/**
- * Speed of the reads over 5,000 issued invoices and 500 linked credit notes on
- * real PostgreSQL: it runs only when TENANCY_PG=1 and DATABASE_URL points at
- * a migrated database; CI fails it there when TENANCY_PG is missing.
- */
+/** Reads over 5,000 invoices and 500 credit notes. Real PostgreSQL only (TENANCY_PG=1). */
 import { describe, it, expect, afterAll } from "vitest";
 import { randomUUID } from "crypto";
 import { inArray, sql } from "drizzle-orm";

@@ -198,9 +198,8 @@ If you didn't request this, you can safely ignore this email.`,
               ...companyChoiceSchema.parse(ctx?.body),
             });
           } catch (error) {
-            // Runs after the user row commits. Without an organisation the
-            // account is unusable and a retry says the user exists, so remove
-            // the user.
+            // The user row is committed: remove it, or the account has no organisation
+            // and a retry says the user exists.
             await db.delete(schema.users).where(eq(schema.users.id, user.id));
             throw error;
           }

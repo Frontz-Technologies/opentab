@@ -1,8 +1,6 @@
 /**
- * The XML myDATA receives for stored documents, through `submitDocument`,
- * `document-input.ts` and the real Greek mapping. The expected XML is written
- * by hand, never copied from the output. The transport is a mock: nothing here
- * contacts a tax authority, and a real host fails the test.
+ * The XML myDATA receives for stored documents; expected XML is written by hand, never copied.
+ * The transport is a mock: nothing here contacts a tax authority.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -240,10 +238,8 @@ const detail = (
       <vatAmount>${vat}</vatAmount>${exemption}${classification}
     </invoiceDetails>`;
 
-// 2 x 85.00 = 170.00, VAT 24% = 40.80
-// 3 x 14.40 =  43.20, VAT 13% =  5.616, so 5.62
-// 1.5 x 6.20 =  9.30, VAT  6% =  0.558, so 0.56
-// net 222.50, VAT 46.98, gross 269.48
+// 2 x 85.00 = 170.00, VAT 24% 40.80; 3 x 14.40 = 43.20, 13% 5.62; 1.5 x 6.20 = 9.30, 6% 0.56.
+// Net 222.50, VAT 46.98, gross 269.48.
 describe("myDATA XML of a stored document", () => {
   let parent: string;
   let client: string;

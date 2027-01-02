@@ -4,9 +4,7 @@ import {
   routeMatches,
 } from "../../../scripts/docs-check-lib.mjs";
 
-// The pure parts of scripts/docs-check.mjs: what the docs name, and whether a
-// documented route exists. docs-references.repo.test.ts runs the checks on the real
-// docs.
+// The pure parts of scripts/docs-check.mjs; docs-references.repo.test.ts runs it on the real docs.
 
 const ROUTE_FILES = [
   "apps/web/app/(app)/invoices/page.tsx",

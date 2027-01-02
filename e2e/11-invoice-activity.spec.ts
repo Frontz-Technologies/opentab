@@ -3,15 +3,8 @@ import { test, expect, signUp } from "./fixtures";
 import { createContact } from "./helpers";
 import { draftSale } from "./sale-form";
 
-// Smoke test for /api/documents/[id]/activity.csv. Failure-surface
-// coverage (RFC-4180 quoting, system-row formatting, helper
-// best-effort behaviour) is in the unit tests at:
-//   apps/web/__tests__/activities-record.test.ts
-//   apps/web/__tests__/activities-csv.test.ts
-//
-// This spec drives an invoice through create → publish → send → mark-
-// as-paid via the UI, then asserts the CSV endpoint returns rows for
-// each transition.
+// Activity CSV after create, publish, send and mark paid in the UI.
+// CSV quoting and failure cases are unit tests (activities-*.test.ts).
 test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice activity log CSV", () => {
@@ -53,10 +46,7 @@ test.describe("Invoice activity log CSV", () => {
     expect(lines[0]).toBe(
       "timestamp_iso,actor_email,actor_kind,type,payload_json",
     );
-    // The draft creation alone should have written a `document.created`
-    // row; we don't assert exact count here because the test seed for
-    // contacts may also write activity in the future, and the test
-    // would brittle on it. We assert presence by line content.
+    // Presence, not a count: contact seeding may write activity too.
     const dataLines = lines.slice(1);
     expect(dataLines.length).toBeGreaterThanOrEqual(1);
     expect(dataLines.some((l) => l.includes("document.created"))).toBe(true);

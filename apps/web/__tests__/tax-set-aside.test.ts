@@ -54,6 +54,7 @@ const ORG_C = "33333333-3333-4333-8333-333333333333";
 const NOW = "2026-03-14T12:00:00Z";
 const STATEMENT_START = "Rough planning estimate, not tax advice.";
 
+// eslint-disable-next-line opentab-comments/max-comment-lines -- tax law: hand calculation behind every expected figure
 // Today 2026-03-14 is day 73 of 365, so the year is 5x the year to date. Greek 2026
 // brackets: 9% to 10,000, 20% to 20,000, 26% to 30,000, 34% to 40,000, 39% to
 // 60,000, 44% above. EFKA monthly: category 3 370.63, category 6 685.87; year to
@@ -846,10 +847,8 @@ describe("get_tax_set_aside", () => {
       // February is the second month: 260.77 x 2 = 521.54.
       expect(early.scenarios.yearToDate.efkaMonths).toBe(2);
       expect(early.scenarios.yearToDate.setAsideNow).toBe(521.54);
-      // 6,000 sold on day 60 scales to 6,000 x 365 / 60 = 36,500. Tax:
-      // 900 + 2,000 + 2,600 + 6,500 x 34% (2,210) = 7,710. EFKA category 1
-      // is 260.77 x 12 = 3,129.24. Advance 7,710 x 55% = 4,240.50.
-      // Set aside 7,710 + 4,240.50 + 3,129.24 = 15,079.74.
+      // 6,000 on day 60 scales to 36,500. Tax 900 + 2,000 + 2,600 + 2,210 = 7,710; EFKA category 1
+      // 260.77 x 12 = 3,129.24; advance 55% 4,240.50; set aside 15,079.74.
       const client = await addContact(db, id, "Client 7");
       await addInvoice(db, {
         orgId: id,

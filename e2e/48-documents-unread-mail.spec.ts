@@ -3,9 +3,7 @@ import { expect, test } from "./fixtures";
 import { fillLineItem } from "./helpers";
 import { seedUnreadMail, UNREAD_FILES, UNREAD_PERIOD } from "./seed";
 
-// Mail files nobody could read, on the Inbox page. The rows come from
-// e2e/seed.ts and carry only the mail date (12 June 2031), so a June 2031
-// filter finds them and no other month does.
+// The seeded rows carry only the mail date, 12 June 2031.
 
 const todo = `/inbox?from=${UNREAD_PERIOD.from}&to=${UNREAD_PERIOD.to}`;
 

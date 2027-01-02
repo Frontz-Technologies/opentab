@@ -1,8 +1,6 @@
 import { test, expect, goReady } from "./fixtures";
 
-// The MCP endpoint is on in the e2e server (FEATURE_MCP=on). A full
-// sign-in and consent run is in 50-mcp-flow.spec.ts; this spec checks what
-// an outside program sees before it has a token.
+// What an outside program sees without a token. The full flow is in 50-mcp-flow.spec.ts.
 
 const RESOURCE_PATH = "/.well-known/oauth-protected-resource/api/mcp";
 

@@ -8,9 +8,6 @@ const CARD_NUMBERS = {
   cancelledRecord: "CANCEL-CARD-1",
 };
 
-// Inbox cards of sale credit notes: the number conflict links to its credit
-// note, and a cancelled record with no target says what happened.
-//
 // `postgres` belongs to packages/db, not the root; same loading as global-setup.
 function loadPostgres() {
   const mod = createRequire(
@@ -26,11 +23,7 @@ function databaseUrl(): string {
   return url;
 }
 
-/**
- * Seeds the two inbox cards around the credit note: a number conflict that
- * names it (through `document_id`), and a cancelled record with no target.
- * Returns the source record ids.
- */
+/** Seeds a number conflict naming the credit note and a cancelled record with no target. */
 async function seedCardRecords(
   email: string,
   creditNoteId: string,

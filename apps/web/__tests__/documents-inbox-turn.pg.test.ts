@@ -1,8 +1,6 @@
 /**
- * A person's save of an inbox file beside the reader's reading of it, on a real
- * PostgreSQL (B79). Both take the organisation's turn: a transaction holds it,
- * the two calls queue behind it in a stated order, then it lets go. Runs only
- * with TENANCY_PG=1 (see documents-bill-race.pg).
+ * A person's save of an inbox file beside the reader's reading, queued in a stated order on the
+ * organisation's turn. Real PostgreSQL only (TENANCY_PG=1, see documents-bill-race.pg).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";

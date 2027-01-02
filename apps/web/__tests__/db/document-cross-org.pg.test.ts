@@ -1,8 +1,4 @@
-/**
- * The same cross-organisation cases on a real PostgreSQL. Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
- * TENANCY_PG is missing.
- */
+/** The same cross-organisation cases on a real PostgreSQL. Runs only with TENANCY_PG=1. */
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { createDb } from "@opentab/db";
 import {

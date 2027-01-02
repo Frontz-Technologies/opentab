@@ -25,9 +25,8 @@ import { recordPayment, numberColumns } from "@/lib/books";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { credits } from "./reports/doc-put";
 
-// Bulk "mark imported invoices before a date as paid": scope, one transaction,
-// stale previews, roles. Matches single mark-paid; never calls the tax authority.
-// Sales issued elsewhere: issuer external, origin integration, integration mydata.
+// Never calls the tax authority. Sales issued elsewhere: issuer external, origin
+// integration, integration mydata.
 
 const { dbHolder, m, saved } = vi.hoisted(() => ({
   saved: { timeZone: "UTC" },

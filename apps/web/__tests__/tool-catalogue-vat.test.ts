@@ -44,15 +44,8 @@ vi.mock("@/lib/session", () => ({
 import { getVatReport } from "@/__tests__/helpers/report-actions";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 
-// Today is 2026-07-15. Organisation A (Greece) files quarterly, so the
-// current period is Q3 (open) and the previous one is Q2 2026.
-// Q2 documents (VAT, base):
-//   sales 24%: 04-10 240/1000, 06-30 USD at 0.92 22.08/92, credit note
-//   06-01 -24/-100 -> 238.08 on a base of 992
-//   sales 13%: 05-02 65/500;  sales 0%: 05-20 0/200
-//   purchases 24%: 04-15 24/100; 13%: 06-30 6.5/50; 0%: 04-20 0/100
-// Not counted: draft, outside the quarter, organisation B.
-// output 303.08, input 30.5, net 272.58.
+// Greece files quarterly: Q3 is current on 2026-07-15. Q2 sales: 240 + 22.08 - 24 + 65 = 303.08,
+// purchases 24 + 6.5 = 30.5, net 272.58. Draft, other quarters and org B do not count.
 const Q2 = { totalOutput: 303.08, totalInput: 30.5, netPayable: 272.58 };
 
 describe("get_vat_position", () => {

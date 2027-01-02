@@ -72,9 +72,7 @@ test.describe("Expenses", () => {
   });
 
   test("expense form has date picker and currency fields", async () => {
-    // The DatePicker renders a button with the calendar icon + date text.
-    // For a fresh form, the expense date defaults to today, so we look for
-    // any button whose accessible name matches the date label.
+    // A fresh date defaults to today, so match the button by its label.
     const dateButton = page
       .getByRole("button", { name: /expense date/i })
       .first();

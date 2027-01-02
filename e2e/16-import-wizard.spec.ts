@@ -22,10 +22,7 @@ test.describe("Import wizard happy path", () => {
     await page.getByRole("link", { name: "Import", exact: true }).click();
     await expect(page).toHaveURL(/\/import\/contacts/);
 
-    // Headers chosen so autoMap resolves them via the contacts importer's
-    // alias table — `company`, `email`, `countryCode` are real importer
-    // fields. A CSV with `name` would not match because the contacts
-    // importer has no `name` field (it has firstName / lastName / company).
+    // autoMap needs the importer's field names: a `name` header would not match.
     const csv = [
       "company,email,countryCode",
       "Acme Corp,billing@acme.example,GR",
@@ -45,11 +42,7 @@ test.describe("Import wizard happy path", () => {
     // not be visible.
     await expect(page.getByText(/Missing required/i)).toBeHidden();
 
-    // Assert against the rendered review-card primary lines specifically.
-    // A laxer "getByText('Acme Corp')" would match the raw-row disclosure
-    // <dl> too — the previous version of this spec missed the bug where
-    // primary lines all read "(empty row)" because the formatter
-    // referenced field names the importer never declared.
+    // Not getByText: the raw-row list also shows the name, which hid primary lines reading "(empty row)".
     const primaries = page.locator('[data-slot="review-card-primary"]');
     await expect(primaries).toHaveCount(2);
     await expect(primaries.nth(0)).toHaveText("Acme Corp");
@@ -140,11 +133,7 @@ test.describe("Import wizard happy path", () => {
     expect(byNumber["CUR-0003"]).toBeUndefined();
   });
 
-  // CSV storage round-trip happy-path. Uploads a CSV beyond the
-  // Server Action 1MB body limit and asserts the wizard reaches Done.
-  // Skipped in this branch — needs `pnpm e2e` against a built dev
-  // server, which OOMs in the current sandbox. Un-skip when running
-  // locally (or in CI with sufficient memory).
+  // Over the Server Action 1 MB body limit. fixme: needs a built server with enough memory.
   test.fixme("CSV import via storage round-trip handles >1MB payloads", async () => {
     const headers = Array.from({ length: 30 }, (_, i) => `field_${i}`);
     const rowCount = 200;

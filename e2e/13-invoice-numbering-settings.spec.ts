@@ -3,12 +3,6 @@ import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact } from "./helpers";
 import { draftSale, publishDraft } from "./sale-form";
 
-// Smoke test: change the prefix in Settings, then create + publish
-// an invoice, and assert the assigned number reflects the new
-// prefix. Failure-surface coverage (placeholder grammar, schema
-// validation) is in the unit tests:
-//   apps/web/__tests__/invoicing-numbering-pattern.test.ts
-//   apps/web/__tests__/invoicing-numbering-actions.test.ts
 test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice numbering settings", () => {
