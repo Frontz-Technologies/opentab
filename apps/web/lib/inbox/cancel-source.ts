@@ -307,6 +307,33 @@ const closeAmountCards = (db: Db, orgId: string, documentId: string) =>
       ),
     );
 
+/** A record held because it conflicted with a sale now void is settled again. */
+async function settleConflicts(db: Db, orgId: string, documentId: string) {
+  const held = await db
+    .delete(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.documentId, documentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .returning({ inboxItemId: documentFlags.inboxItemId });
+  const ids = held.flatMap((f) => (f.inboxItemId ? [f.inboxItemId] : []));
+  if (ids.length === 0) return;
+  await db
+    .update(inboxItems)
+    .set({ toBeSettled: true, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        inArray(inboxItems.id, ids),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+      ),
+    );
+}
+
 /** The cancelled record leaves the document to the live one. */
 const letGo = (db: Db, orgId: string, inboxItemId: string) =>
   db
@@ -436,7 +463,10 @@ export async function cancelRow(
     await letGo(db, orgId, inboxItemId);
     return { kind: "answered" };
   }
-  if (outcome === "voided") await closeAmountCards(db, orgId, documentId);
+  if (outcome === "voided") {
+    await closeAmountCards(db, orgId, documentId);
+    await settleConflicts(db, orgId, documentId);
+  }
   return outcome === "voided" ? { kind: "voided", documentId } : unchanged;
 }
 

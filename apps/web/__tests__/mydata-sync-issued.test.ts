@@ -441,20 +441,20 @@ describe("cancelled at the tax authority", () => {
   describe("cancelled and sent again under the same number and total, in one page", () => {
     const resent = (n: number, extra: InvoiceSpec = {}) =>
       issued(n, { aa: "SAME-1", ...extra });
-    const expectNoLiveInvoice = async (resentMark: number) => {
-      const all = await invoiceRows();
-      expect(all.filter((i) => i.status !== "void")).toHaveLength(0);
-      expect(all).toHaveLength(1);
+    /** The re-sent document is the one live invoice, with no card. */
+    const expectOnlyTheResend = async (resentMark: number) => {
+      const live = (await invoiceRows()).filter((i) => i.status !== "void");
+      expect(live).toHaveLength(1);
       const row = (await rows()).find(
         (r) => r.externalRef === mark(resentMark),
       );
-      expect(row?.documentId ?? null).toBeNull();
+      expect(row?.documentId).toBe(live[0].id);
       expect(
         (await flagRows()).filter((f) => f.kind === "number_conflict"),
-      ).toHaveLength(1);
+      ).toHaveLength(0);
       const start = new Date(Date.UTC(year, 0, 1));
       const end = new Date(Date.UTC(year, 11, 31));
-      expect((await getRevenue(orgId, start, end, db())).total).toBe(0);
+      expect((await getRevenue(orgId, start, end, db())).total).toBe(100);
     };
 
     it("stored earlier, the cancellation event comes in the page of the re-sent document", async () => {
@@ -464,7 +464,7 @@ describe("cancelled at the tax authority", () => {
         page([resent(41)], { cancelledInvoices: [cancelEvent(40)] }),
       );
       await sync();
-      await expectNoLiveInvoice(41);
+      await expectOnlyTheResend(41);
     });
 
     it.each([
@@ -480,7 +480,7 @@ describe("cancelled at the tax authority", () => {
           ),
         );
         await sync();
-        await expectNoLiveInvoice(41);
+        await expectOnlyTheResend(41);
       },
     );
 
@@ -500,7 +500,7 @@ describe("cancelled at the tax authority", () => {
           ),
         );
         await sync();
-        await expectNoLiveInvoice(41);
+        await expectOnlyTheResend(41);
       },
     );
   });

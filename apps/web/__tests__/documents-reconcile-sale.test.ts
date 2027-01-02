@@ -281,6 +281,34 @@ describe("reconcileDocument, sales: siblings", () => {
     ).toMatchObject({ kind: "review", candidates: [{ id: c.id }] });
   });
 
+  it("SL-8 takes another MARK of a cancelled external sale's UID as new", async () => {
+    const i = await seedInvoice(db(), orgId, {
+      status: "void",
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
+    await saleRow(db(), orgId, {
+      sourceUid: "UID-A",
+      externalRef: "400000000000001",
+      documentId: i.id,
+    });
+    const arriving = async (externalRef: string) =>
+      decideRow(
+        await saleRow(db(), orgId, {
+          source: "mydata_received",
+          sourceUid: "UID-A",
+          externalRef,
+          documentNumberNormalized: "Z9",
+        }),
+      );
+    expect(await arriving("400000000000002")).toEqual({ kind: "new" });
+    expect(await arriving("400000000000001")).toMatchObject({
+      kind: "review",
+      reason: "cancelled",
+    });
+  });
+
   it("SL-9 gives a purchase no invoice target", async () => {
     const i = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, { sourceUid: "UID-P", documentId: i.id });

@@ -71,7 +71,7 @@ function candidateFilter(
 }
 
 /**
- * A cancelled external credit note gave up its number, so it is no candidate.
+ * A cancelled external sale gave up its number, so it is no candidate.
  * No row limit.
  */
 export async function loadSaleCandidates(
@@ -100,9 +100,7 @@ export async function loadSaleCandidates(
         eq(documents.orgId, orgId),
         eq(documents.kind, kind),
         isNull(documents.deletedAt),
-        kind === "credit_note"
-          ? or(ne(documents.status, "void"), ne(documents.issuer, "external"))
-          : undefined,
+        or(ne(documents.status, "void"), ne(documents.issuer, "external")),
         filter,
       ),
     )
