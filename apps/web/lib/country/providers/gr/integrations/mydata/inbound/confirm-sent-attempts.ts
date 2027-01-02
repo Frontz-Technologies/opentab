@@ -17,7 +17,7 @@ import type { SourceRecords } from "@opentab/country-kit";
 import { inOrg } from "@/lib/tenancy";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
-import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/resolve-submission";
+import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/mark";
 import {
   carriesNumber,
   currentAttempt,

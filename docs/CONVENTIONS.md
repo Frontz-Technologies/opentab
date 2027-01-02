@@ -108,15 +108,15 @@ the audit history.
 
 ## Module Structure
 
-The codebase follows the **deep module** pattern (Ousterhout, popularised by Pocock for AI-agent codebases). A module is a black box; outside code imports only from its `index.ts`.
+The codebase follows the **deep module** pattern (Ousterhout, popularised by Pocock for AI-agent codebases). A module is a black box; outside code imports only from its `index.ts` or `client.ts`.
 
 ### The rule
 
 > A module under `apps/web/lib/<name>/` is a black box. Code outside the module imports it ONLY by `import { ... } from "@/lib/<name>"` — never by reaching into `@/lib/<name>/sub/file`.
 
-This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (errors) and the rest of `apps/web/lib/*` (warnings, until each is migrated). The strict-list lives in `apps/web/eslint.config.mjs`; per-module migration PRs flip the module from warn to strict in the same diff.
+`eslint-plugin-boundaries` refuses a deeper import from `app/`, `components/` or another module as an error. A new module is covered from its first file. The one exception: `lib/tenancy/system` and `lib/tenancy/backup` stay out of the tenancy index, and `opentab-db/no-shared-db-import` lists who may import them.
 
-**Warning ceiling.** `pnpm lint` runs with `--max-warnings <N>` where `N` is the current count. CI fails if a PR adds new boundary warnings without removing existing ones. After each migration PR drops warnings, lower `N` in `apps/web/package.json` to match the new count — the new ceiling locks in the gain.
+**Warning ceiling.** `pnpm lint` runs with `--max-warnings <N>` where `N` is the current count. CI fails if a PR adds a warning. After a PR removes warnings, lower `N` in `apps/web/package.json` to the new count in a separate chore PR.
 
 ### Module order
 
@@ -193,19 +193,15 @@ The orchestrator switches on `outcome.kind` exhaustively. Consumers of the publi
 
 Every external HTTP/JSON response goes through Zod `safeParse` exactly once, at the source adapter. **No `as Type` casts on wire data.** Decode failures map to `BadResponse` with a path-based detail string.
 
-### Done checklist for a module migration
-
-A module is ready to be flipped from warn to strict when:
+### Done checklist for a module
 
 - [ ] `pnpm check` passes (lint + typecheck + tests)
-- [ ] Outside code imports only `@/lib/<module>` (run `grep -rn "@/lib/<module>/" apps/web/app apps/web/components apps/web/lib --include="*.ts" --include="*.tsx" | grep -v "@/lib/<module>\""` — should be empty for production code; tests are exempt)
 - [ ] `index.ts` exports have TSDoc on every public name
 - [ ] At least one happy-path + one error-path test exists
-- [ ] Bundle-size and `tsc --noEmit` median (5 runs) before/after are recorded in the PR description
 
 ### Recipe for adding a new module
 
-Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. Add it to the list in `apps/web/lib-layers.cjs` ([Module order](#module-order)). No scaffolding tool — the reference module is the scaffold.
+Copy `apps/web/lib/fx/` (the canonical reference). Rename. Fill in. Add it to the list in `apps/web/lib-layers.cjs` ([Module order](#module-order)). No scaffolding tool — the reference module is the scaffold.
 
 ### Breaking the rule
 
