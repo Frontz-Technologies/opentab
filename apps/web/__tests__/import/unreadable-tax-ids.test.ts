@@ -100,7 +100,7 @@ describe("tax IDs that cannot be read are refused with their row", () => {
     )) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
     expect(result.errorCsv).toContain("Delta");
-    expect(result.errorCsv).toContain("not part of a tax ID");
+    expect(result.errorCsv).toContain("errorTaxIdCharacters");
     const names = await namesOf(orgId);
     expect(names).toContain("Gamma");
     expect(names).not.toContain("Delta");

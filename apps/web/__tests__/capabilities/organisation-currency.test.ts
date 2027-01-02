@@ -1,4 +1,5 @@
 import { writeBill } from "@/lib/import/bills/write";
+import { loadContactIndex } from "@/lib/import/sales/contacts";
 import { createBill } from "@/lib/books";
 import { asApp } from "../books/writer-fixtures";
 import {
@@ -203,7 +204,7 @@ describe("default currency lock", () => {
 
 it("does not import a bill priced in the currency the company had before", async () => {
   await expect(
-    asApp(db as never, ORG, (tx) =>
+    asApp(db as never, ORG, async (tx) =>
       writeBill(
         tx,
         ORG,
@@ -216,6 +217,7 @@ it("does not import a bill priced in the currency the company had before", async
           __rateBase: "GBP",
         },
         "row-1",
+        await loadContactIndex(tx, ORG),
       ),
     ),
   ).rejects.toThrow("currency changed");

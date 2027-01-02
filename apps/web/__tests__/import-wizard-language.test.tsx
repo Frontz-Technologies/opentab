@@ -8,6 +8,7 @@ import en from "../messages/en.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
+  previewContacts: vi.fn(async () => ({ ok: false })),
   importRecords: vi.fn(async () => ({
     ok: true,
     data: {

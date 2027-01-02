@@ -44,6 +44,7 @@ const roundedDiv = (num: bigint, den: bigint) =>
 // Marks a contact whose first and last name together are too long for the
 // display name column. The validator swaps it for the translated text.
 export const NAME_TOO_LONG = "name-too-long";
+export const TAX_ID_UNREADABLE = "tax-id-unreadable";
 export const DISPLAY_NAME_MAX = 255;
 
 // Line tax and total in cents, null for a non-number. Overflow must show in

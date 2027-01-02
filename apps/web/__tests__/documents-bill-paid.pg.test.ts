@@ -83,6 +83,7 @@ import { linkDocumentToBill } from "@/lib/inbox/link";
 import { closeStaleDoubts, stageSourceFile } from "@/lib/inbox";
 import { processSourceRecord } from "@/lib/worker/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
+import { loadContactIndex } from "@/lib/import/sales/contacts";
 import { testOrg } from "@opentab/db/test-utils";
 import { orgScope } from "./helpers/org-scope";
 
@@ -255,7 +256,15 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
         __exchangeRate: "1",
       };
       await Promise.allSettled([
-        asApp(db, org, (tx) => writeBill(tx, org, row, `csv-${org}`)),
+        asApp(db, org, async (tx) =>
+          writeBill(
+            tx,
+            org,
+            row,
+            `csv-${org}`,
+            await loadContactIndex(tx, org),
+          ),
+        ),
         syncCardRecord(org),
       ]);
       const bills = await billsOf(org);

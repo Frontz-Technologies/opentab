@@ -6,6 +6,8 @@ import {
   type AiSuggestion,
 } from "@/components/import/mapping-panel";
 import { ReviewList } from "@/components/import/review-list";
+import { ContactPreview } from "@/components/import/contact-preview";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 export interface ParsedImport {
   importId: string;
@@ -54,6 +56,7 @@ export function ReviewStep({
   onContinue,
 }: ReviewStepProps) {
   const t = useTranslations("import");
+  const numberFormat = useNumberFormat();
   return (
     <>
       <div className="flex flex-col md:flex-row gap-6">
@@ -88,6 +91,19 @@ export function ReviewStep({
                 total: parsed.rowCount,
               })}
             </p>
+          )}
+          {entityKey !== "contacts" && (
+            <ContactPreview
+              request={{
+                entityKey,
+                importId: parsed.importId,
+                mapping,
+                skippedByUser: [...skipped],
+                createContacts: autoCreateContact,
+                pricesIncludeTax,
+                numberFormat,
+              }}
+            />
           )}
           <ReviewList
             entityKey={entityKey}

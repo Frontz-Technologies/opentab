@@ -22,6 +22,7 @@ vi.mock("@/lib/tenancy/pool", () => ({
 
 import { createDocument, updateDocument, applyTransition } from "@/lib/books";
 import { BillRefused, writeBill } from "@/lib/import/bills/write";
+import { loadContactIndex } from "@/lib/import/sales/contacts";
 import { cancelledBefore } from "@/lib/inbox/cancelled-before";
 import { sameBills } from "@/lib/capabilities/areas/documents/same-bill";
 
@@ -119,6 +120,7 @@ async function importSays(number: string, i: number) {
           __exchangeRate: "1",
         } as never,
         `probe-${number}-${i}`,
+        await loadContactIndex(tx as unknown as Db, org),
       );
       throw rollback;
     })
