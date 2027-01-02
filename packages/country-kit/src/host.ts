@@ -75,11 +75,49 @@ export type BookOutcome =
   | SourceOutcome
   /** Not to be booked; or another write holds the turn, so the next run tries. */
   | { kind: "unchanged" }
+  /** A re-read record was stored and nothing else followed. */
+  | { kind: "updated" }
   | { kind: "busy" }
   | { kind: "refused"; code: string };
+
+export type SentOutcome = {
+  kind:
+    | "confirmed"
+    | "settled_cancelled"
+    | "differs"
+    | "cancelled"
+    | "unchanged"
+    | "busy";
+};
+
+export type CreditOutcome =
+  { kind: "linked" | "unchanged" | "busy" } | { kind: "refused"; code: string };
+
+export type CancelResult = {
+  kind: "voided" | "waiting" | "carded" | "unchanged" | "failed" | "busy";
+};
 
 /** The books as a sync writes them, bound to one organisation. */
 export interface SourceRecords {
   /** Books a stored record; throws when the booking failed unexpectedly. */
   book(inboxItemId: string): Promise<BookOutcome>;
+  /** Stores what a re-read record says and follows it, in one write. */
+  correct(
+    inboxItemId: string,
+    record: object,
+    manualOnly?: boolean,
+  ): Promise<BookOutcome>;
+  /** Writes what a stored record says of our sent document. */
+  confirmSent(inboxItemId: string, documentId: string): Promise<SentOutcome>;
+  /** Links a stored credit to the documents it names. */
+  linkCredit(inboxItemId: string): Promise<CreditOutcome>;
+  /**
+   * Applies a cancellation: the stated one, else the one the record holds.
+   * `gaveUp`: no run will book the record any more.
+   */
+  cancel(
+    inboxItemId: string,
+    cancellationMark?: string,
+    gaveUp?: boolean,
+  ): Promise<CancelResult>;
 }

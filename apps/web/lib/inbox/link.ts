@@ -1,7 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   type Document,
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   inboxItems,
+  INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
   type InboxItem,
   type InboxItemLinkMethod,
@@ -64,6 +68,43 @@ async function linkedTo(
     .from(inboxItems)
     .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
   return row?.documentId === documentId;
+}
+
+/** Links the record of our own sent document to it, unless it is linked, and closes its number card. */
+export async function linkSentRecord(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  documentId: string,
+): Promise<void> {
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+  await db
+    .update(inboxItems)
+    .set({
+      documentId,
+      status: INBOX_ITEM_STATUS.MATCHED,
+      linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
+      toBeSettled: false,
+      buildFailure: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.id, inboxItemId),
+        isNull(inboxItems.documentId),
+      ),
+    );
 }
 
 /**

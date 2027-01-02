@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import type { Difference } from "@/lib/inbox/reconcile-types";
+import type { Difference } from "@/lib/inbox";
 import { formatAmount } from "./format-amount";
 
 type Translate =
@@ -35,7 +35,9 @@ export function differenceLine(
         ? formatAmount(v, own, fmt.numberFormat)
         : d.field === "date"
           ? (fmt.day(v) ?? v)
-          : v;
+          : d.field === "kind"
+            ? t(`todo.kindName.${v}`)
+            : v;
   return t(`${prefix}.${d.field}`, {
     yours: value(d.ours, yourCurrency),
     source: value(d.theirs, currency),

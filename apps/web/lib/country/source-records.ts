@@ -6,7 +6,11 @@ import { mydataReader } from "./providers/gr/integrations/mydata";
 export function sourceSettleOptions(row: InboxItem): IngestOptions {
   // A mailed file is drafted from its own columns.
   if (row.source === INBOX_ITEM_SOURCE.MAILBOX) return {};
+  return readerOf(row).read(row);
+}
+
+export const readerOf = (row: InboxItem) => {
   const reader = [mydataReader].find((r) => r.sources.includes(row.source));
   if (!reader) throw new Error(`No reader for the source ${row.source}`);
-  return reader.read(row);
-}
+  return reader;
+};

@@ -1,18 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { HostError, type CountryProvider } from "@opentab/country-kit";
+import { HostError } from "@opentab/country-kit";
 import { createCountryHost, type HostDeps } from "@/lib/country/host";
 
-const provider = {
-  code: "ZZ",
-  integrations: [
-    {
-      kind: "zz-sync",
-      label: "x",
-      publicFields: ["region"],
-      outboundHosts: ["sync.zz.example"],
-    },
-  ],
-} as unknown as CountryProvider;
+const provider = { code: "ZZ", outboundHosts: ["sync.zz.example"] };
 
 function makeDeps(overrides: Partial<HostDeps> = {}): HostDeps {
   return {

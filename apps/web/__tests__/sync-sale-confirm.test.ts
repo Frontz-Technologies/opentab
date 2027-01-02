@@ -1,3 +1,4 @@
+import type { SourceRecords } from "@opentab/country-kit";
 import {
   afterAll,
   beforeAll,
@@ -55,13 +56,13 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { dispatchInvoice, isOwnCreditNote } = await import(
-  `${base}/record-dispatch`
-);
+const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { records } = await import("./helpers/sync");
+const { OrgLockTimeoutError } = await import("@/lib/inbox");
+const { findSentCopy } = await import(`${base}/confirm-sent-copy`);
 const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
-const { findSubmittedInvoice } = await import("@/lib/inbox/match");
+const { findSubmittedSale } = await import("@/lib/inbox/match");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -178,13 +179,15 @@ describe("a MARK stated by a person", () => {
   it("12: is no proof for matching an invoice or a credit note", async () => {
     const inv = await own();
     await attempt(inv.id);
-    expect(await findSubmittedInvoice(db(), orgId, MARK)).toBeNull();
+    expect(await findSubmittedSale(db(), orgId, MARK, "invoice")).toBeNull();
     const cn = await own({ kind: "credit_note", number: "A 41" });
     await attempt(cn.id, { externalId: "400000000000041" });
-    expect(await isOwnCreditNote(orgId, "400000000000041")).toBe(false);
+    const creditOf = () =>
+      findSubmittedSale(db(), orgId, "400000000000041", "credit_note");
+    expect(await creditOf()).toBeNull();
     await db().update(submissions).set({ status: STATUS.CONFIRMED });
-    expect(await findSubmittedInvoice(db(), orgId, MARK)).toBe(inv.id);
-    expect(await isOwnCreditNote(orgId, "400000000000041")).toBe(true);
+    expect(await findSubmittedSale(db(), orgId, MARK, "invoice")).toBe(inv.id);
+    expect(await creditOf()).toBe(cn.id);
   });
 
   it("13: becomes CONFIRMED with the QR address and one history entry", async () => {
@@ -352,6 +355,12 @@ describe("a MARK stated by a person", () => {
       STATUS.STATED,
     );
     expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+    // Linked at once to the document that holds the MARK.
+    const [row] = await db()
+      .select()
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
+    expect(row.documentId).toBe(other.id);
   });
 
   it("22b: a source record linked to another document holds the MARK: a card", async () => {
@@ -370,6 +379,19 @@ describe("a MARK stated by a person", () => {
     await dispatchInvoice(ctx(), record());
     expect((await subs())[0].status).toBe(STATUS.FAILED);
     expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+  });
+
+  it("a statement a newer attempt replaced is no copy to intake either", async () => {
+    const mine = await own();
+    await attempt(mine.id, { createdAt: new Date(0) });
+    await attempt(mine.id, {
+      status: STATUS.FAILED,
+      externalId: null,
+      errorCode: "101",
+    });
+    expect(await findSentCopy(db(), orgId, record(), "invoice")).toStrictEqual({
+      kind: "none",
+    });
   });
 
   it("23: an unclear send found by a number that only looks alike: a card", async () => {
@@ -395,7 +417,7 @@ const unclearSend = {
 };
 const OLD = new Date(Date.now() - 60 * 60_000);
 /** The step that closes every sync run. */
-const endOfRun = () => linkWaitingCredits(orgId);
+const endOfRun = () => linkWaitingCredits(orgId, records(orgId));
 
 describe("the type of the record is the type OpenTab sends", () => {
   it.each(["2.1", "1.2", "11.1"])(
@@ -484,6 +506,51 @@ describe("the step at the end of a run", () => {
   });
 });
 
+describe("a command the sync need not run", () => {
+  const pending = { status: STATUS.PENDING, externalId: null, errorCode: null };
+
+  it("a busy turn ends the confirmations", async () => {
+    for (const [aa, mark] of [
+      ["A 40", MARK],
+      ["A 41", "400000000000041"],
+    ]) {
+      await attempt((await own({ number: aa })).id, {
+        ...pending,
+        updatedAt: new Date(0),
+      });
+      await dispatchInvoice(ctx(), { ...record({ aa }), mark });
+    }
+    const confirmSent = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await linkWaitingCredits(orgId, { ...records(orgId), confirmSent });
+    expect(confirmSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("a busy confirmation after the booking is thrown", async () => {
+    await attempt((await own()).id);
+    const confirmSent = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await expect(
+      dispatchInvoice(
+        { ...ctx(), records: { ...records(orgId), confirmSent } },
+        record({ aa: "A 99" }),
+      ),
+    ).rejects.toThrow(OrgLockTimeoutError);
+  });
+
+  it("the booking that linked our copy is not confirmed a second time", async () => {
+    await attempt((await own()).id);
+    const confirmSent = vi.fn(records(orgId).confirmSent);
+
+    await dispatchInvoice(
+      { ...ctx(), records: { ...records(orgId), confirmSent } },
+      record(),
+    );
+    expect((await subs())[0].status).toBe(STATUS.CONFIRMED);
+    expect(confirmSent).not.toHaveBeenCalled();
+  });
+});
+
 describe("our own document that the record cancels", () => {
   const cancelledRecord = (spec: InvoiceSpec = {}) =>
     record({ cancelledByMark: "500000000000001", ...spec });
@@ -533,7 +600,10 @@ describe("our own document that the record cancels", () => {
 
   it("48b: a record already stored gets its card with our document", async () => {
     const port = (kind: "unchanged" | "unmatched") => ({
+      ...records(orgId),
       book: async (inboxItemId: string) => ({ kind, inboxItemId }),
+      correct: async (inboxItemId: string) => ({ kind, inboxItemId }),
+      cancel: async () => ({ kind: "unchanged" as const }),
     });
     await dispatchInvoice(
       { ...ctx(), records: port("unchanged") },
@@ -548,9 +618,11 @@ describe("our own document that the record cancels", () => {
       {
         ...ctx(),
         records: {
-          book: async (id: string) => {
+          ...booking,
+          // The real write stores the new read, which the card is judged on.
+          correct: async (...args: Parameters<SourceRecords["correct"]>) => {
             atBooking.push((await flags()).length);
-            return booking.book(id);
+            return records(orgId).correct(...args);
           },
         },
       },

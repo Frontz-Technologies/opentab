@@ -15,7 +15,7 @@ import {
   orgCurrencyOf,
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { cancelPending } from "./cancel-sale-document";
+import { cancelPending } from "@/lib/inbox";
 
 const open = openBalanceSql("document");
 

@@ -39,22 +39,16 @@ vi.mock("@/lib/db", () => ({
 }));
 // One test makes the cancel of a chosen document throw.
 const failing = vi.hoisted(() => ({ documentId: null as string | null }));
-vi.mock(
-  "../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document",
-  async (importOriginal) => {
-    const real =
-      await importOriginal<
-        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document")
-      >();
-    return {
-      ...real,
-      cancelSaleDocument: (tx: never, org: string, id: string) => {
-        if (id === failing.documentId) throw new Error("boom");
-        return real.cancelSaleDocument(tx, org, id);
-      },
-    };
-  },
-);
+vi.mock("@/lib/books", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/books")>();
+  return {
+    ...real,
+    applyTransition: (...args: Parameters<typeof real.applyTransition>) => {
+      if (args[1].documentId === failing.documentId) throw new Error("boom");
+      return real.applyTransition(...args);
+    },
+  };
+});
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
@@ -219,10 +213,10 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(9));
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(9));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     await reopen();
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("void");
   });
 
@@ -291,11 +285,11 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(21));
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(21));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     expect(await flags()).toMatchObject([{ status: "open" }]);
     await reopen();
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("void");
     expect(await flags()).toMatchObject([{ status: "resolved" }]);
   });
@@ -306,7 +300,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
       .update(documents)
       .set({ issuer: "opentab", origin: "manual", integration: null });
     await dispatchInvoice(ctx(), cancelled(22));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect(await flags()).toMatchObject([{ status: "open" }]);
   });
 
@@ -344,7 +338,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     const [first] = await docs();
     failing.documentId = first.id;
     try {
-      await linkWaitingCredits(orgId);
+      await linkWaitingCredits(orgId, records(orgId));
     } finally {
       failing.documentId = null;
     }
@@ -381,7 +375,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
       inboxItemId: row.id,
       documentId: row.documentId,
     });
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     expect(await flags()).toMatchObject([{ status: "open" }]);
   });

@@ -1,8 +1,4 @@
-import type { CountryProvider } from "@opentab/country-kit";
-import { euProvider } from "./providers/eu";
-import { internationalProvider } from "./providers/international";
-import { COUNTRIES } from "./countries";
-import { createCountryRegistry, type CountryRegistry } from "./registry";
+import { getCountryProvider } from "./provider";
 
 export type {
   CountryProvider,
@@ -11,7 +7,14 @@ export type {
   CompanyLookupResult,
 } from "@opentab/country-kit";
 
+export { getCountryProvider };
+export { cancelDocument } from "./cancel-document";
 export { enabledIntegrations, syncIntegration } from "./enablement";
+export { introspectZodSchema } from "./schema-introspect";
+export type { IntrospectedField } from "./schema-introspect";
+export { submitDocument } from "./submit-document";
+export { AfterAttemptError } from "./submit-outcome";
+export type { SubmitInvoiceResult } from "./submit-outcome";
 export { sendDestinations } from "./send-destination";
 export {
   MydataIntegration,
@@ -19,6 +22,7 @@ export {
   confirmMarkPaid,
   encrypt as encryptMydataKey,
   fillMissingVat,
+  getSyncStatus,
   mydataLoginState,
   type MydataLoginState,
   isSyncRunning,
@@ -32,7 +36,7 @@ export {
   rescanHistory,
   setStartDate,
 } from "./providers/gr/integrations/mydata";
-export { sourceSettleOptions } from "./source-records";
+export { readerOf, sourceSettleOptions } from "./source-records";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
   copyWordOf,
@@ -44,17 +48,8 @@ export {
   applyResolution,
   lockVoidInvoice,
   prepareResolution,
-  SubmissionRefusedError,
 } from "./resolve-submission";
-
-// Built on first use: a provider module can import this index while
-// countries.ts is still loading, so no provider is read at import time.
-let registry: CountryRegistry | undefined;
-
-function countryRegistry(): CountryRegistry {
-  registry ??= createCountryRegistry(COUNTRIES.map((load) => load()));
-  return registry;
-}
+export { SubmissionRefusedError } from "./mark";
 
 /** The VAT rate a new sale line starts with: 0 for a company not registered for VAT. */
 export function newLineVatRate(org: {
@@ -63,10 +58,4 @@ export function newLineVatRate(org: {
 }): string {
   if (org.vatRegistered === false) return "0";
   return String(getCountryProvider(org.countryCode).getDefaultVatRate());
-}
-
-export function getCountryProvider(code: string): CountryProvider {
-  return (
-    countryRegistry().get(code) ?? euProvider(code) ?? internationalProvider
-  );
 }

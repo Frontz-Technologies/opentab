@@ -68,7 +68,7 @@ describe.skipIf(!enabled)("book_source_record on several connections", () => {
         org.id,
         sourceRecord({ externalRef: slug, documentNumber: "RACE-1" }),
         {},
-        async () => null,
+        { book: async () => null, correct: async () => null },
       );
       const book = async () =>
         execute(
@@ -99,6 +99,47 @@ describe.skipIf(!enabled)("book_source_record on several connections", () => {
     }
   }, 60_000);
 
+  it("asks once when two workers apply the same re-read record", async () => {
+    const slug = `correct-race-${randomUUID()}`;
+    const [org] = await db
+      .insert(organisations)
+      .values(testOrg({ name: slug, slug, countryCode: "GR" }))
+      .returning({ id: organisations.id });
+    orgs.push(org.id);
+    const input = sourceRecord({ externalRef: slug, documentNumber: "FIX-1" });
+    const { inboxItemId } = await ingestSourceRecord(
+      org.id,
+      input,
+      {},
+      {
+        book: async () => null,
+        correct: async () => null,
+      },
+    );
+    const job = () => contextForJob(org.id, QUEUE.INTEGRATION_SYNC);
+    await execute("book_source_record", { inboxItemId }, await job());
+    const { file: _, ...record } = { ...input, amount: "248.00" };
+    const correct = async () =>
+      execute("apply_source_correction", { inboxItemId, record }, await job());
+
+    const results = await Promise.all([correct(), correct()]);
+
+    expect(
+      results.map((r) => (r.ok ? (r.data as { kind: string }).kind : r)),
+    ).toEqual(expect.arrayContaining(["flagged", "unchanged"]));
+    expect(
+      await db
+        .select()
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.orgId, org.id),
+            eq(auditEvents.capability, "apply_source_correction"),
+          ),
+        ),
+    ).toHaveLength(1);
+  }, 30_000);
+
   // A real database aborts a transaction on the first failed statement.
   it("answers refused when the note of the refusal cannot be written", async () => {
     const slug = `book-note-${randomUUID()}`;
@@ -111,7 +152,7 @@ describe.skipIf(!enabled)("book_source_record on several connections", () => {
       org.id,
       sourceRecord({ externalRef: slug, documentNumber: "NOTE-1" }),
       {},
-      async () => null,
+      { book: async () => null, correct: async () => null },
     );
     await db.execute(
       sql.raw(`create or replace function refuse_note() returns trigger

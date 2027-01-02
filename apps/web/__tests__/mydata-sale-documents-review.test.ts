@@ -10,6 +10,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  auditEvents,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   contacts,
   countryIntegrationSubmissions,
@@ -67,6 +68,7 @@ const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
 const { writeSourceSale } = await import("@/lib/inbox");
 const { linkStoredCredits } = await import(`${base}/credit-links`);
+const { linkWaitingCredits } = await import(`${base}/repair`);
 const { processPage } = await import(`${base}/page-processor`);
 
 const db = () => dbHolder.current;
@@ -380,7 +382,17 @@ describe("the missing mutation tests", () => {
 
 const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
 const amounts = async () => (await credits()).map((l) => l.amount).sort();
-const link = () => linkStoredCredits(orgId, ["invoice", "credit_note"]);
+const link = () => linkStoredCredits(orgId, records(orgId));
+const linkAudit = () =>
+  db()
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.orgId, orgId),
+        eq(auditEvents.capability, "link_source_credit"),
+      ),
+    );
 
 describe("F1 the amount of a credit link", () => {
   it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {
@@ -439,6 +451,11 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await amounts()).toEqual(["124.00"]);
+    const [credit] = (await docs()).filter((d) => d.kind === "credit_note");
+    // One row for the one link; the second run wrote nothing.
+    expect(await linkAudit()).toMatchObject([
+      { entity: "credit_note", entityId: credit.id, outcome: "ok" },
+    ]);
   });
 
   it("a credit note before our own invoice", async () => {
@@ -481,6 +498,48 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await credits()).toHaveLength(0);
+    expect(await linkAudit()).toEqual([]);
+  });
+
+  it("a busy credit step skips the confirmations", async () => {
+    await dispatchInvoice(ctx(), creditOf(96, 95));
+    await dispatchInvoice(ctx(), sale(95));
+    const own = await seedSaleDocument(db(), orgId);
+    await submit(own, sale(97).mark, STATUS.STATED);
+    await dispatchInvoice(ctx(), sale(97));
+    const port = records(orgId);
+    const confirmSent = vi.fn(port.confirmSent);
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await linkWaitingCredits(orgId, {
+      ...port,
+      linkCredit: busy,
+      confirmSent,
+    });
+    expect(confirmSent).not.toHaveBeenCalled();
+
+    await linkWaitingCredits(orgId, { ...port, confirmSent });
+    expect(confirmSent).toHaveBeenCalled();
+  });
+
+  it("one credit that fails does not stop the others, a busy turn does", async () => {
+    await dispatchInvoice(ctx(), creditOf(93, 91));
+    await dispatchInvoice(ctx(), creditOf(94, 92));
+    await dispatchInvoice(ctx(), sale(91));
+    await dispatchInvoice(ctx(), sale(92));
+
+    const fails = vi.fn(async () => {
+      throw new Error("broken record");
+    });
+    const port = records(orgId);
+    await linkStoredCredits(orgId, { ...port, linkCredit: fails });
+    expect(fails).toHaveBeenCalledTimes(2);
+
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+    expect(await linkStoredCredits(orgId, { ...port, linkCredit: busy })).toBe(
+      false,
+    );
+    expect(busy).toHaveBeenCalledTimes(1);
   });
 
   it("another organisation with the same MARK is not linked", async () => {
@@ -549,7 +608,7 @@ describe("the last missing tests", () => {
     };
     const c = ctx();
     const { cursor: next } = await processPage(c, page, cursor());
-    expect(c.counts.failedTotal).toBe(1);
+    expect(c.counts).toMatchObject({ failedTotal: 0, unmatched: 1 });
     expect(next.attempts[s.mark] ?? 0).toBe(0);
   });
 

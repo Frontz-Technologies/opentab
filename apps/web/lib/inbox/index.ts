@@ -15,10 +15,17 @@
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
 export { ingestSourceRecord } from "./ingest";
-export { priceStoredRow, settleInTurn } from "./settle";
+export {
+  priceCorrection,
+  documentOf,
+  priceStoredRow,
+  settleInTurn,
+  type Pricing,
+} from "./settle";
 export { noteBuildFailure } from "./build-failure";
-export type { BookRow, IngestOptions } from "./ingest";
-export { refreshStoredRow } from "./refresh-stored-row";
+export { cancelInTurn, cancelPending, flagCancelled } from "./cancel-source";
+export type { IngestOptions } from "./ingest";
+export { correctInTurn, type RefreshRecord } from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { writeSourceSale } from "./source-sale";
@@ -93,9 +100,12 @@ export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
 export type { CardSubject, FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
+export type { RowWrites } from "./ingest";
 export { sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
 export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
+export { linkSentRecord } from "./link";
+export { raiseNumberConflict } from "./create-flag";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";
@@ -133,3 +143,4 @@ export type {
 export type { SourceChange } from "./bill-source";
 export { companyToday, companyZone } from "./company-day";
 export { pdfLinkOf } from "./stored-payload";
+export { settleableRows } from "./settleable";

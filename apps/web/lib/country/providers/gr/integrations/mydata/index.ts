@@ -15,6 +15,7 @@ import {
 } from "@opentab/country-kit";
 import { sentNumber } from "./sent-number";
 import { escapeHtml } from "@/lib/escape-html";
+import { generateMyDataQR } from "./qr";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
@@ -665,7 +666,6 @@ export const MydataIntegration: Integration = {
       );
     }
     if (qrUrl) {
-      const { generateMyDataQR } = await import("./qr");
       const dataUrl = await generateMyDataQR(qrUrl);
       parts.push(
         `<div class="mydata-footer" style="margin-top:30px;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;">

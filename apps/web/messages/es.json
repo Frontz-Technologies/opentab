@@ -1591,7 +1591,7 @@
       "noExpenseAmount": "No se creó ningún gasto: la fuente indica {amount}.",
       "yourAmount": "El tuyo: {amount}",
       "decision": {
-        "source_differs": "El mismo documento ya se registró con otros valores, así que no se ha vinculado nada.",
+        "source_differs": "El mismo documento ya se registró con otros valores.",
         "several": "Varios documentos coinciden, así que no se ha vinculado nada.",
         "values_differ": "El documento coincidente tiene otros valores, así que no se ha vinculado nada.",
         "no_date": "El registro no tiene fecha, así que no se ha vinculado nada.",
@@ -1620,7 +1620,14 @@
         "currency": "Moneda: la tuya {yours}, origen {source}",
         "date": "Fecha: la tuya {yours}, origen {source}",
         "number": "Número: el tuyo {yours}, origen {source}",
-        "party": "Contacto: el tuyo {yours}, origen {source}"
+        "party": "Contacto: el tuyo {yours}, origen {source}",
+        "kind": "Tipo: el suyo {yours}, el origen {source}"
+      },
+      "kindName": {
+        "bill": "factura de compra",
+        "supplier_credit": "abono del proveedor",
+        "invoice": "factura",
+        "credit_note": "factura rectificativa"
       },
       "recordMark": "MARK {mark}",
       "review": {

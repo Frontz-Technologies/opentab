@@ -6,9 +6,12 @@ import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
 import {
   attachSourceDocument,
+  applySourceCancellation,
+  applySourceCorrection,
   bookSourceRecord,
   sourceRecordEntity,
 } from "./areas/source-record";
+import { confirmSentDocument, linkSourceCredit } from "./areas/source-links";
 import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
 import {
@@ -84,7 +87,11 @@ const capabilities = [
   createBillFromInboxRecord,
   ignoreInboxItem,
   attachSourceDocument,
+  applySourceCancellation,
+  applySourceCorrection,
   bookSourceRecord,
+  confirmSentDocument,
+  linkSourceCredit,
   checkBillMatch,
   getSaleRate,
   getSaleFormOptions,

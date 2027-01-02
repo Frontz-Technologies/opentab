@@ -1,17 +1,52 @@
 import { and, eq } from "drizzle-orm";
-import { inboxItems } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { inboxItems, type InboxItem } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import {
+  BuildError,
+  noteBuildFailure,
   completeSourceRecord as complete,
+  correctInTurn,
   ingestSourceRecord as store,
   OrgLockTimeoutError,
+  priceCorrection,
   priceStoredRow,
   settleInTurn,
   type IngestOptions,
   type IngestOutcome,
+  type Pricing,
+  type RefreshRecord,
 } from "@/lib/inbox";
 import type { StoredRow } from "@/lib/inbox/ingest";
-import { refreshStoredRow as refresh } from "@/lib/inbox/refresh-stored-row";
+import type { Correction } from "@/lib/inbox/refresh-stored-row";
+import type { SettleResult } from "@/lib/inbox/settle";
+
+const BOOKS = ["period_closed", "supplier_required", "too_many_decimals"];
+
+/** As the commands: the books' refusal is undone, noted and answered as unmatched. */
+async function settleAsCommand(
+  db: Db,
+  orgId: string,
+  rowId: string,
+  pricing: Pricing | null,
+  options: IngestOptions,
+): Promise<SettleResult> {
+  let row: InboxItem | undefined;
+  try {
+    return await db.transaction((tx) =>
+      settleInTurn(tx, orgId, rowId, pricing, (found) => {
+        row = found;
+        return options;
+      }),
+    );
+  } catch (err) {
+    // A reader's own refusal reaches the test.
+    if (!(err instanceof BuildError) || !BOOKS.includes(err.code)) throw err;
+    if (!row?.externalRef) throw err;
+    await noteBuildFailure(db, orgId, row.source, row.externalRef, err);
+    return { kind: "unmatched", inboxItemId: rowId };
+  }
+}
 
 /** The one way a test books with its own reader; null when the row is not to be settled. */
 export async function resumeSourceRecord(
@@ -21,7 +56,7 @@ export async function resumeSourceRecord(
 ): Promise<IngestOutcome | null> {
   const pricing = await priceStoredRow(orgId, rowId);
   const out = await inOrg({ orgId }, (db) =>
-    settleInTurn(db, orgId, rowId, pricing, () => options),
+    settleAsCommand(db, orgId, rowId, pricing, options),
   );
   return out.kind === "unchanged" ? null : out;
 }
@@ -32,7 +67,10 @@ export const ingestSourceRecord = (
   input: Parameters<typeof store>[1],
   options: IngestOptions = {},
 ) =>
-  store(orgId, input, options, (id) => resumeSourceRecord(orgId, id, options));
+  store(orgId, input, options, {
+    book: (id) => resumeSourceRecord(orgId, id, options),
+    correct: (id, record) => refreshStoredRow(orgId, id, record, options),
+  });
 
 const mark = (
   orgId: string,
@@ -68,20 +106,30 @@ export const settleRow = async (
   );
 };
 
-/** The store of a re-read record, booked again when it changed. */
-export const refreshStoredRow = (
+/** The store of a re-read record, followed in the same write. */
+export async function refreshStoredRow(
   orgId: string,
   id: string,
-  record: Parameters<typeof refresh>[2],
+  record: RefreshRecord,
   options: IngestOptions = {},
-) =>
-  refresh(
-    orgId,
-    id,
-    record,
-    (rowId) => resumeSourceRecord(orgId, rowId, options),
-    options,
-  );
+): Promise<IngestOutcome | null> {
+  const pricing = await priceCorrection(orgId, id, record, options.manualOnly);
+  const out = await inOrg<Correction | SettleResult>({ orgId }, async (db) => {
+    const optionsFor = () => options;
+    const stored = await correctInTurn(
+      db,
+      orgId,
+      id,
+      record,
+      options.manualOnly,
+      optionsFor,
+    );
+    return stored.kind === "settle"
+      ? settleAsCommand(db, orgId, id, pricing, options)
+      : stored;
+  });
+  return "inboxItemId" in out ? out : null;
+}
 
 /** The store of a file's reading, then its booking as the mail job does it. */
 export async function completeSourceRecord(

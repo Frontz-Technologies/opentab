@@ -521,7 +521,7 @@ describe("other issued documents", () => {
     });
   });
 
-  it("a credit note OpenTab submitted itself is ignored as issued here", async () => {
+  it("a credit note OpenTab submitted itself is linked to it", async () => {
     const note = await seedSaleDocument(db(), orgId, { kind: "credit_note" });
     await db()
       .insert(countryIntegrationSubmissions)
@@ -537,8 +537,8 @@ describe("other issued documents", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOX_ITEM_STATUS.IGNORED,
-      ignoreReason: "issued_here",
+      status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: note,
     });
   });
 

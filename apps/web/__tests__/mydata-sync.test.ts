@@ -330,10 +330,9 @@ describe("runMydataSync", () => {
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
-    expect(own.status).toBe(3);
-    expect(own.ignoreReason).toBe("issued_here");
+    expect(own).toMatchObject({ status: 2, documentId: cn });
     expect(other.status).toBe(1);
-    expect(ctx.counts.ignored.issued_here).toBe(1);
+    expect(ctx.counts.linked).toBe(1);
   });
 
   it("AC-7: self-recorded types stay unmatched and are never drafted; unused and unknown types and events are ignored", async () => {
@@ -1076,19 +1075,38 @@ describe("a run that meets a busy turn", () => {
     expect(stored?.amount).toBe("248.00");
   });
 
+  it("counts a purchase that waits for its supplier as left for you, not failed", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+
+    expect(await counts()).toMatchObject({ failed: [], unmatched: 1 });
+  });
+
+  it("books a supplier named alone, all else as before", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+    expect((await rows())[0]!.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    await sync();
+
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await rows())[0]!.buildFailure).toBeNull();
+  });
+
   it("books a corrected record that was stuck on its supplier, after a busy turn", async () => {
     m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
     await sync();
     expect((await rows())[0]!.buildFailure).toBe("supplier_required");
 
     m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
-    // The correction is stored; its booking is busy.
+    // Its booking is busy, so nothing of it is stored and it is read again.
     m.turn.free = 1;
     m.turn.busy = 1;
     await sync();
     expect(await expenseRows()).toHaveLength(0);
 
-    m.requestPage.mockResolvedValueOnce(page([]));
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
   });

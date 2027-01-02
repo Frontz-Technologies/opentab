@@ -2,18 +2,11 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
-  countryIntegrationSubmissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  documentFlags,
-  documents,
-  DOCUMENT_FLAG_KIND,
-  DOCUMENT_FLAG_STATUS,
   inboxItems,
   INBOX_ITEM_SOURCE,
-  INBOX_ITEM_STATUS,
   type InboxItem,
   type InboxItemSource,
 } from "@opentab/db/schema";
@@ -23,14 +16,14 @@ import {
   ingestSourceRecord,
   noteBuildFailure,
   OrgLockTimeoutError,
-  refreshStoredRow,
-  type BookRow,
+  type RowWrites,
   type IngestOptions,
   type IngestOutcome,
   isDamagedRow,
 } from "@/lib/inbox";
-import type { SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
+import { isExhausted } from "./cursor-advance";
+import type { SyncCounts } from "./counts";
 import {
   buildableCreditTypes,
   documentPolicy,
@@ -40,21 +33,18 @@ import {
 } from "./document-policy";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
 import {
-  CANCEL_IN_PAYLOAD,
-  cancelSaleDocument,
-  closeWaiting,
-  decidingCard,
-  keepWaiting,
-  storeCancellation,
-} from "./cancel-sale-document";
-import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
+  answerSentCopy,
+  answerOnBooking,
+  confirmAfter,
+  findSentCopy,
+  type SentCopy,
+} from "./confirm-sent-copy";
 import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { BuildError } from "@/lib/inbox/client";
-import type { SourceRecords } from "@opentab/country-kit";
+import type { BookOutcome, SourceRecords } from "@opentab/country-kit";
 import { payloadAsInvoice, prepareReceived } from "./received-builder";
-import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 export interface RecordContext {
@@ -68,37 +58,65 @@ export interface RecordContext {
   records: SourceRecords;
 }
 
-/** Booking as the loop reads it: a busy turn and a refusal are thrown. */
-export const bookWith =
-  (records: SourceRecords): BookRow =>
-  async (inboxItemId) => {
-    const out = await records.book(inboxItemId);
-    if (out.kind === "busy") throw new OrgLockTimeoutError();
-    if (out.kind === "refused") throw new BuildError(out.code);
-    return out.kind === "unchanged" ? null : out;
-  };
+/** A correction that stored nothing: only another read of the record repeats it. */
+export class CorrectionFailed extends Error {}
+
+/** A write as the loop reads it: a busy turn and a refusal are thrown. */
+function outcomeOf(out: BookOutcome): IngestOutcome | null {
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
+  if (out.kind === "refused") throw new BuildError(out.code);
+  return out.kind === "unchanged" || out.kind === "updated" ? null : out;
+}
+
+/** Applies a record's cancellation; a busy turn is thrown. */
+export async function cancelRecord(
+  records: SourceRecords,
+  inboxItemId: string,
+  mark?: string,
+  gaveUp?: boolean,
+): Promise<void> {
+  const out = await records.cancel(inboxItemId, mark, gaveUp);
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
+  if (out.kind === "failed") throw new Error("cancellation not applied");
+}
+
+export const writesWith = (records: SourceRecords): RowWrites => ({
+  book: async (id) => outcomeOf(await records.book(id)),
+  correct: async (id, record, manualOnly) => {
+    const out = await records.correct(id, record, manualOnly).catch(() => {
+      throw new CorrectionFailed();
+    });
+    return outcomeOf(out);
+  },
+});
 
 /** What settles a stored myDATA row, read from its stored record. */
 function settleOptionsOfRow(row: InboxItem): IngestOptions {
   if (!row.rawPayloadJson) return {};
-  return settleOptionsFor(
-    payloadAsInvoice(row.rawPayloadJson),
-    row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED
-      ? "received"
-      : "transmitted",
-  );
+  const invoice = payloadAsInvoice(row.rawPayloadJson);
+  const received = row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED;
+  const { kind, orgId } = row;
+  return {
+    ...settleOptionsFor(invoice, received ? "received" : "transmitted"),
+    // Only a sale we transmitted can be a copy of our own document.
+    ...(!received && (kind === "invoice" || kind === "credit_note")
+      ? { answerSent: (db: Db) => answerOnBooking(db, orgId, invoice, kind) }
+      : {}),
+  };
 }
 
 /** The myDATA rows and how each is read. */
-export const mydataReader: {
-  sources: readonly InboxItemSource[];
-  read: (row: InboxItem) => IngestOptions;
-} = {
+export const mydataReader = {
   sources: [
     INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
     INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-  ],
+  ] as readonly InboxItemSource[],
   read: settleOptionsOfRow,
+  answerSentCopy: (db: Db, orgId: string, row: InboxItem, documentId: string) =>
+    answerSentCopy(db, orgId, payloadAsInvoice(row.rawPayloadJson), documentId),
+  /** The documents a stored credit says it lowers. */
+  creditedReferences: (row: InboxItem): string[] =>
+    payloadAsInvoice(row.rawPayloadJson).invoiceHeader.correlatedInvoices ?? [],
 };
 
 /** What settles a stored row. @public Exported for its tests. */
@@ -163,9 +181,12 @@ export const noteSourceFailure = (
     noteBuildFailure(db, orgId, source, mark, err),
   ).catch(() => undefined);
 
-/** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
+/** A refusal that waits for a person is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
-  err instanceof BuildError && err.code === "period_closed";
+  err instanceof BuildError &&
+  ["period_closed", "supplier_required", "too_many_decimals"].includes(
+    err.code,
+  );
 
 export async function findSourceRow(
   orgId: string,
@@ -179,7 +200,9 @@ export async function findSourceRow(
         status: inboxItems.status,
         documentId: inboxItems.documentId,
         reviewReason: inboxItems.reviewReason,
-        cancelledByMark: CANCEL_IN_PAYLOAD,
+        cancelledByMark: sql<
+          string | null
+        >`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`,
       })
       .from(inboxItems)
       .where(
@@ -191,191 +214,6 @@ export async function findSourceRow(
       ),
   );
   return row;
-}
-
-/**
- * Raises `cancelled_in_source`, once per source row, open or handled. A card
- * that waited becomes one a person decides.
- */
-export async function flagCancelled(
-  db: Db,
-  orgId: string,
-  target: { inboxItemId: string; documentId?: string },
-): Promise<void> {
-  const [existing] = await db
-    .select({ id: documentFlags.id, detail: documentFlags.detailJson })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboxItemId, target.inboxItemId),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
-      ),
-    )
-    .limit(1);
-  if (existing) {
-    if (!(existing.detail as { waiting?: string } | null)?.waiting) return;
-    await db
-      .update(documentFlags)
-      .set({
-        status: DOCUMENT_FLAG_STATUS.OPEN,
-        detailJson: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(eq(documentFlags.id, existing.id), eq(documentFlags.orgId, orgId)),
-      );
-    return;
-  }
-  await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
-      inboxItemId: target.inboxItemId,
-      documentId: target.documentId ?? null,
-    })
-    .onConflictDoNothing();
-}
-
-/**
- * A sale issued elsewhere is voided, so it drops out of revenue and VAT. Any
- * other target is the user's own record: flagged `cancelled_in_source`. Safe to
- * repeat. Nothing is sent to the tax authority.
- */
-export async function applyCancelledTarget(
-  orgId: string,
-  target: {
-    inboxItemId: string;
-    /** A bill, as ingest names it. */
-    expenseId?: string;
-    /** A new or linked sale: ingest names its document by kind. */
-    invoiceId?: string;
-    creditNoteId?: string;
-    /** A sale or bill: a sale issued elsewhere is voided, anything else gets a card. */
-    documentId?: string;
-  },
-): Promise<void> {
-  await inOrg({ orgId }, (db) => applyInScope(db, orgId, target));
-}
-
-async function applyInScope(
-  db: Db,
-  orgId: string,
-  target: Parameters<typeof applyCancelledTarget>[1],
-): Promise<void> {
-  const { inboxItemId } = target;
-  // A card a person decides, open or answered, is left to them.
-  const [decided] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboxItemId, inboxItemId),
-        decidingCard(),
-      ),
-    )
-    .limit(1);
-  if (decided) return;
-  const documentId =
-    target.documentId ??
-    target.invoiceId ??
-    target.creditNoteId ??
-    target.expenseId;
-  if (documentId) {
-    const outcome = await db.transaction((tx) =>
-      cancelSaleDocument(tx, orgId, documentId),
-    );
-    if (outcome === "waiting") {
-      return keepWaiting(db, orgId, inboxItemId, documentId);
-    }
-    if (outcome === "voided" || outcome === "already") {
-      await closeWaiting(db, orgId, inboxItemId);
-    }
-    if (outcome === "person" || outcome === "gone") {
-      return flagCancelled(db, orgId, { inboxItemId, documentId });
-    }
-    return;
-  }
-  await flagCancelled(db, orgId, { inboxItemId });
-}
-
-/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
-async function raiseSentCard(
-  orgId: string,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
-  inboxItemId: string,
-): Promise<void> {
-  const cancelled = sent.kind === "cancelled" && !sent.voided;
-  if (sent.kind !== "differs" && !cancelled) return;
-  await inOrg({ orgId }, async (db) => {
-    if (sent.kind === "differs") {
-      await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
-    } else {
-      await flagCancelled(db, orgId, {
-        inboxItemId,
-        documentId: sent.documentId,
-      });
-    }
-  });
-}
-
-/**
- * True when the MARK is a credit note OpenTab itself submitted; a MARK a
- * person stated is no proof.
- *
- * @public Exported for its test.
- */
-export async function isOwnCreditNote(
-  orgId: string,
-  mark: string,
-): Promise<boolean> {
-  const [row] = await inOrg({ orgId }, (db) =>
-    db
-      .select({ id: countryIntegrationSubmissions.id })
-      .from(countryIntegrationSubmissions)
-      .innerJoin(
-        documents,
-        and(
-          eq(documents.orgId, countryIntegrationSubmissions.orgId),
-          eq(documents.id, countryIntegrationSubmissions.documentId),
-        ),
-      )
-      .where(
-        and(
-          eq(countryIntegrationSubmissions.orgId, orgId),
-          eq(countryIntegrationSubmissions.externalId, mark),
-          ne(countryIntegrationSubmissions.status, STATUS.STATED),
-          eq(documents.kind, "credit_note"),
-        ),
-      )
-      .limit(1),
-  );
-  return !!row;
-}
-
-async function ignoreReasonFor(
-  ctx: RecordContext,
-  invoice: ParsedInvoice,
-  policy: PolicyResult,
-): Promise<string | null> {
-  if (policy.action === "ignore") return policy.reason ?? null;
-  if (
-    policy.action === "credit" &&
-    ctx.direction === "transmitted" &&
-    (await isOwnCreditNote(ctx.orgId, invoice.mark))
-  ) {
-    return IGNORE_REASON.ISSUED_HERE;
-  }
-  return null;
-}
-
-/** An outcome that names a source row (and maybe a target) to cancel. */
-export function hasCancellableTarget(
-  outcome: IngestOutcome,
-): outcome is Exclude<IngestOutcome, { kind: "duplicate" | "ignored" }> {
-  return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
 }
 
 /** The policy action that becomes a record: the direction's, `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4; also 13.31 and 14.31 when transmitted), or `expense` for a transmitted purchase. */
@@ -402,40 +240,22 @@ async function dispatchKnown(
   invoice: ParsedInvoice,
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
-  options: IngestOptions,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  manualOnly: boolean,
+  sent: SentCopy,
 ): Promise<void> {
-  const { orgId, direction, counts } = ctx;
-  // An ignored row is not refreshed, and keeps a cancellation all the same.
-  if (invoice.cancelledByMark) {
-    const mark = invoice.cancelledByMark;
-    await inOrg({ orgId }, (db) =>
-      storeCancellation(db, orgId, known.id, mark),
-    );
-  }
-  const settled = await refreshStoredRow(
-    orgId,
+  const { direction, counts } = ctx;
+  const settled = await writesWith(ctx.records).correct(
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    bookWith(ctx.records),
-    options,
+    manualOnly,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
-  // After the booking, which stops at an open card; before the cancellation,
-  // whose card would not name our document.
-  await raiseSentCard(orgId, sent, known.id);
-  if (!invoice.cancelledByMark) return;
-  if (settled) {
-    if (hasCancellableTarget(settled))
-      await applyCancelledTarget(orgId, settled);
-    return;
-  }
-  if (known.documentId) {
-    await applyCancelledTarget(orgId, {
-      inboxItemId: known.id,
-      documentId: known.documentId,
-    });
+  // Before the cancellation, whose card would not name our document.
+  await confirmAfter(ctx.records, sent, known.id, settled);
+  // An ignored row is not refreshed, and keeps a cancellation all the same.
+  if (invoice.cancelledByMark) {
+    await cancelRecord(ctx.records, known.id, invoice.cancelledByMark);
   }
 }
 
@@ -444,12 +264,12 @@ async function sentCopyOf(
   ctx: RecordContext,
   policy: PolicyResult,
   invoice: ParsedInvoice,
-): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
+): Promise<SentCopy> {
   const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
   const money = policy.action === "invoice" || policy.action === "credit";
   return ctx.direction === "transmitted" && money
     ? inOrg({ orgId: ctx.orgId }, (db) =>
-        confirmSentCopy(db, ctx.orgId, invoice, saleKind),
+        findSentCopy(db, ctx.orgId, invoice, saleKind),
       )
     : { kind: "none" };
 }
@@ -493,7 +313,7 @@ export async function dispatchInvoice(
   const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is not ingested again (repair finishes a half-written one): its figures
   // refresh from this read and changed ones resettle; nothing it links is changed.
-  const intake: IngestOptions = {
+  const intake = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
     manualOnly:
@@ -502,15 +322,16 @@ export async function dispatchInvoice(
       sent.kind === "cancelled",
   };
   if (known) {
-    const options = { ...intake, afterLink: fillMissingVat };
-    return dispatchKnown(ctx, invoice, known, policy, options, sent);
+    return dispatchKnown(ctx, invoice, known, policy, intake.manualOnly, sent);
   }
 
   // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
   const ownVoid = sent.kind === "cancelled" && sent.voided;
   const ignoreReason = ownVoid
     ? IGNORE_REASON.CANCELLED_IN_SOURCE
-    : await ignoreReasonFor(ctx, invoice, policy);
+    : policy.action === "ignore"
+      ? (policy.reason ?? null)
+      : null;
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -518,9 +339,9 @@ export async function dispatchInvoice(
       ...(ignoreReason ? { ignoreReason } : {}),
       ...intake,
     },
-    bookWith(ctx.records),
+    writesWith(ctx.records),
   );
-  await raiseSentCard(orgId, sent, outcome.inboxItemId);
+  await confirmAfter(ctx.records, sent, outcome.inboxItemId, outcome);
   tally(
     counts,
     outcome,
@@ -528,49 +349,30 @@ export async function dispatchInvoice(
     policy.kind === "credit_note",
   );
 
-  if (invoice.cancelledByMark && !ownVoid && hasCancellableTarget(outcome)) {
-    await applyCancelledTarget(orgId, outcome);
+  const cancellable =
+    outcome.kind !== "duplicate" && outcome.kind !== "ignored";
+  if (invoice.cancelledByMark && !ownVoid && cancellable) {
+    await cancelRecord(ctx.records, outcome.inboxItemId);
   }
 }
 
-/**
- * A cancellation event: kept on the row, then applied, or flagged when repair
- * will not book the row. An unstored document carries its own mark on arrival.
- */
+/** A cancellation event, for the record it names. */
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
   cursor: MydataCursor,
 ): Promise<void> {
-  const { orgId, counts } = ctx;
   const source = sourceForDirection(ctx.direction);
-  const row = await findSourceRow(orgId, source, event.invoiceMark);
+  const row = await findSourceRow(ctx.orgId, source, event.invoiceMark);
   if (!row || ctx.dryRun) {
-    counts.skipped++;
+    ctx.counts.skipped++;
     return;
   }
-  await inOrg({ orgId }, (db) =>
-    storeCancellation(db, orgId, row.id, event.cancellationMark),
+  await cancelRecord(
+    ctx.records,
+    row.id,
+    event.cancellationMark,
+    isExhausted(cursor, event.invoiceMark),
   );
-  if (row.documentId) {
-    await applyCancelledTarget(orgId, {
-      inboxItemId: row.id,
-      documentId: row.documentId,
-    });
-    return;
-  }
-  // Repair applies it when it builds the target, or ignores the row with no
-  // flag. A row repair will never pick up (not a money type, already flagged,
-  // gave up) is flagged now, on the source row alone.
-  if (
-    row.status === INBOX_ITEM_STATUS.UNMATCHED &&
-    !(await inOrg({ orgId }, (db) =>
-      willBeRepaired(db, orgId, ctx.direction, cursor, row.id),
-    ))
-  ) {
-    await inOrg({ orgId }, (db) =>
-      flagCancelled(db, orgId, { inboxItemId: row.id }),
-    );
-  }
-  counts.skipped++;
+  if (!row.documentId) ctx.counts.skipped++;
 }

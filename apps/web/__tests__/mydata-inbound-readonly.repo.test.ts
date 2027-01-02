@@ -60,10 +60,6 @@ describe("inbound/ is read-only", () => {
     }
   });
 
-  // A synced cancellation voids the document the sync made earlier, with its payments.
-  const ALLOWED: Record<string, RegExp[]> = {
-    "cancel-sale-document.ts": [/\bapplyTransition\b/, /\bvoidPayment\b/],
-  };
   const BANNED = [
     /\ballocateNumber\b/,
     /\bapplyTransition\b/,
@@ -83,18 +79,9 @@ describe("inbound/ is read-only", () => {
     "%s never reaches numbering, submission, email or sale actions",
     (name) => {
       const src = code(name);
-      const allowed = (ALLOWED[name] ?? []).map(String);
-      for (const banned of BANNED) {
-        if (!allowed.includes(String(banned))) expect(src).not.toMatch(banned);
-      }
+      for (const banned of BANNED) expect(src).not.toMatch(banned);
     },
   );
-
-  it("allows only what is still used", () => {
-    for (const [name, patterns] of Object.entries(ALLOWED)) {
-      for (const pattern of patterns) expect(code(name)).toMatch(pattern);
-    }
-  });
 
   it.each(files)("%s does not turn amounts into floats", (name) => {
     const src = code(name);

@@ -23,7 +23,7 @@ import { cancelMarkOf } from "./stored-payload";
 import { createFlag, type FlagCandidate } from "./create-flag";
 import { methodOfVia } from "./link-method";
 import { takeOrgTurn } from "./lock";
-import { findSubmittedInvoice } from "./match";
+import { findSubmittedSale } from "./match";
 import { SOURCE_REVIEW_REASON } from "./types";
 import { prepareSlot, type AfterLink } from "./missing-vat";
 import { chooseForNotDuplicate } from "./not-duplicate-choice";
@@ -239,7 +239,12 @@ async function createLocked(
   }
   if (
     !isReceivedCreditNoteRow(row) &&
-    (await findSubmittedInvoice(db, orgId, row.externalRef))
+    (await findSubmittedSale(
+      db,
+      orgId,
+      row.externalRef,
+      row.kind === "credit_note" ? "credit_note" : "invoice",
+    ))
   ) {
     return unsupported("issued");
   }

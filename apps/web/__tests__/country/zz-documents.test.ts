@@ -18,7 +18,7 @@ vi.mock("@/lib/tenancy/pool", async () =>
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/country/countries", async () => {
   const { fixtureCountry } = await import("@opentab/country-fixture");
-  return { COUNTRIES: [() => fixtureCountry] };
+  return { COUNTRIES: [fixtureCountry] };
 });
 
 import {

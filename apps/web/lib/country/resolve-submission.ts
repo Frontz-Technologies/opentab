@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { lockExistingDocuments } from "@/lib/books";
 import type { Integration } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
@@ -6,46 +6,20 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
-  inboxItems,
   organisations,
 } from "@opentab/db/schema";
-import type { CountryProvider } from "@opentab/country-kit";
 import { SEND_ABSENT_CONFIRMED_CODE } from "@/lib/config";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { loadCredentials } from "./load-credentials";
+import {
+  assertMarkFree,
+  SubmissionRefusedError,
+  UNCLEAR_AFTER_MINUTES,
+} from "./mark";
+import { getCountryProvider } from "./provider";
 import { cannotClear, findSentAs, type SentIssuer } from "./retry-check";
 import { currentCopies, sendOutcome } from "./send-outcome";
-
-/** Why a person's answer about a send (or a new cancel) is refused. The capability layer turns it into a code. */
-export type ResolutionReason =
-  | "not_found"
-  | "external_document"
-  | "not_unclear"
-  | "send_running"
-  | "cancel_running"
-  | "changed_elsewhere"
-  | "lookup_failed"
-  | "mark_invalid"
-  | "mark_mismatch"
-  | "mark_taken"
-  | "mark_linked_elsewhere"
-  | "too_soon"
-  | "not_at_authority"
-  | "nothing_to_cancel"
-  | "mark_unverified"
-  | "unknown_integration"
-  | "no_credentials"
-  | "no_lookup_input";
-
-/** After this long a send with no answer may be judged: the authority can list a document late. */
-export const UNCLEAR_AFTER_MINUTES = 15;
-
-export class SubmissionRefusedError extends Error {
-  constructor(readonly reason: ResolutionReason) {
-    super(`Refused: ${reason}`);
-    this.name = "SubmissionRefusedError";
-  }
-}
+import { lookupInput } from "./submit-document";
 
 /** What the lookup said, taken before the lock. `none`: the integration has no lookup for this kind of document (anything else that stops a lookup is refused). */
 type Lookup =
@@ -100,14 +74,10 @@ export async function prepareResolution(
   a: Args,
   deps: {
     inOrg: typeof inOrg;
-    /** `getCountryProvider`, passed in: this file cannot import its own index. */
-    providerOf: (countryCode: string) => CountryProvider;
   },
 ): Promise<Prepared> {
   const run = <T>(fn: (db: Db) => Promise<T>) =>
     deps.inOrg({ orgId: a.orgId, userId: null }, fn);
-  // Loaded here, not at the top: submit-document imports the index, which exports this file.
-  const { lookupInput } = await import("./submit-document");
   const read = await run(async (db) => {
     const [org] = await db
       .select({ countryCode: organisations.countryCode })
@@ -122,7 +92,7 @@ export async function prepareResolution(
       .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)));
     const attempt = doc ? await newestAttempt(db, a) : undefined;
     if (!org) throw new Error("Organisation not found");
-    const provider = deps.providerOf(org.countryCode);
+    const provider = getCountryProvider(org.countryCode);
     const integration = provider.integrations.find(
       (i) => i.kind === a.integration,
     );
@@ -383,40 +353,6 @@ export async function applyResolution(
   return lookup.state === "found"
     ? confirm(mark, lookup.qrUrl, true)
     : confirm(mark, null, false);
-}
-
-/** Refuses a MARK another attempt holds, or a source record linked to another document. A record with no link blocks nothing. */
-export async function assertMarkFree(
-  tx: Db,
-  a: Args,
-  mark: string,
-  attemptId: string,
-): Promise<void> {
-  const [other] = await tx
-    .select({ id: submissions.id })
-    .from(submissions)
-    .where(
-      and(
-        eq(submissions.orgId, a.orgId),
-        eq(submissions.externalId, mark),
-        ne(submissions.id, attemptId),
-      ),
-    )
-    .limit(1);
-  if (other) throw new SubmissionRefusedError("mark_taken");
-  const [source] = await tx
-    .select({ id: inboxItems.id })
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.orgId, a.orgId),
-        eq(inboxItems.externalRef, mark),
-        isNotNull(inboxItems.documentId),
-        ne(inboxItems.documentId, a.documentId),
-      ),
-    )
-    .limit(1);
-  if (source) throw new SubmissionRefusedError("mark_linked_elsewhere");
 }
 
 /** Locks a void invoice of ours before a new cancel; any other document has nothing to cancel. */

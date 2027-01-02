@@ -12,27 +12,31 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  DOCUMENT_FLAG_KIND,
   documents,
   inboxItems,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import { createLogger } from "@/lib/logging";
-import { CANCEL_IN_PAYLOAD, decidingCard } from "./cancel-sale-document";
-import { applyCancelledTarget, failureCode } from "./record-dispatch";
+import type { SourceRecords } from "@opentab/country-kit";
+import { failureCode } from "./record-dispatch";
 
 const log = createLogger("mydata-retry-cancels");
 
 /**
  * Linked records with a cancellation and a live document that no person decides,
- * oldest first, a batch at a time. One that throws never stops the rest.
+ * oldest first, a batch at a time. One that throws never stops the rest; a busy
+ * turn leaves them all to the next run.
  */
-export async function retryWaitingCancels(orgId: string): Promise<void> {
+export async function retryWaitingCancels(
+  orgId: string,
+  records: SourceRecords,
+): Promise<void> {
   const rows = await inOrg({ orgId }, (db) =>
     db
       .select({
         id: inboxItems.id,
-        documentId: inboxItems.documentId,
       })
       .from(inboxItems)
       .innerJoin(
@@ -46,7 +50,7 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
         and(
           eq(inboxItems.orgId, orgId),
           eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-          isNotNull(CANCEL_IN_PAYLOAD),
+          isNotNull(sql`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`),
           ne(documents.status, "void"),
           isNull(documents.deletedAt),
           notExists(
@@ -57,7 +61,12 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
                 and(
                   eq(documentFlags.orgId, orgId),
                   eq(documentFlags.inboxItemId, inboxItems.id),
-                  decidingCard(),
+                  // A card a person decides, not one that waits.
+                  eq(
+                    documentFlags.kind,
+                    DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+                  ),
+                  isNull(sql`${documentFlags.detailJson} ->> 'waiting'`),
                 ),
               ),
           ),
@@ -68,10 +77,7 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
   );
   for (const row of rows) {
     try {
-      await applyCancelledTarget(orgId, {
-        inboxItemId: row.id,
-        documentId: row.documentId!,
-      });
+      if ((await records.cancel(row.id)).kind === "busy") return;
     } catch (err) {
       log.warn("waiting cancel failed", { code: failureCode(err) });
     }
