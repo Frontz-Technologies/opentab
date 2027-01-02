@@ -11,3 +11,4 @@ export {
   isDemoUser,
   isDemoUserClosed,
 } from "./account";
+export { DEMO_USER } from "./data-pool";

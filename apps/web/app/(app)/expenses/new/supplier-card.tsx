@@ -8,7 +8,7 @@ import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-cr
 import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
+import { isCountrySupportedByAnySource } from "@/lib/business-lookup/client";
 import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
