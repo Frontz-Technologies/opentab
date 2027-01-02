@@ -171,6 +171,14 @@ describe("a failed query caught inside a scope", () => {
     expect(out).toContain('"errorMessage":"Failed query (22P02)"');
   });
 
+  it("is named by its code when it has no message", () => {
+    const down = Object.assign(new AggregateError([]), {
+      code: "ECONNREFUSED",
+    });
+    const out = lines(() => createLogger("test").error("x", { error: down }));
+    expect(out).toContain('"error":"ECONNREFUSED"');
+  });
+
   it("is cut before it reaches the remote sinks", async () => {
     const err = await thrownBy(() => badCast(db));
     lines(() => createLogger("test").error("x", { errorMessage: err.message }));

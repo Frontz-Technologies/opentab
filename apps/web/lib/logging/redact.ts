@@ -27,7 +27,9 @@ function walk(value: unknown): unknown {
   if (typeof value === "string") return cutFailedQuery(value);
   // An error is logged by its message: a query's has SQLSTATE and constraint.
   if (value instanceof Error) {
-    return cutFailedQuery((toQueryError(value) as Error).message);
+    const err = toQueryError(value) as Error & { code?: unknown };
+    // A refused connection to two addresses has a code and no message.
+    return cutFailedQuery(err.message || String(err.code ?? err.name));
   }
   if (Array.isArray(value)) return value.map(walk);
   if (value && typeof value === "object") {
