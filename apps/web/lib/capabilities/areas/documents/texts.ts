@@ -4,7 +4,7 @@ import type { Kind } from "@/lib/books";
 export const PURCHASE_TEXTS =
   " `notes` is the description printed with the document; `internalNotes` stays inside.";
 
-/** The description of one act capability: how it moves the document, and for a quote's send that no delivery is queued. */
+/** An act capability's description: how it moves the document; a quote's send queues no delivery. */
 export function actDescription(
   kind: Kind,
   noun: string,

@@ -1,6 +1,5 @@
-// Control for inbound-trace.test.ts: without the strip the client's trace id wins;
-// with no tracePropagationTargets outbound requests carry trace headers and
-// breadcrumbs keep path and query. If a case fails, its twin there proves nothing.
+// Control for inbound-trace.test.ts: without the strip the client's trace id wins and trace
+// headers go out. If a case here fails, its twin there proves nothing.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLIENT_HEADERS,

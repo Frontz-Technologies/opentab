@@ -51,7 +51,7 @@ export function saleChip(params: Params, kind: SaleKind = "invoice"): SaleChip {
     : "all";
 }
 
-/** The input of `search_invoices` or `search_credit_notes` for a list URL: one page of the whole list. A credit note or a quote sends `status`, never `view`. */
+/** Search input for a list URL, one page. A credit note or a quote sends `status`, never `view`. */
 export function saleSearchInput(
   params: Params,
   today: string,

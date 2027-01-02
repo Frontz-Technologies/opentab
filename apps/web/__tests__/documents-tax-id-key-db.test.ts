@@ -50,10 +50,8 @@ import { sameTaxId } from "@/lib/inbox/normalize-number";
 import { orgScope } from "./helpers/org-scope";
 import { completeSourceRecord } from "./helpers/ingest";
 
-// "None stated" and "stated but unreadable" stay different states from the
-// first reading to the stored text: an unreadable ID never links a document
-// to one without a tax ID. Each case fails when a reader swaps `documentTaxIdKey`
-// for `normalizeTaxId`, which turns the text into "none".
+// An unreadable tax ID stays different from none: it never links to a document without one.
+// Each case fails if a reader swaps `documentTaxIdKey` for `normalizeTaxId`.
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;

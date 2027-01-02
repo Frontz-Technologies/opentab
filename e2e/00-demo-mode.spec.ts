@@ -1,12 +1,8 @@
 import type { Page } from "@playwright/test";
 import { test, expect, goReady } from "./fixtures";
 
-// minRows asserts the page is POPULATED, not that every seeded row is
-// rendered. /invoices and /expenses paginate at ~25 per page despite the
-// seed producing 48 / 70 rows respectively — keep the threshold below a
-// single page's worth of data so this test isn't coupled to pagination
-// internals. Exact seeded counts are asserted separately in
-// __tests__/demo-populate.test.ts via assertPopulateResult.
+// minRows says the page is populated; lists paginate at about 25, so it stays below one page.
+// Exact seed counts: __tests__/demo-populate.test.ts.
 const POPULATED_PAGES: { path: string; heading: string; minRows: number }[] = [
   { path: "/contacts", heading: "Contacts", minRows: 12 },
   { path: "/products", heading: "Products", minRows: 6 },
@@ -30,10 +26,7 @@ async function assertNoHorizontalOverflow(
 }
 
 test.describe("Demo mode happy path", () => {
-  // Cold-compile on the first visit to /dashboard, /contacts, /products,
-  // /invoices, /expenses each cost 5–20 s on the Colima dev VM; demo
-  // provisioning on a fresh DB adds another ~7 s. Bumped from 120 s to
-  // 240 s after SHA 46c3695 hit the previous ceiling on /expenses.
+  // Cold compile costs 5-20 s per page on a slow dev VM, demo provisioning about 7 s more.
   test.setTimeout(240_000);
 
   test("Try-Demo signs in and every list page is populated without overflow", async ({
@@ -46,9 +39,7 @@ test.describe("Demo mode happy path", () => {
     await page.getByTestId("login-demo-card").waitFor();
     await page.getByRole("button", { name: /Try the demo/i }).click();
 
-    // Generous budget — first-call populateOrgDemo takes up to ~10 s on
-    // a fresh DB, the sign-in round-trip takes ~2–5 s, and /dashboard's
-    // first compile is another ~10–15 s on cold dev.
+    // First demo populate, sign-in and a cold /dashboard compile take up to 30 s.
     await page.waitForURL("**/dashboard", { timeout: 60_000 });
     await expect(
       page.getByRole("heading", { name: /^Good (morning|afternoon|evening),/ }),

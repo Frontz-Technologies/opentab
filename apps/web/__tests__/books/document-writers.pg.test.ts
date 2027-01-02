@@ -1,8 +1,4 @@
-/**
- * Races of the lib/books writers on a real PostgreSQL. Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
- * TENANCY_PG is missing.
- */
+/** Races of the lib/books writers. Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts). */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql, type SQL } from "drizzle-orm";

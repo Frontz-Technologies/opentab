@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-// Blocking complexity and size gate for the files a pull request changes.
-//
-// Usage: node scripts/quality-gate.mjs [--base <ref>]   (default origin/main)
-//
-// Lints every changed file under apps/web with the rules of
-// apps/web/eslint.quality.config.mjs, and every changed file of a country
-// package (packages/country-*) with that package's own eslint.config.mjs
-// (its own file globs and ignores apply), at
-// HEAD and, for modified or renamed files, at the merge base. Fails when a
-// file has more findings than before, or a new file has any. Untouched files
-// and the report-only summary (scripts/quality-summary.mjs) are not affected.
-//
-// Exit codes: 0 ok, 1 a file got worse, 2 tool error.
+// Gate: no changed file of apps/web or a country package may gain complexity or size findings; new ones have none.
+// Usage: node scripts/quality-gate.mjs [--base <ref>]. Exit: 0 ok, 1 a file got worse, 2 tool error.
 
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";

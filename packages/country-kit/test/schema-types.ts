@@ -8,8 +8,7 @@ import type {
 type SchemaInput = z.input<typeof countryProviderSchema>;
 type Assert<T extends true> = T;
 
-// Compile-time ties between the schema and the interface: a field added to
-// one and not the other fails `tsc`.
+// Compile-time tie: a field in the schema or the interface only fails `tsc`.
 // looseObject adds an index signature; keep only the named keys.
 type Named = {
   [K in keyof SchemaInput as string extends K ? never : K]: SchemaInput[K];
@@ -21,9 +20,8 @@ type RequiredProviderKeys = {
     : K;
 }[keyof CountryProvider];
 
-// Every CountryProvider is valid schema input (integrations are looseObjects,
-// which an interface cannot satisfy structurally, so only their kind and label
-// are checked below).
+// Every CountryProvider is valid schema input. Integrations (looseObjects) do not fit an interface,
+// so only their kind and label are checked below.
 export type _AssignableToSchema = Assert<
   Omit<CountryProvider, "integrations"> extends Omit<Named, "integrations">
     ? true

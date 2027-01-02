@@ -1,9 +1,6 @@
 /**
- * Two connections, one organisation: an AI settings save waits for another
- * save's lock, and a new key never ends up with another endpoint's address.
- * PGlite has one connection, so these run only against real PostgreSQL
- * (TENANCY_PG=1, see tenancy.pg.test.ts); CI fails them there when TENANCY_PG
- * is missing.
+ * An AI settings save waits for another's lock, and a new key never gets another endpoint's address.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

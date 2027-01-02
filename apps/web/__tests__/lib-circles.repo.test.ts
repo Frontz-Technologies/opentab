@@ -3,8 +3,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// Modules of lib that import each other load in whatever order the bundler
-// picks: a production build can then read an export before it exists
+// A circle of lib modules can make a production build read an export before it exists
 // ("Cannot access 'x' before initialization"). Unit tests do not see it.
 
 const root = resolve(__dirname, "..");

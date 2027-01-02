@@ -1,9 +1,4 @@
-/**
- * The document capabilities on real PostgreSQL, on two connections as
- * opentab_app: one key twice at once, two updates at once, two updates with one
- * version, one form attempt twice, issue against update. PGlite has one connection, so these run only with TENANCY_PG=1
- * (see tenancy.pg.test.ts); CI fails the file there when TENANCY_PG is missing.
- */
+/** Concurrent document writes on two connections. Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts). */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";

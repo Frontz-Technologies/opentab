@@ -24,7 +24,7 @@ export type SaleFormState = {
   attemptId: string;
 };
 
-/** The due date the form shows: the user's, else the issue date plus the client's payment terms (0 days = the issue date), else none. */
+/** The due date shown: the user's, else issue date plus the client's payment terms (0 days = issue date), else none. */
 export function saleDueDate(
   issueDate: string,
   dueDate: string | undefined,

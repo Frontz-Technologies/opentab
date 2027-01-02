@@ -10,11 +10,8 @@ export type Usage = {
   outputTokens: { total: number | undefined; reasoning: number | undefined };
 };
 
-/**
- * A call with no reported usage is still billed, so estimate a little high:
- * Greek takes more tokens per byte, and bytes/3 fell 16-25% short on tool JSON.
- */
-// Measured: bytes / 3 came out 16 to 25% below the billed input, because tool definitions are dense JSON.
+// A call with no reported usage is still billed, so estimate a little high: Greek takes more tokens per byte,
+// and bytes / 3 came out 16-25% below the billed input, because tool definitions are dense JSON.
 const INPUT_BYTES_PER_TOKEN = 2;
 // Measured: bytes / 3 was close to the billed output.
 const OUTPUT_BYTES_PER_TOKEN = 3;
@@ -64,7 +61,7 @@ const inputEstimate = (params: Params): number => {
   );
 };
 
-/** Bytes of an answer: text, reasoning and tool input. Streamed parts carry `delta`, generated ones `text` or `input`. */
+/** Bytes of an answer: text, reasoning, tool input. Streamed parts carry `delta`, generated `text` or `input`. */
 export function answerBytes(part: {
   type: string;
   delta?: unknown;
@@ -86,7 +83,7 @@ export function answerBytes(part: {
   }
 }
 
-/** Bytes of a stream's answer. A streamed tool call is counted once: by its deltas, or by the final `tool-call` part when no deltas came. */
+/** Bytes of a stream's answer. A streamed tool call counts once: its deltas, or `tool-call` when none came. */
 export function answerCounter() {
   let total = 0;
   const streamed = new Set<string>();

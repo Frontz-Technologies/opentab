@@ -39,7 +39,7 @@ export const payments = pgTable(
     reference: varchar("reference", { length: 140 }),
     contactId: uuid("contact_id"),
     notes: text("notes"),
-    /** `manual`: a person says it was paid. `record` (the tax authority's) and `file` (proof read in a file): automatic. */
+    /** `manual`: a person says paid. `record` (the tax authority's) and `file` (proof read in a file): automatic. */
     origin: text("origin").notNull(),
     /** The words of the file that show it was paid. */
     proof: varchar("proof", { length: 200 }),

@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The probe runs through the real `generateText`, the real provider factory
-// and each maker's real package. Only the network is fake, so the answers are
-// the ones the installed SDK really produces for each provider's reply.
+// The real `generateText`, provider factory and SDK packages; only the network is fake,
+// so the answers are what the installed SDK produces for each provider's reply.
 
 const { fakeFetch, requests, logCalls, inFlight } = vi.hoisted(() => ({
   fakeFetch: vi.fn(),

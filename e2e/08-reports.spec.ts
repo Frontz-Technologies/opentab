@@ -13,9 +13,7 @@ test.describe("Reports", () => {
     page = await browser.newPage();
     account = await signUp(page);
     await goReady(page, "/dashboard");
-    // Expand the sidebar so nav-link labels enter the accessible-name
-    // tree; the first test clicks the Reports link via `getByRole`.
-    // Same pattern used in 04-navigation.spec.ts.
+    // The collapsed rail hides the nav labels from the accessible names.
     await page
       .context()
       .addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
@@ -134,9 +132,7 @@ test.describe("Reports", () => {
   test('active Reports tab carries aria-current="page"', async () => {
     await page.setViewportSize({ width: 1200, height: 800 });
     await goReady(page, "/reports/pnl");
-    // The active link in the Reports tab strip is the one with
-    // aria-current="page". AnimatedFilterBar in link mode sets this on
-    // the active item only, so exactly one match should exist.
+    // AnimatedFilterBar in link mode sets aria-current on the active tab only.
     const activeTab = page.locator('a[aria-current="page"]').first();
     await expect(activeTab).toBeVisible();
     // The accessible name should be the P&L label in the active locale.

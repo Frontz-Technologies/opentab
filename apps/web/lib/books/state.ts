@@ -106,7 +106,7 @@ export async function lockWithLinks(
     (id) => id !== documentId,
   );
   const rows = await lockDocuments(db, orgId, [documentId, ...wanted]);
-  // A link added between the read and the lock (its writer held the lock first): locking it now would take a second lock out of order.
+  // A link added between read and lock (its writer held the lock): locking it now breaks the lock order.
   const held = new Set(rows.map((r) => r.id));
   const late = (await linkTargets(db, orgId, documentId)).filter(
     (id) => !held.has(id),

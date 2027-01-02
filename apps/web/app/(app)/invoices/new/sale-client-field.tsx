@@ -27,7 +27,7 @@ interface SaleClientFieldProps {
   onSelect: (contact: ClientOption) => void;
 }
 
-/** The client field of the sale form: pick a client or create one in a window. A created client is chosen at once and stays in the list until the page is loaded again. */
+/** Pick a client or create one in a window: it is chosen at once and stays listed until the page is reloaded. */
 export function SaleClientField({
   contacts,
   value,

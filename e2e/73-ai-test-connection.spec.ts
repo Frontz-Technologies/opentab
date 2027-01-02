@@ -1,6 +1,4 @@
-// "Test connection" sends one small request per model to the typed address and
-// says in words what happened. A local fake provider stands in for a real one
-// (the server allows private addresses in e2e, see playwright.config.ts).
+// A local fake provider stands in: the e2e server allows private addresses (playwright.config.ts).
 import { createServer, type Server } from "node:http";
 import { test, expect } from "./fixtures";
 

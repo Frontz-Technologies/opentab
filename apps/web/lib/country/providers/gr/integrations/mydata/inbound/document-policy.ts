@@ -151,7 +151,10 @@ export function purchaseVatRule(invoiceType: string): PurchaseVatRule | null {
   return (Object.hasOwn(ROWS, invoiceType) && ROWS[invoiceType]!.vat) || null;
 }
 
-/** Credit types built: issued as a credit note, received as a supplier credit. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
+/**
+ * Credit types built: issued as a credit note, received as a supplier credit.
+ * Not 8.5 (it would subtract the sale twice), nor 13.31 and 14.31 (the buyer transmits them).
+ */
 export function buildableCreditTypes(): string[] {
   return ["5.1", "5.2", "11.4"];
 }

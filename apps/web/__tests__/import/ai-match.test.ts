@@ -5,9 +5,7 @@ const { generateObjectMock, isFeatureEnabledMock } = vi.hoisted(() => ({
   isFeatureEnabledMock: vi.fn(),
 }));
 
-// Mirrors the AI SDK's NoObjectGeneratedError.isInstance shape so the
-// production catch-block can branch on it. vi.hoisted lets the hoisted vi.mock
-// factory capture it.
+// Mirrors `NoObjectGeneratedError.isInstance`, which the production catch block branches on.
 const { NoObjectGeneratedErrorStub } = vi.hoisted(() => {
   class NoObjectGeneratedErrorStub extends Error {
     text?: string;

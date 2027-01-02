@@ -42,9 +42,8 @@ vi.mock("@/lib/db", () => ({
 }));
 
 /**
- * Never capabilities, with the reason and all each may export: a route's write
- * methods, or every value of an action file. A GET route and a page are not
- * checked here, though nothing stops one from writing.
+ * Never capabilities, with the reason and all each may export (a route's write methods, or an
+ * action file's values). GET routes and pages are not checked.
  */
 const EXEMPT: Record<string, Exemption> = {
   "app/(app)/import/[entity]/temp-file-actions.ts": {

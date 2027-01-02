@@ -1,8 +1,5 @@
-/**
- * Two send jobs for one document at once, on real PostgreSQL (PGlite has one
- * connection). Runs only with TENANCY_PG=1; CI fails the file without it. The
- * integration is a stub: no tax authority is contacted.
- */
+// Two send jobs for one document at once. Real PostgreSQL only (TENANCY_PG=1). The
+// integration is a stub: no tax authority is contacted.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";

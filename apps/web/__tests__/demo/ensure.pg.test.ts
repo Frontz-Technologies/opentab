@@ -1,9 +1,4 @@
-/**
- * The demo account made twice at the same moment, on a real PostgreSQL (PGlite
- * has one connection, so two sign-ups cannot overlap there). Runs only when
- * TENANCY_PG=1 and DATABASE_URL names a migrated database; CI runs it in the
- * "Real Postgres tests" step.
- */
+/** The demo account made twice at once. Real PostgreSQL only (TENANCY_PG=1). */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";

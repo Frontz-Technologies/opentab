@@ -91,9 +91,19 @@
     },
     "test:affected": { "cache": false },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/eslint.*.mjs",
+        "$TURBO_ROOT$/apps/web/eslint-rules/**"
+      ]
     },
     "check": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/eslint.*.mjs",
+        "$TURBO_ROOT$/apps/web/eslint-rules/**"
+      ],
       "dependsOn": ["^build"]
     },
     "db:generate": { "cache": false, "env": ["DATABASE_URL"] },

@@ -2,10 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test, goReady } from "./fixtures";
 import { SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
-// Editing a saved expense: the Edit button, a plain save, and an expense whose
-// total comes from a received document. The seeded rows come from e2e/seed.ts:
-// their amounts are stored as the document states them, so the form shows them
-// to correct and computes nothing again.
+// Seeded amounts are stored as the document states them: the form shows them, computes nothing.
 
 test.beforeEach(async ({ account }) => {
   await seedDocuments(account.email);

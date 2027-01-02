@@ -3,10 +3,7 @@ import { expect, test } from "./fixtures";
 import { seedSyncedCreditNotes } from "./mydata-sync-rows";
 import { insertSale } from "./sale-document-rows";
 
-// Credit notes that a sync left in the app: a supplier credit note counts
-// against the expenses and its total cannot be edited, and an issued one is a
-// read-only credit note. The rows are seeded; nothing here starts a sync or
-// reaches the tax office.
+// The rows are seeded; nothing syncs or reaches the tax office.
 let numbers: Awaited<ReturnType<typeof seedSyncedCreditNotes>>;
 let externalCreditNote: { id: string; number: string };
 

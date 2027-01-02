@@ -39,9 +39,8 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
   });
   const contactId = await addContact(db, ORG_BOOKS, "Nea Techni IKE");
 
-  // The old sale rows as documents: one line, one VAT row at 0, no tax. The
-  // old status numbers map to draft / issued; the open balance was zero, so
-  // what was paid is the full total.
+  // The old sale rows as documents: one line, one VAT row at 0, no tax. The old status numbers
+  // map to draft / issued; no balance was open, so paid is the full total.
   let seq = 0;
   const saleDoc = async (
     kind: "invoice" | "credit_note",

@@ -1,7 +1,4 @@
-// AI chat threads: a reload restores the conversation (with the card of
-// an open proposal), the browser sends only the newest message, and threads can
-// be started, switched and deleted. The server answers from the scripted mock
-// model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
+// The e2e server runs the scripted mock model (OPENTAB_E2E_MOCK_MODEL=1).
 import type { Page } from "@playwright/test";
 import { test, expect, goReady } from "./fixtures";
 import { saveDummyAiKey } from "./helpers";

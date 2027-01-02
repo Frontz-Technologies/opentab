@@ -27,7 +27,7 @@ interface SaleExemptionFieldProps {
   onChange: (v: ExemptionChoice) => void;
 }
 
-/** The reason for a line at 0% VAT: a choice from the list, and the text to print; own and small business need a text. */
+/** The reason for a 0% VAT line: a list choice and the text to print; own and small business need a text. */
 export function SaleExemptionField({
   id,
   line,

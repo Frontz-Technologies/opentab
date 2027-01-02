@@ -6,10 +6,6 @@ import { asApp, createOrg } from "../books/writer-fixtures";
 import { USER } from "../helpers/capability-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
-// What the expense form reads and writes beside saving: the bills a credit can
-// lower, and the receipt. Each only ever
-// reaches the caller's own organisation.
-
 const h = vi.hoisted(() => ({
   session: null as unknown,
   db: undefined as unknown,

@@ -50,7 +50,7 @@ vi.mock("@/lib/logging", async (original) => {
   };
 });
 
-/** One-shot: runs before the next `execute`, after the service read the row, so a test can change the row in between. */
+/** One-shot: runs before the next `execute`, after the service read the row, so a test can change the row between. */
 const tap = vi.hoisted(() => ({
   after: null as null | (() => Promise<unknown>),
 }));

@@ -1,10 +1,6 @@
 /**
- * The sale capabilities on real PostgreSQL, on several connections as
- * opentab_app: credits issued at once over one invoice and over two invoices
- * listed in opposite order, issue and send twice at once. A third connection
- * holds the rows until every call waits for them, so the overlap is forced.
- * Runs only with TENANCY_PG=1 (see tenancy.pg.test.ts); CI fails the file there
- * when TENANCY_PG is missing.
+ * Credits issued at once (also over two invoices in opposite order), issue and send twice at once.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

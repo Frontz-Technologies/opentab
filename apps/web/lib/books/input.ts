@@ -82,7 +82,7 @@ export async function resolveRate(
   );
 }
 
-/** What a document must be, whether it is new or edited: the due date and the validity do not precede the issue date. */
+/** For new and edited documents: due date and validity do not precede the issue date. */
 export function assertDateOrder(d: {
   issueDate: string;
   dueDate?: string | null;

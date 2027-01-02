@@ -1,9 +1,6 @@
 /**
- * Races of the sale link on `document`: a sale that comes back from the tax
- * office next to the app sending or changing the same sale. Needs real
- * PostgreSQL (PGlite has one connection), so it runs only when TENANCY_PG=1 and
- * DATABASE_URL points at a migrated database; CI fails it there when
- * TENANCY_PG is missing.
+ * A sale coming back from the tax office beside the app sending or changing it.
+ * Real PostgreSQL only (TENANCY_PG=1).
  */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";

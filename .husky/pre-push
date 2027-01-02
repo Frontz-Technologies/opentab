@@ -1,7 +1,7 @@
 # Runs three things CI's "Lint, Test & Build" fails on that lint-staged does not
 # check: the lint warning ceiling, the typecheck and the quality gate (function
-# length, complexity; not tests, build or e2e). Skipped when the push changes
-# nothing under apps/web or packages. It checks the working tree, so commit
+# length, complexity; not tests, build or e2e). Those three are skipped when the
+# push changes nothing under apps/web or packages; `pnpm lint:root` always runs. It checks the working tree, so commit
 # or stash first.
 web=0
 db=0
@@ -19,6 +19,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$files" in *apps/web/*) web=1 ;; esac
   case "$files" in *packages/*) web=1; db=1 ;; esac
 done
+
+# Before the early exit: e2e/ and scripts/ are outside apps/web and packages.
+echo "pre-push: lint of e2e, scripts and shared lint files"
+pnpm lint:root || exit 1
 
 [ "$web" = 0 ] && exit 0
 

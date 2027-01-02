@@ -1,9 +1,6 @@
 /**
- * Race checks for the per-organisation ingest lock. They need real PostgreSQL
- * (PGlite has one connection), so they only run when TENANCY_PG=1 and
- * DATABASE_URL points at a database with the schema applied. CI runs them in
- * the "Real Postgres tests" step and fails them there when TENANCY_PG is
- * missing. Locally: scripts/documents-race.sh.
+ * The per-organisation ingest lock. Real PostgreSQL only (TENANCY_PG=1);
+ * locally: scripts/documents-race.sh.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";

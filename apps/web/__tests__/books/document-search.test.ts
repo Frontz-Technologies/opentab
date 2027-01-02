@@ -176,7 +176,8 @@ describe("searchDocuments", () => {
   });
 
   it("answers a page of 20 in two statements: the page, and the count of the whole filter", async () => {
-    // Each awaited select builder prepares one statement; a subquery is never prepared. The total is counted on its own so an empty page still has it.
+    // Each awaited select builder prepares one statement, a subquery none.
+    // The total is counted on its own, so an empty page still has it.
     const prepared = vi.spyOn(
       PgSelectBase.prototype as unknown as { _prepare: () => unknown },
       "_prepare",

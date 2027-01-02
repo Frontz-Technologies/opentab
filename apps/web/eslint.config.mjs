@@ -1,5 +1,6 @@
 import vitest from "@vitest/eslint-plugin";
 import { createRequire } from "module";
+import { commentConfig } from "../../packages/eslint.comments.mjs";
 import { vitestTestConfig } from "../../packages/eslint.vitest.mjs";
 
 const require = createRequire(import.meta.url);
@@ -95,9 +96,7 @@ const eslintConfig = [
     ignores: ["__tests__/**", "e2e/**"],
     rules: { "opentab-env/env-in-turbo-passthrough": "error" },
   },
-  // ============================================================
-  // Deep-module boundary enforcement (#291) — eslint-plugin-boundaries v6
-  // ============================================================
+  // Deep-module boundaries (eslint-plugin-boundaries).
   {
     // Registered twice, so the layer rule keeps its own severity and options.
     plugins: { boundaries, layers: boundaries },
@@ -289,6 +288,8 @@ const eslintConfig = [
       ],
     },
   },
+  // See docs/CONVENTIONS.md "Comment hygiene".
+  commentConfig,
   // A test that can never fail or checks nothing. Rules: packages/eslint.vitest.mjs.
   vitestTestConfig(vitest, ["__tests__/**/*.{ts,tsx}"]),
   // "use server" files export async functions only. See the

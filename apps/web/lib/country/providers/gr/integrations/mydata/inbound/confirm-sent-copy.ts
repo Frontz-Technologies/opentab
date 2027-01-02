@@ -322,7 +322,7 @@ export async function settleSentCopy(
     if (!now || now.status !== sub.status || now.updatedAt > sub.updatedAt) {
       return "skipped";
     }
-    // The check a person's answer makes: another attempt holds the MARK, or a source record is linked to another document.
+    // As for a person's answer: another attempt holds the MARK, or a record links to another document.
     try {
       await assertMarkFree(
         tx,
@@ -386,7 +386,8 @@ export async function findSentCopy(
   const documentId = found.doc.id;
   const verdict = await judgeSentCopy(db, orgId, found, invoice);
   if (verdict === "differs") return { kind: "differs", documentId };
-  // A record cancelled at the source confirms nothing. The attempt is left as it is (CANCELLED would let the next send through by itself); the step at the end of the run settles a void document, a card tells a person.
+  // Cancelled at source confirms nothing; the attempt stays (CANCELLED would let a new send through).
+  // The end of the run settles a void document, and a card tells a person.
   if (verdict === "cancelled") {
     return {
       kind: "cancelled",

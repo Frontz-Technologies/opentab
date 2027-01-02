@@ -4,9 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-// sync-stack.sh runs `gh pr update-branch` per PR in order and waits. A fake gh
-// on PATH records calls; FAKE_GH_FAIL fails one update. FAKE_GH_BEHIND is how
-// many compare calls report still behind.
+// A fake gh on PATH records calls: FAKE_GH_FAIL fails one update, FAKE_GH_BEHIND is how many
+// compare calls still report behind.
 const script = path.resolve(__dirname, "../../../scripts/sync-stack.sh");
 
 let dir: string;

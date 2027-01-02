@@ -84,9 +84,8 @@ export async function runMigrations(
       await syncAccess(client, warn);
       return 0;
     }
-    // The lock stays on one connection and transaction; migrations use the
-    // other. It idles during long ones, so no idle-in-transaction timeout may
-    // cut it.
+    // The lock holds one connection and idles during long migrations on the other,
+    // so no idle-in-transaction timeout may cut it.
     await inTransaction(client, async (conn) => {
       await conn.unsafe("SET LOCAL idle_in_transaction_session_timeout = 0");
       await conn.unsafe(`SET LOCAL lock_timeout = ${Number(lockWaitMs)}`);

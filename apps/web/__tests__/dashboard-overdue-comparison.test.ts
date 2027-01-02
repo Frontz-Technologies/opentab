@@ -73,10 +73,8 @@ type Row = {
   balance: string;
 };
 
-// Today is 10 December 2026.
-//   overdue: due 9 Dec (100) and due 1 Nov (50); 2 invoices, 150
-//   not overdue: due today (200), part-paid with balance 0, no due date
-//   issued 5 Dec 2025 and paid: 400, the "same dates last year" revenue
+// Today is 10 December 2026. Overdue: 100 due 9 Dec and 50 due 1 Nov.
+// The 400 issued 5 Dec 2025 is last year's revenue for the same dates.
 const ROWS: Row[] = [
   {
     status: SALE.SENT,

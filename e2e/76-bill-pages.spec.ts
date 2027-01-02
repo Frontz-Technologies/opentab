@@ -4,10 +4,7 @@ import { expect, test } from "./fixtures";
 import { fillLineItem } from "./helpers";
 import { fillVat } from "./sale-form";
 
-// A bill with two VAT rates and tax withheld, as a received record states it:
-// its page, the payments typed on it, a supplier credit against it, and
-// deleting it once paid. The form cannot type a withheld tax on a new bill, so
-// the bill is booked through the app's own writers.
+// The form cannot type a withheld tax on a new bill, so the app's own writers book it.
 
 const EXPENSE_PAGE = /\/expenses\/[0-9a-f-]{36}$/;
 

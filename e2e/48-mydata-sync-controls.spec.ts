@@ -3,9 +3,7 @@ import { expect, test } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 
-// Nothing here presses Sync now, Check history again or Save date: the worker
-// in CI is real and the seeded key cannot be decrypted. The spec checks what
-// the user is told before acting, and the delete dialog.
+// Nothing starts a sync: the CI worker is real and the seeded key cannot be decrypted.
 // The settings layout renders the page twice (desktop and mobile, one hidden).
 const shown = (l: Locator) => l.filter({ visible: true });
 

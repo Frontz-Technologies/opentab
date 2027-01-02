@@ -12,10 +12,8 @@ vi.mock("@/lib/db", async () =>
 );
 
 /**
- * Live conversations: a real model, so they cost money and run only with
- * `pnpm --filter @opentab/web test:live`. Pass is 3 of 3 runs; after one miss
- * the case runs 5 more times and all 5 must pass.
- * Set OPENROUTER_API_KEY; LIVE_MODEL picks the model (default Haiku 5.5).
+ * A real model, so it costs money: `test:live` with OPENROUTER_API_KEY (LIVE_MODEL, default Haiku 5.5).
+ * Pass is 3 of 3 runs; after one miss, 5 more runs must all pass.
  */
 const RUNS = 3;
 const RERUNS = 5;

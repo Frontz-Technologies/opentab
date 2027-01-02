@@ -1,10 +1,6 @@
 /**
- * A person's answer about an unclear send against other writers of the same
- * attempt, on real PostgreSQL with a forced overlap (a second connection holds
- * the row until the answer waits behind it). PGlite has one connection, so it
- * cannot overlap them. Runs only with TENANCY_PG=1 and DATABASE_URL naming a
- * migrated database owned by a superuser; CI fails the file when TENANCY_PG is
- * missing. No tax authority is contacted: the integration has no lookup.
+ * A person's answer about an unclear send against other writers of the attempt, forced to overlap.
+ * Real PostgreSQL only (TENANCY_PG=1). No tax authority is contacted.
  */
 import { numberColumns } from "@/lib/books";
 import { randomUUID } from "node:crypto";

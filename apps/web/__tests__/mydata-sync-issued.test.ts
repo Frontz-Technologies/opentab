@@ -256,12 +256,8 @@ describe("an invoice that exists already is linked, never made twice", () => {
 
 describe("amounts equal the document's to the cent", () => {
   it("revenue, VAT per rate and what is still owed add up", async () => {
-    // Doc A: 100.00 at 24% (VAT 24.00) + 50.00 at 13% (VAT 6.50) = 180.50.
-    // Doc B: 200.00 at 24% (VAT 48.00) = 248.00, with 40.00 withheld, so the
-    //        client still owes 208.00.
-    // Doc C: retail receipt 10.00 + VAT 2.40 = 12.40, paid on the spot.
-    // Revenue is net of VAT: 150.00 + 200.00 + 10.00 = 360.00. VAT 24%: base 310.00, VAT
-    // 74.40. VAT 13%: base 50.00, VAT 6.50. Unpaid 180.50 + 208.00 = 388.50.
+    // A: 100 at 24% + 50 at 13% = 180.50. B: 200 at 24% = 248.00, 40 withheld, owes 208.00.
+    // C: paid receipt 10 + 2.40. Revenue 360.00; VAT 24% 74.40 on 310, 13% 6.50 on 50; unpaid 388.50.
     nextIssued(
       issued(20, {
         lines: [

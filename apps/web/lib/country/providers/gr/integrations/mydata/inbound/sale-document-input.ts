@@ -43,7 +43,7 @@ interface SaleHeaderTotals {
   payable: string;
 }
 
-/** Header amounts of an imported sale. What the client keeps back (withheld tax, deductions) lowers the payable amount; null when more is kept back than is owed. */
+/** Imported sale header amounts. Withheld tax and deductions lower payable; null if they exceed what is owed. */
 function saleHeaderTotals(s: SaleAmounts): SaleHeaderTotals | null {
   for (const value of Object.values(s)) {
     if (!AMOUNT.test(value)) throw new RangeError("bad amount");

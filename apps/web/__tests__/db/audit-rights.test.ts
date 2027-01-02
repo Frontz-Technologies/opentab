@@ -3,8 +3,7 @@ import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { seedOrg, type SeededOrg } from "../helpers/tenant-fixture";
 
-// Rights and cascades of audit_event and idempotency_key, as the roles that will run on a
-// real login. The test database logs in as the owner, so every probe switches role first.
+// The test database logs in as the owner, so every probe switches role first.
 // The same rights on a real server: __tests__/db/access.pg.test.ts.
 
 let db: TestDatabase;

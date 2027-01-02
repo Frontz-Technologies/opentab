@@ -1,8 +1,6 @@
 /**
- * Two issues at once on a real PostgreSQL: the series row lock makes the second wait, and
- * both numbers come after the numbers synced from elsewhere. Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
- * TENANCY_PG is missing.
+ * The series row lock makes a second issue wait, and both numbers follow the synced ones.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

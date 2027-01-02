@@ -18,8 +18,7 @@ import { asApp } from "../books/writer-fixtures";
 import { credits, put } from "./doc-put";
 import { createOrg } from "./seed-business";
 
-// Hand-calculated cases of reports that read `document`: every figure below was
-// worked out on paper, none comes from the code under test. Each case also reads a
+// Every figure was worked out on paper, none comes from the code. Each case also reads a
 // second organisation whose documents must not show up.
 
 const S = new Date("2026-01-01T00:00:00Z");
@@ -229,9 +228,8 @@ describe("reports read document: hand-calculated figures", () => {
   });
 
   describe("MM-1 the share divides by the credit's own total", () => {
-    // A (void) and B are 100.00 net, 124.00 gross; the credit is 100.00 net, 124.00 gross.
-    // 49.60 is linked to A. A does not count, so 49.60 / 124.00 = 0.4 of the credit falls away
-    // and 0.6 stays: -60.00 net, -14.40 VAT. Revenue is B 100.00 - 60.00 = 40.00, VAT 24.00 - 14.40 = 9.60.
+    // A (void) and B: 100 net, 124 gross, like the credit. 49.60 linked to A falls away (0.4),
+    // 0.6 stays: -60.00 net, -14.40 VAT. Revenue 40.00, VAT 9.60.
     const run = async (second: number | null | "none") => {
       const a = await org();
       const A = await put(db, a.orgId, {

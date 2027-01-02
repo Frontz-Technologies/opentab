@@ -13,10 +13,8 @@ export async function backendPid(db: TestDatabase): Promise<number> {
 }
 
 /**
- * Resolves once a backend waits for a lock the backend `holderPid` holds, read
- * from pg_blocking_pids. The call under test is then blocked behind the lock
- * the test keeps: no fixed pause stands for it, and no other test file's
- * waiting backend counts.
+ * Resolves once a backend waits for a lock held by `holderPid`: no fixed pause,
+ * and no other test file's waiter counts.
  */
 export function waitUntilBlockedBy(
   db: TestDatabase,

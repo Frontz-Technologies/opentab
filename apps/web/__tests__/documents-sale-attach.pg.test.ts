@@ -1,8 +1,4 @@
-/**
- * Two fetched files for one sale at once, on a real PostgreSQL (PGlite has one
- * connection). Runs only with TENANCY_PG=1 and DATABASE_URL naming a migrated
- * database; CI fails the file without TENANCY_PG.
- */
+/** Two fetched files for one sale at once. Real PostgreSQL only (TENANCY_PG=1). */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";

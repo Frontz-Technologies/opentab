@@ -1,8 +1,6 @@
 /**
- * A call that meets a bill changed meanwhile, on a real PostgreSQL. One
- * transaction holds the bill's lock and changes it; the call under test starts
- * while it is held, must be seen waiting in pg_locks, and then sees the
- * committed state. Runs only with TENANCY_PG=1 (see documents-bill-race.pg).
+ * A call that meets a bill changed under a held lock must wait (seen in pg_locks), then see
+ * the commit. Real PostgreSQL only (TENANCY_PG=1, see documents-bill-race.pg).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -58,11 +56,7 @@ const newBill = (org: string) =>
     issueDate: "2026-03-10",
   });
 
-/**
- * Holds the bill's lock in one transaction, runs `change` in it, starts
- * `call`, checks that it is still waiting, then commits. Returns the call's
- * result and what the pause showed.
- */
+/** Runs `change` under the bill's lock, starts `call`, checks that it waits, then commits. */
 async function overlap<T>(
   org: string,
   billId: string,

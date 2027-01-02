@@ -78,7 +78,7 @@ export function ContactVatSection({
           name="countryCode"
           value={contact?.countryCode ?? ""}
         />
-        {/* The VAT lookup fills arGemi in the parent; it has no visible field, so it is only mirrored here to be submitted. */}
+        {/* The VAT lookup fills arGemi in the parent; no visible field, so it is mirrored here to be submitted. */}
         <input type="hidden" name="arGemi" value={arGemi} />
         {taxOffices && (
           <Field label={t("taxOffice")}>

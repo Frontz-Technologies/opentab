@@ -175,7 +175,7 @@ function alreadyThere(stored: StoredRow, input: SaleWrite): SaleWritten {
   });
 }
 
-/** The answer of a stored document: `alreadyThere`, plus the link a credit note gains when its row now names its invoice. */
+/** Answer for a stored document: `alreadyThere`, plus the link a credit note gains when its row names its invoice. */
 async function existsAnswer(
   tx: Db,
   stored: StoredRow,
@@ -198,7 +198,7 @@ async function existsAnswer(
   return answer;
 }
 
-/** The cell checks of one group, in order: blank required cells, header agreement, positive quantities, due dates not before the issue date. */
+/** Cell checks of a group, in order: required cells, equal headers, positive quantities, due date not before issue. */
 function checkCells(group: SaleGroup): void {
   const blank = blankCell(group);
   if (blank !== null)
@@ -231,7 +231,7 @@ function checkCells(group: SaleGroup): void {
   }
 }
 
-/** The answer of a document that was just created: its id, the added contact, and the saved row for the number index. */
+/** The answer of a document just created: id, added contact and the saved row for the number index. */
 function createdAnswer(
   id: string,
   input: SaleWrite,
@@ -290,7 +290,7 @@ export function checkSale(group: SaleGroup, pricesIncludeTax: boolean) {
   return amounts;
 }
 
-/** Saves one imported document in the caller's transaction: creates it, answers with the stored row when it is already there, or throws SaleRefused. */
+/** Saves one imported document in the caller's transaction: creates, finds it already there, or throws SaleRefused. */
 export async function writeSale(
   tx: Db,
   input: SaleWrite,

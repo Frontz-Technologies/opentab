@@ -283,7 +283,7 @@ export interface Integration {
    * `not_found` only when the answer is complete; any doubt is `unknown`.
    */
   findSent?(input: IntegrationInvoiceInput): Promise<FindSentResult>;
-  /** The shape of an id this authority hands out (myDATA: a MARK). A person's answer about a send is refused when it does not fit. */
+  /** Shape of an id this authority hands out (myDATA: a MARK); a person's answer about a send must fit. */
   externalIdPattern?: RegExp;
   /**
    * Non-secret account identity (environment, keyed hash of user): a lookup

@@ -30,10 +30,8 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
-// Alpha 600 and Beta 300 are invoiced; Gamma has only a credit note of 50.
-// Revenue is 850, but Gamma has no positive revenue, so the share base is 900:
-// Alpha 66.7, Beta 33.3, Gamma none. Dividing by revenue gives Alpha 70.6
-// (600 / 850).
+// Alpha 600, Beta 300, Gamma only a credit of 50: revenue 850, but the share base is the
+// positive 900 (Alpha 66.7, not 600 / 850).
 describe("client share: dashboard insight, chart and chat tool agree", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

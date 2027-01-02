@@ -27,11 +27,7 @@ import {
   type TypedPurchase,
 } from "./helpers/purchase-view";
 
-/**
- * "Use myDATA values" swaps the bill's lines for the record's in one
- * transaction, only for what the dialog showed. A stale confirm or any failed
- * step rolls back and leaves the flag open.
- */
+/** "Use myDATA values" swaps lines in one transaction; a stale confirm or failure rolls all back. */
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<

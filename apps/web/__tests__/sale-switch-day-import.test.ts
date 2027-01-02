@@ -29,9 +29,7 @@ import { invoice as mydataInvoice } from "./helpers/mydata-sync-fixtures";
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
 const { getSessionMock } = vi.hoisted(() => ({ getSessionMock: vi.fn() }));
 
-// Only the connection, the session and the org lock are mocked: the import and
-// the sync run through the real code, on the test database, with the real
-// books, reports, numbering and local file storage.
+// Only the connection, the session and the org lock are mocked; the rest is the real code.
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );

@@ -631,9 +631,8 @@ describe("new business advance: worked cases", () => {
     ]);
   });
 
-  // Declared the start in December 2025, first business income in 2026: the
-  // user enters 2026. Tax 2,500, advance 2,500 x 55% x 1/2 = 687.50 in 2026,
-  // the full 1,375 in 2027 at 50%: 1,250.
+  // Declared December 2025, first income 2026: the user enters 2026. Tax 2,500, advance 2,500 x 55% x 1/2
+  // = 687.50 in 2026; the full 1,375 in 2027 at 50%: 1,250.
   it("freelancer: the year of the first income counts, not the year of the declaration", () => {
     const base = { annualRevenue: 18000, entityType: "freelancer" as const };
     expect(

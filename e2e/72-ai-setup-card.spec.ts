@@ -1,6 +1,3 @@
-// With no AI key the assistant panel shows a setup card instead of a question
-// box. After the owner saves a key in the settings, the question box is back
-// without a page reload. The model is the scripted mock (see 32-ai-chat).
 import { test, expect } from "./fixtures";
 
 test.describe("AI setup card", () => {

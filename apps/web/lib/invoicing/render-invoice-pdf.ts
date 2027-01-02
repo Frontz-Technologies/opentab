@@ -44,7 +44,7 @@ export async function renderInvoicePdf(
   };
 }
 
-/** The data and the footer of a sale PDF, read in one scope; the PDF is made outside it. Null when there is nothing to print. */
+/** A sale PDF's data and footer, read in one scope; the PDF is made outside it. Null: nothing to print. */
 export async function readSalePdf(
   orgId: string,
   id: string,

@@ -5,9 +5,8 @@ import type {
 } from "@opentab/country-kit";
 import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 
-// An invoice and a credit note store the same code for the same answer: a
-// retry reads "unclear" from the code, so a credit note must not differ.
-// The client is a mock: nothing here reaches a tax authority.
+// A retry reads "unclear" from the stored code, so invoice and credit note must store the
+// same one. The client is a mock: nothing reaches a tax authority.
 
 const { sendInvoicesMock } = vi.hoisted(() => ({ sendInvoicesMock: vi.fn() }));
 

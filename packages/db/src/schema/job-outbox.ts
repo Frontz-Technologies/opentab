@@ -12,11 +12,8 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 
 /**
- * The row id is the queue job id, so a duplicate send runs once. Ten failures
- * set failed_at. Payloads hold ids and storage keys only.
- *
- * Retry: UPDATE job_outbox SET failed_at = NULL, attempts = 0,
- * next_attempt_at = now() WHERE id = '<id>';
+ * Row id = queue job id: a duplicate send runs once. Ten failures set failed_at. Payloads: ids and storage keys only.
+ * Retry: UPDATE job_outbox SET failed_at = NULL, attempts = 0, next_attempt_at = now() WHERE id = '<id>';
  */
 export const jobOutbox = pgTable(
   "job_outbox",

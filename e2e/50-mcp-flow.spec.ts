@@ -4,13 +4,8 @@ import path from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-// The whole MCP flow with a test client: authorize with PKCE, sign in, agree
-// on the consent page, get a token, list and call a tool, then Disconnect and
-// see the same token and the refresh token stop working. A real client needs
-// a public https client document, so this spec stores the client row itself
-// (the rows the server stores for a client that read such a document). Nothing
-// leaves the machine: the redirect goes to a loopback address that is
-// answered inside the browser. Tokens are never printed.
+// A real client needs a public https client document, so the client row is stored here.
+// The redirect to a loopback address is answered inside the browser.
 
 // A trace would keep the tokens.
 test.use({ trace: "off" });

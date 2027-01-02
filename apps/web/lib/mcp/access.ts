@@ -18,9 +18,8 @@ export type AccessResult =
   | { ok: false; status: 401 | 403; reason: string };
 
 /**
- * Tokens cannot be revoked, so each call re-checks consent, client and role. On
- * 401 the client asks again, so a wrong role is 403. `canWrite` needs the token
- * and every consent row: a narrowed consent is never exceeded.
+ * Tokens cannot be revoked: each call re-checks consent, client and role (wrong role 403, since
+ * on 401 the client asks again). `canWrite` never exceeds a narrowed consent.
  */
 export async function checkAccess(
   claims: Record<string, unknown>,

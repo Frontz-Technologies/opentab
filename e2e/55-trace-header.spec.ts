@@ -1,9 +1,7 @@
 import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact } from "./helpers";
 
-// Every response carries x-trace-id, and a trace id sent by the client is
-// never echoed back. (The log side is covered by unit tests: Playwright
-// cannot read the server's stdout.)
+// The log side is covered by unit tests: Playwright cannot read the server's stdout.
 const TRACE_ID = /^[0-9a-f]{32}$/;
 
 test.describe("Trace id header", () => {

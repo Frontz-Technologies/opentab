@@ -1,8 +1,3 @@
-/**
- * convert_quote as opentab_app: an accepted quote becomes one draft invoice,
- * a second call answers the first invoice and writes no history, and a draft
- * quote is refused with nothing made.
- */
 import {
   afterAll,
   afterEach,

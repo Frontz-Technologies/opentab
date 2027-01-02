@@ -15,7 +15,7 @@ export type CardFormat = {
   day: (iso: string | null) => string | null;
 };
 
-/** One difference of a review: yours against the source, money in its currency. `prefix` names the message keys of the line. */
+/** One difference of a review: yours against the source, money in its currency. `prefix` names the message keys. */
 export function differenceLine(
   t: Translate,
   d: Difference,

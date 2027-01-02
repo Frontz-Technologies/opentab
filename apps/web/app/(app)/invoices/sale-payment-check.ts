@@ -5,7 +5,7 @@ const cents = (v: string) => {
   return Number(whole) * 100 + Number(part.padEnd(2, "0"));
 };
 
-/** Why an amount typed in the payment dialog is refused, or null: digits with a point and at most 2 decimals, above 0, not above what is open. */
+/** Why a typed payment amount is refused, or null: digits, point, at most 2 decimals, above 0, not above open. */
 export function checkAmount(text: string, open: string): AmountProblem | null {
   if (!/^\d{1,10}(\.\d{1,2})?$/.test(text)) return "invalid";
   if (cents(text) === 0) return "zero";

@@ -11,9 +11,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
-// Defence-in-depth for aiSettings: updateAiSettings selects existing by orgId
-// and repeats orgId in WHERE; deleteApiKey throws Forbidden on a
-// caller-supplied orgId mismatch.
+// aiSettings is scoped by orgId in the read and in the WHERE; a caller-supplied
+// orgId that does not match is Forbidden.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

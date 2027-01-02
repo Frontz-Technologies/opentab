@@ -93,9 +93,8 @@ describe("buildExtractionSchema", () => {
     );
   });
 
-  // Claude 5.5 and earlier refuse "Schema is too complex" past 24 optional
-  // or 16 union-typed parameters; the plain shape has none optional and only
-  // "or null" unions (#912).
+  // Claude 5.5 and earlier refuse "Schema is too complex" past 24 optional or 16 union-typed
+  // parameters, so the plain shape has no optional field, only "or null" unions.
   it.each([[[]], [["gr_rent", "gr_other"]]])(
     "sends a JSON schema with no optional field and only null unions (%j)",
     (codes) => {

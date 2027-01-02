@@ -64,7 +64,7 @@ describe("document list paging", () => {
         amount: "10.00",
         issueDate: dates[n % 3],
       })),
-      // Source rows with no issue date count on the day they were fetched (old here), so they sort last, still once each.
+      // Source rows without an issue date count on their fetch day (old here), so they sort last, still once each.
       ...Array.from({ length: 10 }, (_, n) => ({
         direction: "purchase" as const,
         orgId,

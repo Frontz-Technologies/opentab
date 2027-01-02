@@ -69,7 +69,7 @@ const tooMany = (value: string, decimals: number): boolean =>
 
 export const MAX_LINES = 1000;
 
-/** The number of the first line whose quantity is not above 0 (the table wants more), or null. The one rule, also asked before an approval card. */
+/** Number of the first line whose quantity is not above 0, or null. The one rule, asked before an approval card. */
 export function firstNonPositiveQuantity(
   lines: { quantity: string }[],
 ): number | null {

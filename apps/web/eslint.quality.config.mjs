@@ -1,6 +1,7 @@
 // Report-only complexity and size rules. Kept out of eslint.config.mjs so the
 // `--max-warnings` ceiling of `pnpm lint` is unaffected. Run: pnpm quality
 import { createRequire } from "module";
+import { commentPlugins } from "../../packages/eslint.comments.mjs";
 
 const require = createRequire(import.meta.url);
 const nextConfig = require("eslint-config-next");
@@ -43,6 +44,7 @@ const config = [
       "react-hooks": nextConfig.find((c) => c.plugins?.["react-hooks"]).plugins[
         "react-hooks"
       ],
+      ...commentPlugins,
     },
     linterOptions: { reportUnusedDisableDirectives: "off" },
     rules: {

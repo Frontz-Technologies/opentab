@@ -2,9 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
-// The Inbox page: one list of open flags and unmatched source records, each
-// with its actions. Rows come from e2e/seed.ts. Every seeded row
-// is dated in May 2031, so the date filter keeps other specs' data out.
+// Rows come from e2e/seed.ts, all dated May 2031, so the date filter keeps other specs' data out.
 
 const period = `from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`;
 const inbox = `/inbox?${period}`;

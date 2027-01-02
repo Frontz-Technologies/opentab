@@ -1,8 +1,4 @@
-/**
- * Races of recordPayment and voidPayment on a real PostgreSQL. Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
- * TENANCY_PG is missing.
- */
+/** Races of recordPayment and voidPayment. Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts). */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";

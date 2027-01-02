@@ -1,8 +1,6 @@
 /**
- * Behaviour of `submitDocument` that a one-line change could break unnoticed:
- * each test below was shown to fail when its line was changed. The integration
- * is a stub: nothing here contacts a tax authority, and a real host fails the
- * test.
+ * Each test was shown to fail when its line of `submitDocument` was changed.
+ * The integration is a stub: nothing here contacts a tax authority.
  */
 import {
   afterAll,

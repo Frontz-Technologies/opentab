@@ -44,9 +44,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
   });
   const account = await signUp(page);
   await createContact(page, { company: CLIENT });
-  // Two invoices past their due date are seeded directly: the form refuses
-  // a due date before the issue date, so they cannot be typed with today's
-  // issue date. One has no due date and stays typed through the form.
+  // Seeded, because the form refuses a due date before the issue date.
   const overdue = (
     number: string,
     net: string,
@@ -114,9 +112,7 @@ test("the Overdue chip opens the same filtered list and All brings the rest back
 test("a chip clicked on the Overdue list is the one applied, also after reload and back", async () => {
   const chip = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  // Paid 0 and Draft 0: no invoice of this client is paid or draft. Open 1:
-  // the open view (lib/books/search.ts) excludes overdue rows, leaving only
-  // the published, not-overdue invoice.
+  // Open leaves out overdue rows (lib/books/search.ts), so only the not-overdue invoice counts.
   const counts: [string, number][] = [
     ["Paid", 0],
     ["Draft", 0],

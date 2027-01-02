@@ -131,7 +131,7 @@ function getCap(k: Kit) {
   });
 }
 
-/** `create_<kind>` makes a draft; `create_issued_<kind>` makes it, links its credits and issues it in one step (it hands out a number, so it asks). */
+/** `create_<kind>` makes a draft; `create_issued_<kind>` also links credits and issues it (numbers it, so asks). */
 function createCap(k: Kit, issued = false) {
   const { kind, noun, surfaces, writes } = k;
   const shape = issued

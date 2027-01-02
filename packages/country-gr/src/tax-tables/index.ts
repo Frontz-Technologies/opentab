@@ -66,7 +66,7 @@ export const VAT_EXEMPTION_CATEGORIES = [
 ] as const;
 export type VatExemptionCategory = (typeof VAT_EXEMPTION_CATEGORIES)[number];
 
-/** A reason for VAT at 0%, as sourced; the category tells exempt from zero-rated, export, intra-EU supply or outside scope. */
+/** A sourced reason for 0% VAT; the category tells exempt, zero-rated, export, intra-EU or outside scope. */
 export interface VatExemption {
   id: string;
   label: string;

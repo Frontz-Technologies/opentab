@@ -2,10 +2,7 @@ import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { createContact } from "./helpers";
 
-// Characterisation spec for the shared form field helpers (#350). It must
-// pass on `main` before the refactor and stay green after it. Markers, hints,
-// messages and computed styles are checked on the contact, product, company
-// settings and account settings forms.
+// Markers, hints, messages and computed styles of the shared form fields on four forms.
 
 test.describe.configure({ mode: "serial" });
 
@@ -58,11 +55,7 @@ const FORMS: FormTarget[] = [
   },
 ];
 
-/**
- * Reads computed styles for the label, input, heading and hint of one form.
- * Colours are compared with probe elements that carry the design-token
- * classes, so the expected values follow the active theme.
- */
+/** Computed styles of one form; colours come from probe elements, so they follow the theme. */
 async function readStyles(page: Page, form: FormTarget, theme: string) {
   return page.evaluate(
     ({ form, theme }) => {

@@ -537,9 +537,8 @@ describe("stored rows against the books", () => {
         }),
       );
 
-      // The fill would write 124.00 (100.00 net + 24.00 VAT), not the nearer
-      // candidate's 125.00, so the bridge is refused and the farther candidate,
-      // whose booked VAT already agrees, wins.
+      // The fill would write 124.00 with VAT 24.00, not the nearer candidate's 125.00, so the
+      // farther candidate, whose booked VAT agrees, wins.
       expect(
         await decisionOf(orgId, doc.id, {
           fillProposal: { total: "124.00", taxAmount: "24.00" },

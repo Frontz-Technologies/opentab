@@ -28,7 +28,7 @@ import { repairableRows } from "./repair-filter";
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
 
-/** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
+/** Ends a sync: links waiting credit notes, settles own sends a stored record answers, retries cancellations. */
 export const linkWaitingCredits = async (
   orgId: string,
   records: SourceRecords,

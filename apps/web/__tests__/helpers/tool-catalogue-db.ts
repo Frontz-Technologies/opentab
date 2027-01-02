@@ -137,10 +137,8 @@ const cents = (s: string) => Math.round(Number(s) * 100);
 const money = (c: number) => (c / 100).toFixed(2);
 
 /**
- * One document with a single line and its VAT row. The old status numbers map
- * to the record statuses: draft stays draft, cancelled becomes void, the rest
- * are issued; what was paid is the gross `total` less the old open `balance`,
- * and a paid invoice is paid in full whatever its balance said.
+ * One document with one line and its VAT row. Old statuses map to draft, void or issued;
+ * paid is `total` less the open `balance` (a paid invoice in full).
  */
 async function addSaleDoc(
   db: TestDb,

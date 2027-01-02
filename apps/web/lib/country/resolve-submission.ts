@@ -21,7 +21,7 @@ import { cannotClear, findSentAs, type SentIssuer } from "./retry-check";
 import { currentCopies, sendOutcome } from "./send-outcome";
 import { lookupInput } from "./submit-document";
 
-/** What the lookup said, taken before the lock. `none`: the integration has no lookup for this kind of document (anything else that stops a lookup is refused). */
+/** The lookup result, taken before the lock. `none`: no lookup for this kind (other blockers are refused). */
 type Lookup =
   | { state: "found"; externalId: string; qrUrl: string | null }
   | { state: "not_found" }
@@ -69,7 +69,7 @@ async function newestAttempt(db: Db, a: Args, lock = false) {
   return currentCopies(await (lock ? query.for("update") : query))[0];
 }
 
-/** Before the lock, outside any tenant scope: reads the attempt and, where the integration has a lookup, asks the authority. */
+/** Before the lock, outside tenant scope: reads the attempt and asks the authority if it has a lookup. */
 export async function prepareResolution(
   a: Args,
   deps: {
@@ -202,7 +202,7 @@ async function lockOwnDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
   return doc;
 }
 
-/** The document and the attempt, locked and checked: only an unclear send, unchanged since the lookup, may be answered. */
+/** Document and attempt, locked and checked: only an unclear send unchanged since lookup may be answered. */
 async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
   const doc = await lockOwnDocument(tx, a);
   if (doc.kind !== a.kind) throw new SubmissionRefusedError("not_found");
@@ -317,7 +317,8 @@ export async function applyResolution(
     });
     return done("present", confirmed, externalId);
   };
-  // A stated MARK is taken back only on the authority's word (a lookup that found the document, or a complete "not found"); another MARK may be stated where no lookup can answer.
+  // A stated MARK is retracted only on the authority's word (found, or a complete "not found");
+  // where no lookup can answer, another MARK may be stated.
   if (
     locked.row.status === STATUS.STATED &&
     a.answer === "absent" &&

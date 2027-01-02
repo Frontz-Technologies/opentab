@@ -1,5 +1,3 @@
-// Mobile bottom nav: a glass surface with four primary links plus More, and
-// pages that clear both the nav and the AI button at the end of the scroll.
 // CI runs desktop chromium only, so each test sets a phone viewport itself.
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, goReady, reloadHydrated } from "./fixtures";

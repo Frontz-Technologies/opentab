@@ -12,9 +12,8 @@ export async function backendPid(conn: Conn): Promise<number> {
 }
 
 /**
- * How many sessions wait for the locks of `holderPid`, directly or behind
- * another waiter. Test files share one server, so a count over all sessions
- * would include the sends of a file that runs at the same time.
+ * Sessions waiting on `holderPid`'s locks, directly or behind another waiter. Counting all
+ * sessions would include other test files on the shared server.
  */
 export async function waitingBehind(
   conn: Conn,

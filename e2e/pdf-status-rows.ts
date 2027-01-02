@@ -17,12 +17,7 @@ function databaseUrl(): string {
   return url;
 }
 
-/**
- * Books a bill for the test user's organisation and a linked myDATA
- * document in the given PDF state, so the status row can be shown without any
- * download. The document has no provider link, so nothing can reach a network.
- * Returns the bill id.
- */
+/** Books a bill and a linked myDATA document in one PDF state, with no link to download from. */
 export async function seedExpenseWithPdfState(
   email: string,
   pdfState: string,

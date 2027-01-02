@@ -1,8 +1,5 @@
-// AI chat: streamed replies, stream errors and the cards of a
-// proposed expense and a proposed draft invoice. The server answers from a scripted mock model
-// (OPENTAB_E2E_MOCK_MODEL=1, set in playwright.config.ts and e2e.yml); the
-// marker in the prompt picks the script. No real model key is involved: the
-// spec saves a dummy key for its own organisation on the AI settings page.
+// The e2e server runs a scripted mock model (OPENTAB_E2E_MOCK_MODEL=1); a marker in the
+// prompt picks the script, and the saved AI key is a dummy.
 import type { Page } from "@playwright/test";
 import { test, expect, goReady } from "./fixtures";
 import { createContact, saveDummyAiKey } from "./helpers";

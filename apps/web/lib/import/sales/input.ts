@@ -77,7 +77,7 @@ function lineBase(line: Record<string, unknown>) {
 function vat(code: "S" | "Z", rate: string) {
   return { taxType: "vat" as const, categoryCode: code, rate };
 }
-/** The createDocumentOnce input of one group: numbered records the file's amounts as issued elsewhere; unnumbered becomes a draft. Only a credit note carries a reason. */
+/** A group's createDocumentOnce input: numbered is issued elsewhere, else a draft; only credits have a reason. */
 export function saleDocument(args: {
   orgId: string;
   kind: SaleKind;

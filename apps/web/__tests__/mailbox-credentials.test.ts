@@ -437,9 +437,8 @@ describe("mailbox credentials", () => {
   });
 });
 
-// The save holds a transaction lock, so it must run on the caller's connection
-// and take the host check as given: the shared-pool default would release the
-// lock at once.
+// The save holds a transaction lock, so it must run on the caller's connection:
+// a shared-pool default would release the lock. The host check is given too.
 describe("saveMailboxAccount signature", () => {
   it("requires the connection and the host check", () => {
     // @ts-expect-error db and hostCheck are required

@@ -99,11 +99,7 @@ export type CaseRun = {
   tokens: number;
 };
 
-/**
- * One conversation: the real prompt, the real tools and a PGlite database
- * with the case's contacts. It stops at the first draft invoice call, whose
- * card a person would decide, so no draft is created.
- */
+/** One conversation on the real prompt and tools, stopped at the first draft invoice call. */
 export async function runCase(
   model: LanguageModel,
   c: LiveCase,

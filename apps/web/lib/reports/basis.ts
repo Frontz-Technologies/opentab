@@ -10,7 +10,7 @@ export type ReportBasis = {
   /** Document kinds counted, and the statuses in which they count. */
   kinds: Kind[];
   statuses: string[];
-  /** netted and negative_expenses subtract credits; reduce_balance takes them off the open balance, never below zero. */
+  /** netted and negative_expenses subtract credits; reduce_balance takes them off the open balance, not below 0. */
   creditNotes: "netted" | "reduce_balance" | "negative_expenses";
   /** Credit note statuses that count, by name. */
   creditNoteStatuses: string[];

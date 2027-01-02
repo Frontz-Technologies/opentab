@@ -23,12 +23,7 @@ import {
 } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
-/**
- * A keyed draft is adopted only when its VAT matches the record's.
- * settleInTurn re-checks VAT after the claim: vat_differs flags and unlinks.
- * use_source cannot overwrite a disagreeing VAT, so it stays unsupported. keep
- * resolves and ignores the row.
- */
+/** A keyed draft is adopted only when its VAT matches the record's, re-checked after the claim. */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<

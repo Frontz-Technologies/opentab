@@ -1,8 +1,6 @@
 /**
- * Races of the bill writers on a real PostgreSQL. Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
- * TENANCY_PG is missing. Each race is forced: a third connection holds a row until both
- * writers wait for it (counted behind that connection's own lock only), then lets go.
+ * Races of the bill writers. Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts): a third
+ * connection holds a row until both writers wait behind that lock, then lets go.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

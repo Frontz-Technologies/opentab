@@ -10,11 +10,8 @@ import {
 import type { createTestDb } from "@opentab/db/test-utils";
 
 /**
- * The only place a test writes a `mailbox:<id>` sync-state row. The sync
- * status counts such a row only while its mailbox account exists, so a row
- * seeded without the account is ignored and the test silently checks
- * `no_connectors`. The no-restricted-syntax rule for `__tests__` in
- * eslint.config.mjs fails a raw insert elsewhere.
+ * The only place a test writes a `mailbox:<id>` sync row (ESLint): a row without its mailbox
+ * account is ignored, and the test silently checks `no_connectors`.
  */
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 

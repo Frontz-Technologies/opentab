@@ -1,8 +1,6 @@
 /**
- * Dev script: runs one catalogue tool as the org's first owner, read-only.
- *
- * Usage from apps/web (DATABASE_URL in .env.local):
- *   pnpm tsx scripts/run-tool.ts <tool_name> <org-slug> ['<json input>']
+ * Dev script: runs one catalogue tool as the org's first owner, read-only. In apps/web:
+ * pnpm tsx scripts/run-tool.ts <tool_name> <org-slug> ['<json input>']
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });

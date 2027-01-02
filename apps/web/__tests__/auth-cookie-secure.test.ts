@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Better Auth derives the cookie Secure flag from NEXT_PUBLIC_APP_URL.
-// Plain-HTTP LAN installs need non-Secure cookies or login silently fails;
-// HTTPS installs need Secure, __Secure- prefixed ones. Fails if a Better Auth
-// upgrade or a useSecureCookies override changes this.
+// Better Auth takes the cookie Secure flag from NEXT_PUBLIC_APP_URL: a plain-HTTP LAN install
+// needs non-Secure cookies or login fails silently. Catches an upgrade or override that changes it.
 vi.mock("../lib/db", () => ({ db: {} }));
 
 async function sessionCookieFor(appUrl: string) {

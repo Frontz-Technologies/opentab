@@ -1,8 +1,4 @@
-/**
- * "Mark all as paid" twice at once over documents, on real PostgreSQL: one
- * payment per invoice. Runs only when TENANCY_PG=1 and DATABASE_URL points at
- * a migrated database; CI fails it there when TENANCY_PG is missing.
- */
+/** "Mark all as paid" twice at once: one payment per invoice. Real PostgreSQL only (TENANCY_PG=1). */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";

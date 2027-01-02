@@ -8,14 +8,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { controlsHydrated } from "./hydration";
 
 /**
- * Fixtures for specs. Import `test` and `expect` from here, not from
- * `@playwright/test` (lint enforces it for new specs).
- *
- * - `account`: a new user and organisation for every test, so a retry or a
- *   repeat never meets the rows of an earlier attempt. The page is signed in.
- * - `gotoReady` / `reloadReady`: load a page and wait until React has hydrated
- *   it (controls included), so a fill or click right after is not lost.
- * - `makeAccount`: a second user in a separate browser context.
+ * Specs import `test` and `expect` from here (lint). `account` is a new signed-in user per test,
+ * `gotoReady` / `reloadReady` wait for hydration, `makeAccount` is a second user.
  */
 export { expect };
 
@@ -29,9 +23,8 @@ function appOrigin(): string {
   return new URL(process.env.E2E_BASE_URL || "http://localhost:3000").origin;
 }
 
-// Each test account signs up from its own address. The app only reads the header
-// when TRUSTED_PROXIES lists the connecting address (set in playwright.config.ts
-// and e2e.yml); otherwise all sign-ups share one bucket and get a 429.
+// Each account signs up from its own address, else all share one limit (429).
+// Read only if TRUSTED_PROXIES lists the caller (playwright.config, e2e.yml).
 function testAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }
@@ -63,10 +56,8 @@ export async function signUp(page: Page): Promise<Account> {
 }
 
 /**
- * Resolves once React has hydrated the page: the root layout has set
- * data-hydrated on <html>, and every form control and button has been taken
- * over by React. The second part matters under a `loading.tsx` or Suspense
- * boundary, which hydrates after the root (see ./hydration).
+ * Waits for data-hydrated on <html> and for every control: a `loading.tsx` or Suspense
+ * boundary hydrates after the root (see ./hydration).
  */
 async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator("html[data-hydrated='true']")).toBeAttached();
@@ -82,10 +73,8 @@ export async function reloadHydrated(page: Page): Promise<void> {
 }
 
 /**
- * `page.goto` that waits for hydration when the answer is a page (leave
- * `waitUntil` at its default `load`: ./hydration needs the streamed HTML). For specs
- * that keep one page across tests (serial groups) and so cannot use the
- * `gotoReady` fixture. Returns the response, like `page.goto`.
+ * `page.goto` plus hydration wait, for specs that share a page and cannot use `gotoReady`.
+ * Keep `waitUntil` at `load`: ./hydration needs the streamed HTML.
  */
 export async function goReady(
   page: Page,
@@ -102,11 +91,7 @@ export async function goReady(
   return response;
 }
 
-/**
- * `page.goto` for a page that runs no scripts (the share link page sets
- * `script-src 'none'`), so nothing can hydrate and `goReady` would wait in
- * vain. Returns the response.
- */
+/** For a page with `script-src 'none'` (the share link): nothing hydrates, `goReady` would hang. */
 export async function gotoNoScript(page: Page, path: string) {
   return page.goto(path);
 }
@@ -119,10 +104,8 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-  // Every test's browser contexts send their own client address (unless a
-  // context sets its own extraHTTPHeaders, which replaces this map), so the
-  // per-address limits on sign-in and change-password never carry over from
-  // another test or an earlier repeat.
+  // Each context sends its own address (unless it sets extraHTTPHeaders), so per-address
+  // sign-in and password limits never carry over between tests.
   extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
     await use({ ...extraHTTPHeaders, "x-forwarded-for": testAddress() });
   },

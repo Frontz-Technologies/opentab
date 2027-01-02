@@ -24,9 +24,8 @@ function readsRepo(text: string): boolean {
   );
 }
 
-// Exceptions, keyed by repository-root path. "Runs every test" comes from
-// forceRerunTriggers in the vitest configs: a change to those inputs selects
-// every test, so these tests run then too.
+// Exceptions by repository-root path. "Runs every test" means a forceRerunTriggers entry of
+// the vitest configs covers the input.
 const ALLOWED: Record<string, string> = {
   "apps/web/__tests__/demo-reset-every-table.test.ts":
     "reads the migrations; a change there runs every test",
@@ -81,9 +80,7 @@ function read(f: string): string {
 
 describe("tests that read the repository are named *.repo.test.ts", () => {
   it("has no unnamed test that reads the repository", () => {
-    // Rename the file to *.repo.test.ts, or import the JSON file instead of
-    // reading it. Add an ALLOWED entry only when a forceRerunTriggers entry
-    // covers what the test reads.
+    // Rename to *.repo.test.ts or import the JSON; add ALLOWED only if forceRerunTriggers covers it.
     const offenders = candidates().filter(
       (f) => readsRepo(read(f)) && !(f in ALLOWED),
     );
@@ -99,9 +96,7 @@ describe("tests that read the repository are named *.repo.test.ts", () => {
   });
 
   it("packages have no *.repo.test files", () => {
-    // Their test:affected script has no always-run call, unlike apps/web:
-    // the forceRerunTriggers of each package cover the repository inputs
-    // its tests read, so no naming is needed there.
+    // Packages have no always-run call: their forceRerunTriggers cover the repository inputs.
     const offenders = listedFiles().filter(
       (f) => f.startsWith("packages/") && f.includes(".repo.test."),
     );

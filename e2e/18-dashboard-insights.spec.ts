@@ -2,17 +2,8 @@ import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { insertSale } from "./sale-document-rows";
 
-// Regression guard for the dashboard insight icon serialization.
-// InsightCard.icon is a `LucideIcon` (a function reference); the
-// dashboard insights pipeline runs in a Server Component and ships
-// its output to <DashboardClient> ("use client"), so passing function
-// references would trip the React Server Components serializer:
-//   "Only plain objects can be passed to Client Components from Server
-//    Components."
-// The failure only fires at request time, so unit tests don't catch
-// it. This spec navigates to /dashboard, asserts no RSC serialization
-// errors land in the console, and confirms each insight card produced
-// by the server renders with a non-empty <svg> child.
+// LucideIcon is a function: passed from a Server Component to <DashboardClient> it fails
+// only at request time, so unit tests do not catch it.
 test.describe.configure({ mode: "serial" });
 
 test.describe("Dashboard insights — RSC regression guard", () => {

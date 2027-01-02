@@ -5,7 +5,7 @@ import type { MyDataCounterpart } from "@opentab/country-gr/mydata";
 /** Country used when the client has none and the VAT number has no usable prefix. */
 const DEFAULT_COUNTRY = "GR";
 
-/** A French VAT number is FR, two key characters and the nine-digit SIREN; a bare SIREN starting with letters is not one. */
+/** French VAT: FR, two key characters, nine-digit SIREN; a bare SIREN starting with letters is not one. */
 const FULL_LENGTH: Record<string, number> = { FR: 11 };
 
 /**

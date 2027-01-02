@@ -152,7 +152,7 @@ export async function payInFull(
     orgId: string;
     documentId: string;
     paidOn: string;
-    /** What a payment that is paid again keeps: means, reference and note; a payer and a rate only when given (set by hand, the edit left them alone). */
+    /** Kept when paid again: means, reference, note; payer and rate only if set by hand (the edit left them). */
     carry?: Pick<Payment, "meansCode" | "reference" | "notes"> & {
       contactId?: string | null;
       exchangeRate?: string | null;
@@ -188,7 +188,7 @@ export async function payInFull(
   });
 }
 
-/** Somebody must be owed: an edit of the supplier leaves no open amount without one. Checked on the result, under the lock. */
+/** Somebody must be owed: a supplier edit leaves no open amount without one. Checked on the result, under lock. */
 async function assertOwedToSomeone(
   db: Db,
   orgId: string,

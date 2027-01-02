@@ -518,7 +518,7 @@ export async function voidPaymentFacts(
   return f;
 }
 
-/** `facts` of an act on a document; a send also shows if a delivery waits and, for an invoice or credit note, where it goes. */
+/** `facts` of an act; a send also shows a waiting delivery and, for invoice or credit note, its destination. */
 export const actFacts = (kind: Kind, action: string) =>
   kindFacts(kind, {
     version: true,

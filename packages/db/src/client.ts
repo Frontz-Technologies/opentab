@@ -19,9 +19,8 @@ export function createDb(connectionString: string, options?: { max?: number }) {
 export type Database = ReturnType<typeof createDb>;
 
 /**
- * Own pool: waiters hold a connection while the lock holder needs the shared
- * one. `queue_timeout` is in seconds, the other two in milliseconds: 1 min
- * queued, 1 min at the lock, 5 min idle while holding it.
+ * Own pool: waiters hold a connection while the lock holder needs the shared one.
+ * `queue_timeout` is in seconds, the rest in ms: 1 min queued, 1 min at the lock, 5 min idle holding it.
  */
 export function createLockClient(connectionString: string) {
   return postgres(connectionString, {

@@ -1,8 +1,6 @@
 /**
- * Two calls at once on the purchase side of the matching engine, on a real
- * PostgreSQL (PGlite has one connection). Runs only with TENANCY_PG=1 and
- * DATABASE_URL naming a migrated database; CI fails the file without TENANCY_PG.
- * Each call runs as opentab_app inside the organisation, like a request.
+ * Concurrent purchase matching, each call as opentab_app like a request.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";

@@ -324,7 +324,7 @@ test.describe("Phone and tablet layout", () => {
     );
     expect(misfits, misfits.join("; ")).toEqual([]);
 
-    // Each bottom-menu label (More included) stays inside its cell, and all five share one size. Below 360 px a cell is about 54 px wide.
+    // Each bottom-menu label (More too) stays in its cell, all one size. Below 360 px a cell is about 54 px.
     const labels = page.locator("nav .font-label:visible");
     await expect(labels).toHaveCount(5);
     const sizes = await labels.evaluateAll((els) =>

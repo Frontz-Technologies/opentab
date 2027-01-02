@@ -59,7 +59,7 @@ interface AcceptInput {
   supplierMatch: { contactId: string } | null;
   data: ExtractedData;
   builtItems: LineItem[];
-  /** Date and currency the user changed. Both start with a value, so an empty check cannot tell whether the user set them. */
+  /** Date and currency the user changed; both start with a value, so an empty check cannot tell who set them. */
   userSet?: { date?: boolean; currency?: boolean };
 }
 

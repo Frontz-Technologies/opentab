@@ -15,14 +15,8 @@ import {
 } from "./helpers/tool-catalogue-db";
 import type { SaleStatus } from "./helpers/sale-rows";
 
-// Today is 2026-07-15. April 2026 is the period under test.
-// Counted in April (net of VAT, base currency):
-//   04-01 SENT 100 gross with VAT 20 = 80, 04-10 PAID 200, 04-15 SENT 300,
-//   04-22 PUBLISHED 600 gross with VAT 120 = 480,
-//   04-30 SENT USD 1000 at 0.9 = 900, minus PUBLISHED credit note 50
-//   = 80 + 200 + 300 + 480 + 900 - 50 = 1910 over 5 invoices.
-// Not counted: 03-31 and 05-01 (outside), draft and cancelled invoices,
-// cancelled and draft credit notes, and org B.
+// Today is 2026-07-15. April net: 80 + 200 + 300 + 480 + 900 (USD 1000 at 0.9) - credit 50 = 1910
+// over 5 invoices. Outside, draft, cancelled and org B do not count.
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 const APRIL_TOTAL = 1910;
 const APRIL_COUNT = 5;

@@ -1,10 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 
-// Contacts CSV import happy-path. Owner uploads a small contacts
-// CSV, accepts the auto-mapped columns, previews 2 rows, commits,
-// and asserts both rows land in the contacts list. Then re-importing
-// the same CSV produces 0 new contacts (idempotency dedup).
 test.describe.configure({ mode: "serial" });
 
 test.describe("Contacts CSV import", () => {

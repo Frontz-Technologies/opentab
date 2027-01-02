@@ -1,8 +1,4 @@
-/**
- * The many-credits bound on a real PostgreSQL, as the app role: 500 credits on one void
- * invoice, no ANALYZE. Runs only with TENANCY_PG=1 and DATABASE_URL naming a migrated
- * database owned by a superuser; CI fails the file when TENANCY_PG is missing.
- */
+/** 500 credits on one void invoice, no ANALYZE, as the app role. Runs only with TENANCY_PG=1. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it, describe } from "vitest";
 import { sql } from "drizzle-orm";

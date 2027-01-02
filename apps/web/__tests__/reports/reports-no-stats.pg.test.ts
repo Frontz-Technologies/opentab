@@ -1,8 +1,4 @@
-/**
- * The same bound on a real PostgreSQL: a fresh import, every report reader, as the
- * app role. Runs only with TENANCY_PG=1 and DATABASE_URL naming a migrated database
- * owned by a superuser; CI fails the file when TENANCY_PG is missing.
- */
+/** Every report reader on a fresh import, as the app role. Runs only with TENANCY_PG=1. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";

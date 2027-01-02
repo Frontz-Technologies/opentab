@@ -33,7 +33,7 @@ const vatRate = (l: SaleDetail["lines"][number]) =>
 
 const amount = (v: string) => Number(v) !== 0;
 
-/** Why a line has no VAT, under its description: the name of the reason, then the text; a code that is not in the list as stored. */
+/** Why a line has no VAT: the reason's name, then the text; a code not in the list is shown as stored. */
 function LineExemption({ line }: { line: SaleDetail["lines"][number] }) {
   const t = useTranslations("vatExemption");
   const tax = line.taxes.find((x) => x.taxType.toLowerCase() === "vat");
@@ -264,7 +264,7 @@ function CopyError({
   return null;
 }
 
-/** The state at the tax authority, from the attempt that counts; Pending while a send job waits and has no attempt yet. */
+/** The state at the tax authority, from the counting attempt; Pending while a send job has no attempt yet. */
 export function SaleCopy({
   sale,
   sendsToTaxAuthority,

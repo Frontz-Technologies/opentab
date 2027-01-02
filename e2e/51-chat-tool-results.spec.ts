@@ -1,6 +1,4 @@
-// AI chat with the tool catalogue: a read tool runs for real on the e2e
-// database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
-// a marker in the prompt and quotes its headline number.
+// The read tool runs for real; the mock model picks it from a marker and quotes its headline.
 import type { BrowserContext, Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import {
@@ -16,9 +14,7 @@ import { publishSale } from "./sale-form";
 const CLIENT = "Chat Cards Client";
 const SUPPLIER = "Chat Cards Supplier";
 
-// One large published invoice dated today, so the clients and unpaid cards
-// have a row. The line carries 24% VAT.
-// Revenue is the net price, so the quoted figures do not change.
+// One large published invoice dated today, so the clients and unpaid cards have a row.
 async function seedInvoice(page: Page) {
   await goReady(page, "/invoices");
   await createContact(page, { company: CLIENT });
@@ -109,10 +105,8 @@ async function expectPhoneCard(page: Page, tool: string, title: string) {
   ).toBeLessThanOrEqual(375);
 }
 
-// The chat allows 20 requests a minute per organisation and 5 more in any 10
-// seconds, so a spec that sends many turns spreads them over several
-// organisations, at most four turns each. Every run (and every CI repeat)
-// signs up its own users.
+// The chat allows 20 requests a minute per organisation and 5 more in 10 s, so turns are
+// spread over organisations, four at most each.
 function describeWithOrg(name: string, tests: () => void) {
   test.describe(name, () => {
     let session: Cookies = [];

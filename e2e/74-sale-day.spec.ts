@@ -1,8 +1,4 @@
-// One sale day, end to end, through the screens: publish an invoice, pay part
-// of it, cancel that payment, pay again, credit part of it, publish and cancel
-// a second invoice, then read the same day back from the list, the dashboard
-// and the VAT report. The account is Greek with the US number format, so the
-// figures read with a point: 248.00, 148.00, 86.00, 124.00, 150.00, 36.00.
+// A Greek account with the US number format, so figures read with a point.
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import {
@@ -23,11 +19,7 @@ test.describe("A sale day", () => {
   let invoiceId: string;
   let creditNoteId: string;
 
-  /**
-   * One row of the totals block under the lines: the label and the amount
-   * share one row div, so an amount is read from its own row, never from
-   * anywhere on the page.
-   */
+  /** One totals row; label and amount share a div, so the amount is read from its own row. */
   const totalsRow = (label: string) =>
     page
       .locator("div.w-64 > div")
@@ -154,9 +146,7 @@ test.describe("A sale day", () => {
       "CN-0001",
       { timeout: 15000 },
     );
-    // The invoice now carries 248.00 total, 100.00 paid, 62.00 credited.
-    // "Open balance" stands twice now, in the totals and in the credit
-    // section; read it from the credit section row and its amount there.
+    // "Open balance" stands twice (totals and credit section): read the credit section's.
     await goReady(page, `/invoices/${invoiceId}`);
     const credit = page.getByRole("region", { name: "Credit notes" });
     await expect(

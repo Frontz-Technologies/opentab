@@ -1,8 +1,6 @@
 /**
- * A person settles a send that stayed unclear ("it is not there", "it is there
- * with this MARK"), and asks again for the cancel of a void invoice. One row of
- * the case table per state of the newest attempt. As opentab_app with two
- * organisations. The integration is a stub: no tax authority is contacted.
+ * A person settles an unclear send, or asks again to cancel a void invoice; one case per state.
+ * The integration is a stub: no tax authority is contacted.
  */
 import {
   afterAll,

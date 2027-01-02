@@ -65,9 +65,7 @@ test.describe("Authentication", () => {
     await page.getByLabel("Password", { exact: true }).fill("wrongpassword");
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    // Filter by non-empty text to scope past Next.js's own route
-    // announcer (<div role="alert" id="__next-route-announcer__">),
-    // which also matches getByRole("alert") and trips strict mode.
+    // Next's route announcer is also role="alert": keep only the one with text.
     const alert = page.getByRole("alert").filter({ hasText: /\S/ });
     await expect(alert).toBeVisible();
   });
@@ -126,18 +124,12 @@ test.describe("Authentication", () => {
   });
 
   test("dashboard shows correct org name after registration", async () => {
-    // The org name is rendered only in the expanded sidebar header
-    // (see `app-sidebar.tsx`'s `!isCollapsed` branch). The sidebar
-    // defaults to collapsed (the `sidebar_state` cookie is unset), so
-    // we expand it here before asserting — this test is about org-name
-    // rendering, not sidebar layout.
+    // The org name shows only in the expanded sidebar, and the sidebar starts collapsed.
     await page
       .context()
       .addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
     await reloadHydrated(page);
-    // Scope to the sidebar's org-name slot via data-testid and check
-    // DOM text content — `truncate` on the span can confuse a plain
-    // `getByText(...).toBeVisible()` when the container is narrow.
+    // DOM text, not visibility: `truncate` can hide the span in a narrow container.
     await expect(page.getByTestId("sidebar-org-name")).toContainText(
       `${TEST_USER.name}'s Company`,
     );

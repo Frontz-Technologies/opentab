@@ -8,9 +8,8 @@ import {
 import { organisations } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 
-// A database right after a bulk import has no table statistics yet. The
-// planner then guesses one row per table, and a join that cannot use the
-// (contact_id, scheme) key reads every VAT row once per contact.
+// Right after a bulk import there are no table statistics: a join that cannot use the
+// (contact_id, scheme) key then reads every VAT row once per contact.
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

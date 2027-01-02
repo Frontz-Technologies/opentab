@@ -36,7 +36,7 @@ export class SubmissionRefusedError extends Error {
   }
 }
 
-/** Refuses a MARK another attempt holds, or a source record linked to another document. A record with no link blocks nothing. */
+/** Refuses a MARK another attempt holds, or a record linked to another document. Unlinked blocks nothing. */
 export async function assertMarkFree(
   tx: Db,
   a: { orgId: string; documentId: string },

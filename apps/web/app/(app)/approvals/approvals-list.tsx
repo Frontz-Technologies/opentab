@@ -11,7 +11,7 @@ import type { AppGroup } from "./groups";
 
 interface Props {
   groups: AppGroup[];
-  /** A suggestion asked for by `?id=` that is not open: its card, or null when there is none. Undefined: none asked for. */
+  /** The card asked for by `?id=` that is not open, or null if there is none. Undefined: none asked for. */
   requested?: CardModel | null;
   dateFormat: DateFormat;
   onDisconnect: (input: { clientId: string }) => Promise<{ ok: boolean }>;

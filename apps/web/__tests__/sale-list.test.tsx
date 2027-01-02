@@ -83,7 +83,8 @@ describe("SaleList", () => {
         openBalance: "0.00",
       }),
     ]);
-    expect(screen.getAllByText("Overdue")).toHaveLength(3); // the chip, and the badge of one row on desktop and on mobile
+    // the chip, and the badge of one row on desktop and on mobile
+    expect(screen.getAllByText("Overdue")).toHaveLength(3);
   });
 
   it("offers the chips all, draft, open, paid and overdue, not sent", () => {

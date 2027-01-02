@@ -70,7 +70,7 @@ export const docGross: SQL = sql.raw(
 export const noContact = (column: string): SQL =>
   sql.raw(`CASE WHEN d.contact_id IS NULL THEN ${column} END`);
 
-/** SQL: the name of the client of `d` (needs `contact c`): the contact's current name, else the name or tax id on the document. */
+/** SQL: client name of `d` (needs `contact c`): current contact name, else name or tax id on the document. */
 export const clientName: SQL = sql`COALESCE(c.display_name,
   NULLIF(${noContact("d.counterparty_name")}, ''), NULLIF(${noContact("d.counterparty_tax_id")}, ''), '')`;
 

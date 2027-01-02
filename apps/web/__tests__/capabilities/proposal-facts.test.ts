@@ -1,8 +1,5 @@
-/**
- * What the person sees is what runs: on the real registry, every input field
- * of a write that has `facts` must change the diff. A field left out says why.
- * A `facts` that returns nothing or hides a field turns a row here red.
- */
+// What the person sees is what runs: on the real registry, every input field of a write
+// with `facts` changes the diff, or says why not.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { z } from "zod";

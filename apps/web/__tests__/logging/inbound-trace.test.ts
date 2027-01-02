@@ -1,6 +1,4 @@
 // Real HTTP server with Sentry and OpenTelemetry, as in instrumentation.ts.
-// Inbound trace headers must not become the request trace, each request keeps
-// its own Sentry scope, and no trace headers go outbound.
 import * as Sentry from "@sentry/nextjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sentryTraceOptions } from "@/lib/sentry/trace-options";

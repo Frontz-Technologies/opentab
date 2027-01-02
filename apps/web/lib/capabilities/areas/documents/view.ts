@@ -92,7 +92,7 @@ export const detail = summary.extend({
   credited: z.string(),
   pricesIncludeTax: z.boolean(),
   amountsMode: z.string(),
-  /** A bill: the day of its one whole payment; null while it is unpaid, partly paid, has several payments or shares one with other documents. */
+  /** A bill: the day of its one whole payment; null if unpaid, partly paid, several payments or a shared one. */
   paidOn: z.string().nullable(),
   notes: nullableText,
   terms: nullableText,

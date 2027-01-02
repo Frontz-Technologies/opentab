@@ -1,10 +1,6 @@
 /**
- * The change preview on real PostgreSQL, as opentab_app on several
- * connections: the preview reads the document under its row lock. A third
- * connection holds the row until the preview waits for it, changes it, and
- * lets go: the preview then shows the changed row as "before", never the
- * state it would have read without the lock. Runs only with TENANCY_PG=1 (see
- * tenancy.pg.test.ts); CI fails the file there when TENANCY_PG is missing.
+ * The preview reads under the row lock, so "before" shows what a holder of that lock changed.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -138,10 +134,8 @@ describe.skipIf(!enabled)("document previews on several connections", () => {
       .data.payments[0].paymentId;
     let person!: ReturnType<typeof execute>;
     let preview!: ReturnType<typeof execute>;
-    // The third connection holds the bill. The preview queues for it first:
-    // the old order took the bill and then asked for the payment. The person's
-    // void then takes the payment (free) and queues for the bill behind the
-    // preview: a circle, unless the preview took the payment first.
+    // The preview queues for the held bill first; the void then takes the payment and queues
+    // behind it: a deadlock, unless the preview locks the payment before the bill.
     await owner.transaction(async (tx) => {
       await tx
         .select()

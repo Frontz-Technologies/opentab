@@ -3,8 +3,7 @@ import { expect, test } from "./fixtures";
 import { insertSale } from "./sale-document-rows";
 import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 
-// Marks seeded imported invoices as paid through the UI. The seeded key cannot
-// be decrypted and nothing here starts a sync, so AADE is never reached.
+// The seeded key cannot be decrypted and nothing syncs, so AADE is never reached.
 // The settings layout renders the page twice (desktop and mobile, one hidden).
 const shown = (l: Locator) => l.filter({ visible: true });
 

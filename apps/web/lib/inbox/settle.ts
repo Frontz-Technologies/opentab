@@ -175,7 +175,7 @@ export function documentOf(out: object): string | undefined {
 /** What the write made of a row; `unchanged` is one that is not to be settled. */
 export type SettleResult = IngestOutcome | { kind: "unchanged" };
 
-/** Links or drafts a stored row in one write under the organisation's turn; a row with an open card waits for the person. */
+/** Links or drafts a stored row in one write under the organisation's turn; a row with an open card waits. */
 export async function settleInTurn(
   db: Db,
   orgId: string,

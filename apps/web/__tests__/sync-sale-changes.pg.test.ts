@@ -1,9 +1,4 @@
-/**
- * Races of the source cancellation of a sale issued elsewhere, on real
- * PostgreSQL (PGlite has one connection): it runs only when TENANCY_PG=1 and
- * DATABASE_URL points at a migrated database; CI fails it there when
- * TENANCY_PG is missing.
- */
+/** Races of the source cancellation of a sale issued elsewhere. Real PostgreSQL only (TENANCY_PG=1). */
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";

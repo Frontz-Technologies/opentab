@@ -12,7 +12,7 @@ export interface SaleStart {
   inclusive: boolean;
 }
 
-/** The sale lines state: items, exemptions and tax handling, with the figures the form shows and whether a reason is still missing. */
+/** The sale lines state: items, exemptions and tax handling, the figures shown, and whether a reason is missing. */
 export function useSaleLines(currencyCode: string, start?: SaleStart) {
   const [items, setItems] = useState<LineItem[]>(start?.items ?? []);
   const [exemptions, setExemptions] = useState<Record<string, ExemptionChoice>>(

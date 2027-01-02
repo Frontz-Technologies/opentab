@@ -16,7 +16,10 @@ export type { MydataDirection };
 export interface MydataSourceRecord {
   source: "mydata_received" | "mydata_transmitted";
   externalRef: string;
-  /** Purchase: the business is the buyer (every received document, and a transmitted type with a purchase VAT rule: 13.x, 14.1-14.4, 14.30, 14.31, 16.1). Sale: any other transmitted one, 14.5 included. */
+  /**
+   * Purchase: the business buys (all received; transmitted with a purchase VAT rule: 13.x, 14.1-14.4,
+   * 14.30, 14.31, 16.1). Sale: any other transmitted one, 14.5 included.
+   */
   direction: "purchase" | "sale";
   /** AADE's UID string for the document, as sent; null when the record has none. */
   sourceUid: string | null;

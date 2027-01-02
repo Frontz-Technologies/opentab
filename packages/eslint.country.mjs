@@ -1,9 +1,8 @@
+import { commentConfig } from "./eslint.comments.mjs";
 import { vitestTestConfig } from "./eslint.vitest.mjs";
 
-// Shared ESLint config of the country packages. Each package passes its own
-// `typescript-eslint`, folder and `@vitest/eslint-plugin`: no dependencies here.
-// Complexity and size rules are errors here, so the quality gate and
-// `pnpm lint` agree for these packages.
+// Shared ESLint config of the country packages; each passes its own parser, folder and vitest plugin.
+// Complexity and size are errors here, so the quality gate and `pnpm lint` agree.
 export function countryPackageConfig(tseslint, rootDir, vitest) {
   return tseslint.config(
     { ignores: ["node_modules/**", "coverage/**", "test/fixtures/**"] },
@@ -11,6 +10,7 @@ export function countryPackageConfig(tseslint, rootDir, vitest) {
     vitestTestConfig(vitest, ["test/**/*.ts"]),
     // Without a root, the parser stops when run from the repo root (quality gate).
     { languageOptions: { parserOptions: { tsconfigRootDir: rootDir } } },
+    commentConfig,
     {
       files: ["src/**/*.ts"],
       rules: {

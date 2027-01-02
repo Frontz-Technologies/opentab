@@ -1,9 +1,6 @@
 /**
- * A void that crosses a send, on real PostgreSQL as opentab_app: the copy ends
- * cancelled, or a cancel job is queued, in every order. A third connection
- * holds the document row until every call waits (forced overlap). The
- * integration is a stub: no tax authority is contacted. Runs only with
- * TENANCY_PG=1; CI fails the file without it.
+ * A void crossing a send ends with the copy cancelled or a cancel job queued, in every order.
+ * Real PostgreSQL only (TENANCY_PG=1). The integration is a stub: no tax authority is contacted.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

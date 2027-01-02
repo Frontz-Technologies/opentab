@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures";
 import { SUGGESTION, seedSuggestion } from "./suggestion-rows";
 
-// A new expense that looks like an older one gets a card. "Same document"
-// moves the record to the older expense and removes the new one; "Different"
-// keeps both.
-
 test("Same document removes the new expense and attaches the file to the older one", async ({
   page,
   account,

@@ -5,10 +5,6 @@ import {
   typeExpense,
 } from "./typed-expense-rows";
 
-// A typed expense that may be one the user already has, without an invoice
-// number on one side, saves and gets a "Possibly the same as" card. It never
-// blocks the save. "Same document" removes the new expense.
-
 test("a typed expense next to an unnumbered one saves with a card, and Same document removes it", async ({
   page,
   account,

@@ -1,10 +1,6 @@
 /**
- * The bill capabilities on real PostgreSQL, on several connections as
- * opentab_app: two saves over one version, and a save that moves the payment
- * against a void with its payment. A third connection holds the payment and
- * the bill until every call waits for them, so the overlap is forced. Runs
- * only with TENANCY_PG=1 (see tenancy.pg.test.ts); CI fails the file there when
- * TENANCY_PG is missing.
+ * Two saves over one version, and a payment move against a void, forced to overlap.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

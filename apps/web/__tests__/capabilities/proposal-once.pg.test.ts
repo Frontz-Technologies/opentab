@@ -1,8 +1,6 @@
 /**
- * A proposal runs once: the claim, the write and the audit row share one
- * transaction. These tests use real connections as opentab_app (PGlite has
- * one), so they run only against real PostgreSQL (TENANCY_PG=1, see
- * tenancy.pg.test.ts); CI fails them there when TENANCY_PG is missing.
+ * A proposal runs once: claim, write and audit row share one transaction.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

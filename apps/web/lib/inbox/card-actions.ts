@@ -88,7 +88,7 @@ export const ACTION_OF: Record<CardButton, FlagAction> = {
   different: "different",
 };
 
-/** Whether the table lets `action` run on this card; "Use myDATA values" is judged on the page, so it counts as available. */
+/** Whether `action` may run on this card; "Use myDATA values" is judged on the page, so counts as available. */
 export function allowsAction(card: CardFacts, action: FlagAction): boolean {
   return cardButtons({ ...card, canUseSource: true }).some(
     (b) => ACTION_OF[b] === action,
