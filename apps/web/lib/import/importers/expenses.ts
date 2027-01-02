@@ -121,6 +121,10 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
       (row.supplierName ?? row.supplierVat ?? "").toLowerCase(),
       row.supplierInvoiceNumber ?? "",
       ...(taxId ? [taxId] : []),
+      // 10 USD and 10 EUR are two purchases: neither counts as a repeat of the other.
+      ...(!row.supplierInvoiceNumber && row.currencyCode
+        ? [`cur:${row.currencyCode.toUpperCase()}`]
+        : []),
     ];
   },
 };

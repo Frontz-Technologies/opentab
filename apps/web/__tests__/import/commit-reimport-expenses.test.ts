@@ -602,6 +602,30 @@ describe("import: re-import, category and exchange rate", () => {
     );
   });
 
+  it("keeps the count of one currency apart from another", async () => {
+    const usd = coffee("2026-05-07", { currencyCode: "USD" });
+    const eur = coffee("2026-05-07", { currencyCode: "EUR" });
+    expect(
+      await commit("expenses", [{ ...usd, paymentDate: "soon" }, eur]),
+    ).toMatchObject({ created: 1, failed: 1 });
+    expect(await commit("expenses", [usd, eur])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(3),
+    });
+    expect(await billsOn("2026-05-07")).toBe(2);
+  });
+
+  it("adds a row of another currency put above the old ones", async () => {
+    const usd = coffee("2026-05-08", { currencyCode: "USD" });
+    const eur = coffee("2026-05-08", { currencyCode: "EUR" });
+    await commit("expenses", [eur]);
+    expect(await commit("expenses", [usd, eur])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(3),
+    });
+    expect(await billsOn("2026-05-08")).toBe(2);
+  });
+
   it("lists the second of two rows with one number from one supplier", async () => {
     const row = coffee("2026-05-05", { supplierInvoiceNumber: "TWICE-1" });
     expect(await commit("expenses", [row, row])).toMatchObject({

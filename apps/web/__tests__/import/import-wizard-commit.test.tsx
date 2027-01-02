@@ -183,12 +183,26 @@ describe("import wizard commit", () => {
   it("lists no draft as already there that the lost call saved itself", async () => {
     importRecords
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(batch({ created: 0, existingDraftRows: [2, 3] }));
+      .mockResolvedValueOnce(
+        batch({
+          created: 0,
+          skipped: [
+            { row: 2, message: { key: "skippedAlreadyThere" } },
+            { row: 3, message: { key: "skippedAlreadyThere" } },
+          ],
+          existingDraftRows: [2, 3],
+        }),
+      );
     renderWizard(false);
     const { user, continueButton } = await goToReview();
     await user.click(continueButton);
     await screen.findByText("Import complete");
-    expect(screen.queryByText(/already in OpenTab/)).toBeNull();
+    expect(screen.queryByText(/^Rows without a number/)).toBeNull();
+    const rows = screen.getAllByText(/^Row \d+: /).map((li) => li.textContent);
+    expect(rows).toEqual([
+      "Row 2: already in OpenTab",
+      "Row 3: already in OpenTab",
+    ]);
   });
 
   it.each([

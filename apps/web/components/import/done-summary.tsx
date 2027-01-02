@@ -52,6 +52,8 @@ export function DoneSummary({
   useEffect(() => headingRef.current?.focus(), []);
   const stopped = typeof result.stoppedAtRow === "number";
   const draftRows = result.existingDraftRows ?? [];
+  // A draft row is named in the sentence about drafts, not in the list too.
+  const listed = result.skipped.filter((s) => !draftRows.includes(s.row));
   const shownRows = draftRows.slice(0, MAX_SHOWN_ROWS).join(", ");
   const rowsText =
     draftRows.length > MAX_SHOWN_ROWS ? `${shownRows}, ...` : shownRows;
@@ -96,9 +98,9 @@ export function DoneSummary({
           value={result.failed}
         />
       </div>
-      {result.skipped.length > 0 && (
+      {listed.length > 0 && (
         <ul className="text-center text-sm text-on-surface-variant">
-          {result.skipped.slice(0, MAX_SHOWN_ROWS).map(({ row, message }) => (
+          {listed.slice(0, MAX_SHOWN_ROWS).map(({ row, message }) => (
             <li key={row}>
               {t("skippedRow", {
                 row,
@@ -106,7 +108,7 @@ export function DoneSummary({
               })}
             </li>
           ))}
-          {result.skipped.length > MAX_SHOWN_ROWS && <li>...</li>}
+          {listed.length > MAX_SHOWN_ROWS && <li>...</li>}
         </ul>
       )}
       {draftRows.length > 0 && (

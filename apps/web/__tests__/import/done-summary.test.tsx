@@ -109,6 +109,19 @@ describe("DoneSummary", () => {
     expect(screen.getByText("25")).toBeTruthy();
   });
 
+  it("lists a skipped draft without a number only once", () => {
+    const skipped = [2, 4].map((row) => ({
+      row,
+      message: { key: "skippedAlreadyThere" },
+    }));
+    renderSummary({ skipped, existingDraftRows: [2, 3] });
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(["Row 4: already in OpenTab"]);
+    expect(screen.getByText(/^Rows without a number/).textContent).toContain(
+      "2, 3",
+    );
+  });
+
   it("moves the focus to the heading", () => {
     renderSummary({});
     expect(document.activeElement).toBe(screen.getByRole("heading"));
