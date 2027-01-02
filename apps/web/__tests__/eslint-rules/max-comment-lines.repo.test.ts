@@ -1,5 +1,6 @@
 import { Linter, RuleTester } from "eslint";
 import { createRequire } from "node:module";
+import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const rule = require("../../eslint-rules/max-comment-lines.cjs");
