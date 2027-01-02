@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canonicalTaxId } from "@/lib/contacts/client";
 import type { ImporterDescriptor } from "../core/types";
 import {
   importDate,
@@ -105,13 +106,19 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     notes: ["notes", "memo", "description"],
   },
   rowSchema: expenseRowSchema,
-  idempotencyKeyParts: (row, orgId) => [
-    orgId,
-    row.expenseDate,
-    row.total,
-    (row.supplierName ?? row.supplierVat ?? "").toLowerCase(),
-    row.supplierInvoiceNumber ?? "",
-    // Two suppliers of one name are told apart by their tax IDs.
-    (row.supplierVat ?? "").toLowerCase(),
-  ],
+  idempotencyKeyParts: (row, orgId) => {
+    // Two suppliers of one name are told apart by their tax IDs, however written.
+    const taxId =
+      row.supplierName && row.supplierVat
+        ? canonicalTaxId(row.supplierVat, null, null)?.number
+        : undefined;
+    return [
+      orgId,
+      row.expenseDate,
+      row.total,
+      (row.supplierName ?? row.supplierVat ?? "").toLowerCase(),
+      row.supplierInvoiceNumber ?? "",
+      ...(taxId ? [taxId] : []),
+    ];
+  },
 };

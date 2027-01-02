@@ -382,27 +382,43 @@ describe("a bill of a supplier abroad", () => {
   it("is told apart from a namesake's with the same number and total", async () => {
     await newOrg();
     const done = await importExpenses(
-      expense("Acme", "T1", "123456789"),
-      expense("Acme", "T1", "987654321"),
+      expense("Acme", "", "123456789"),
+      expense("Acme", "", "987654321"),
     );
 
     expect(done).toMatchObject({ created: 2, skippedDup: 0, failed: 0 });
+  });
+
+  it("is one bill without a number, however its tax ID is written", async () => {
+    await newOrg();
+    await importExpenses(expense("Acme", "", "123456789"));
+
+    const again = await importExpenses(expense("Acme", "", "EL123456789"));
+
+    expect(again).toMatchObject({ created: 0, skippedDup: 1 });
   });
 });
 
 describe("the preview", () => {
   it("says nothing of rows imported before", async () => {
     const orgId = await newOrg();
+    await save(orgId, "ACME", "client");
     const bill = expense("Gamma", "G1");
-    const invoice = sale("acme", "INV-1");
+    // Known by its import key only, having no number.
+    const unnumbered = sale("acme", "");
     await importExpenses(bill);
-    file([SALE_COLUMNS, invoice]);
+    file([SALE_COLUMNS, unnumbered, sale("acme", "INV-1")]);
     await commitImport({ entityKey: "invoices", mapping: SALE_MAPPING });
     await save(orgId, "GAMMA");
-    await save(orgId, "ACME", "client");
 
     expect(await expenseLines(bill)).toEqual([]);
-    expect(await saleLines(invoice)).toEqual([]);
+    expect(await saleLines(unnumbered)).toEqual([]);
+    // As if INV-1 was written in the app: its number alone finds it.
+    await dbHolder.current
+      .update(documents)
+      .set({ importIdempotencyKey: null })
+      .where(and(eq(documents.orgId, orgId), eq(documents.number, "INV-1")));
+    expect(await saleLines(sale("acme", "INV-1"))).toEqual([]);
   });
 
   it("puts what will not be imported first, and counts all of it", async () => {
@@ -435,9 +451,10 @@ describe("the preview", () => {
   });
 
   it("says nothing of a document that is refused before its contact", async () => {
-    await newOrg();
+    const orgId = await newOrg();
+    await save(orgId, "ACME", "client");
 
-    expect(await saleLines(sale("Nobody", "N1", "", "99"))).toEqual([]);
+    expect(await saleLines(sale("acme", "N1", "", "99"))).toEqual([]);
   });
 
   it("warns of a customer whose tax IDs in the file differ", async () => {
