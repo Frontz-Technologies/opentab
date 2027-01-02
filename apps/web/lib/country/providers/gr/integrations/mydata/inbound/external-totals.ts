@@ -39,8 +39,8 @@ export interface ReceivedExtras {
   /** Amounts left out of the bill, for its notes. Empty when none. */
   note: string;
   /**
-   * A person then checks the amount-mismatch flag. Withholding alone never sets
-   * it.
+   * Deductions exceed fees, or the amounts miss gross by over a cent: a person
+   * checks. Withholding alone never sets it.
    */
   mismatch: boolean;
 }

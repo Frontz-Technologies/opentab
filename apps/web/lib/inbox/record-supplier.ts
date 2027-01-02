@@ -52,8 +52,8 @@ export const planRecordWithoutSupplier = (
 ) => planRecord(orgId, inboxItemId, prepare, waitsForSupplier);
 
 /**
- * The supplier is found or made here, so a refusal leaves nothing behind. A
- * bill that holds the purchase is named instead, unless `isNew`.
+ * `supplier` runs in the caller's transaction, so a refusal leaves no contact
+ * behind. A bill that holds the purchase is named instead, unless `isNew`.
  */
 export async function bookRecordForSupplier(
   tx: Db,

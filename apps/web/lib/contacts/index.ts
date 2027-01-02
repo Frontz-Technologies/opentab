@@ -3,7 +3,9 @@
  * plus country.
  *
  * @example
- *   const contacts = (await selectContactsWithVat(db)).map(withVatNumber);
+ *   const rows = await selectContactsWithVat(db, orgCountry)
+ *     .where(eq(contacts.orgId, orgId));
+ *   const contacts = rows.map(withVatNumber);
  *   const ids = await contactIdsByTaxId(db, orgId, raw, orgCountry, country);
  */
 import "server-only";

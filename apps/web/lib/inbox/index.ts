@@ -1,6 +1,6 @@
 /**
- * Stores and links source records; never issues, submits or uses the network.
- * Skip ZodError; retry other errors, which may answer `duplicate`.
+ * Catch each record's error, so a batch goes on. Skip ZodError; retry the rest:
+ * a retry may answer `duplicate`. Never issues or submits anything.
  *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/inbox";

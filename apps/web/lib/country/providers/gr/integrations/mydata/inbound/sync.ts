@@ -293,7 +293,10 @@ async function runDirection(
   }
 }
 
-/** Nothing from a response body is kept: errors are `MydataInboundError`. */
+/**
+ * AADE errors are thrown as `MydataInboundError`, which keeps nothing of the
+ * response body.
+ */
 export async function runMydataSync(
   orgId: string,
   opts: { trigger: IntegrationSyncTrigger; records: SourceRecords },
