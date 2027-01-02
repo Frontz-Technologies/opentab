@@ -134,8 +134,14 @@ async function flagDecision(
   orgId: string,
   row: InboxItem,
   decision: Decision,
+  { ignoreIfUnmatched }: IngestOptions,
 ): Promise<IngestOutcome | null> {
   if (decision.kind === "review") {
+    // A cancelled record that differs was replaced: nothing for a person to decide.
+    if (ignoreIfUnmatched && valuesDiffer(decision)) {
+      await ignoreStillUnmatched(db, orgId, row.id, ignoreIfUnmatched);
+      return { kind: "ignored", inboxItemId: row.id };
+    }
     const flag = reviewFlagOf(decision);
     if (!flag) return null;
     const id = await createFlag(db, orgId, flag.kind, flag.target, {
@@ -280,16 +286,7 @@ export async function settlePurchaseIn(
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
-  // A cancelled record that differs was replaced: nothing for a person to decide.
-  if (
-    decision.kind === "review" &&
-    options.ignoreIfUnmatched &&
-    valuesDiffer(decision)
-  ) {
-    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
-    return { kind: "ignored", inboxItemId: row.id };
-  }
-  const card = await flagDecision(db, orgId, row, decision);
+  const card = await flagDecision(db, orgId, row, decision, options);
   if (card) return card;
 
   // A review that names only waiting records books this one as new.

@@ -102,7 +102,6 @@ const unreadable = {
   mark: null,
   reasons: ["empty" as const],
   paths: ["x"],
-  issueDate: null,
   index: 0,
 };
 
