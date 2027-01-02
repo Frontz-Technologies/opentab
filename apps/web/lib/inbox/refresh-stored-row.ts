@@ -158,6 +158,17 @@ function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   };
 }
 
+/** Whether a read has an unlinked row settled again: a stated fact changed, or it is no longer match-only. */
+export function settlesAgain(
+  row: InboxItem,
+  record: RefreshRecord,
+  orgCountry: string,
+  manualOnly: boolean | undefined,
+) {
+  const released = isUnlinked(row) && row.manualOnly && manualOnly === false;
+  return !!changesOf(row, record, orgCountry)?.settle || released;
+}
+
 /** The live document of a linked row, locked before the row as every writer of the pair does. */
 async function lockDocumentOfRow(tx: Tx, orgId: string, id: string) {
   const [peek] = await tx
@@ -215,9 +226,7 @@ export async function correctInTurn(
   const matchOnly = manualOnly ?? row.manualOnly;
   const changes = changesOf(row, record, org.countryCode);
   if (!changes && matchOnly === row.manualOnly) return unchanged;
-  // A record no longer match-only is settled like a changed one.
-  const again =
-    changes?.settle || (isUnlinked(row) && row.manualOnly && !matchOnly);
+  const again = settlesAgain(row, record, org.countryCode, manualOnly);
   const [updated] = await db
     .update(inboxItems)
     .set({

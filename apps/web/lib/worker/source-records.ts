@@ -1,8 +1,4 @@
-import type {
-  BookOutcome,
-  CancelResult,
-  SourceRecords,
-} from "@opentab/country-kit";
+import type { SourceRecords } from "@opentab/country-kit";
 import { contextForJob, execute } from "@/lib/capabilities";
 import type { QueueName } from "@/lib/jobs";
 
@@ -12,25 +8,26 @@ export async function sourceRecords(
   job: QueueName,
 ): Promise<SourceRecords> {
   const context = await contextForJob(orgId, job);
-  const run = async <T = BookOutcome>(
-    name:
-      | "book_source_record"
-      | "apply_source_correction"
-      | "apply_source_cancellation",
+  const run = async <N extends Parameters<typeof execute>[0]>(
+    name: N,
     input: object,
   ) => {
     const result = await execute(name, input as never, context);
     if (!result.ok) throw new Error(result.error.code);
-    return result.data as T;
+    return result.data;
   };
   return {
     book: (inboxItemId) => run("book_source_record", { inboxItemId }),
     correct: (inboxItemId, record, manualOnly) =>
       run("apply_source_correction", { inboxItemId, record, manualOnly }),
-    cancel: (inboxItemId, cancellationMark) =>
-      run<CancelResult>("apply_source_cancellation", {
+    confirmSent: (inboxItemId, documentId) =>
+      run("confirm_sent_document", { inboxItemId, documentId }),
+    linkCredit: (inboxItemId) => run("link_source_credit", { inboxItemId }),
+    cancel: (inboxItemId, cancellationMark, gaveUp) =>
+      run("apply_source_cancellation", {
         inboxItemId,
         cancellationMark,
+        gaveUp,
       }),
   };
 }

@@ -32,7 +32,11 @@ export {
   rescanHistory,
   setStartDate,
 } from "./providers/gr/integrations/mydata";
-export { sourceSettleOptions } from "./source-records";
+export {
+  answerSentCopy,
+  creditedReferences,
+  sourceSettleOptions,
+} from "./source-records";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
   copyWordOf,

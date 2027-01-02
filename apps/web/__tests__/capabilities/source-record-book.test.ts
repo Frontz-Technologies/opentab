@@ -211,7 +211,11 @@ describe(NAME, () => {
 
   const CORRECT = "apply_source_correction";
   const reread = (externalRef: string, amount: string) => {
-    const { file: _, ...record } = sourceRecord({ externalRef, amount });
+    const { file: _, ...record } = sourceRecord({
+      externalRef,
+      amount,
+      documentNumber: externalRef.slice(0, 8),
+    });
     return record;
   };
 
@@ -232,6 +236,47 @@ describe(NAME, () => {
       data: { kind: "unchanged" },
     });
     expect(await rows()).toHaveLength(1);
+  });
+
+  it.each([
+    ["sale", "purchase", "created"],
+    ["purchase", "sale", "unmatched"],
+  ] as const)(
+    "settles a record whose direction turns from %s to %s",
+    async (from, to, kind) => {
+      const { inboxItemId } = await stored(
+        { source: "mydata_transmitted", direction: from },
+        { manualOnly: true },
+      );
+      const record = {
+        ...reread((await rowOf(inboxItemId)).externalRef!, "611.00"),
+        source: "mydata_transmitted" as const,
+        direction: to,
+      };
+      const input = { inboxItemId, record, manualOnly: to === "sale" };
+      expect(await execute(CORRECT, input, await job())).toMatchObject({
+        ok: true,
+        data: { kind },
+      });
+    },
+  );
+
+  it("answers refused for a correction the books will not take, and keeps the read", async () => {
+    const { inboxItemId } = await stored({}, { manualOnly: true });
+    const record = {
+      ...reread((await rowOf(inboxItemId)).externalRef!, "733.00"),
+      counterpartyName: null,
+      counterpartyTaxId: null,
+    };
+    const input = { inboxItemId, record, manualOnly: false };
+    expect(await execute(CORRECT, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "refused", code: "supplier_required" },
+    });
+    expect(await rowOf(inboxItemId)).toMatchObject({
+      amount: "733.00",
+      toBeSettled: true,
+    });
   });
 
   it("stores nothing of a re-read record while another write holds the turn", async () => {
@@ -272,6 +317,7 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
   records: books
     ? records(orgId)
     : {
+        ...records(orgId),
         book: async () => ({ kind: "unchanged" }),
         correct: async () => ({ kind: "unchanged" }),
         cancel: async () => ({ kind: "unchanged" }),

@@ -50,7 +50,8 @@ export interface Difference {
     | "currency"
     | "date"
     | "number"
-    | "party";
+    | "party"
+    | "kind";
   /** The value already in OpenTab. */
   ours: string | null;
   /** The value on the arriving document. */

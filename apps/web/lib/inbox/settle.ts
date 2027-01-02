@@ -3,6 +3,7 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   inboxItems,
+  organisations,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
@@ -16,12 +17,11 @@ import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
 import { cancelRow } from "./cancel-source";
 import { cancelMarkOf } from "./stored-payload";
-import { isCredit } from "./document-kind";
 import type { IngestOptions } from "./ingest";
-import type { RefreshRecord } from "./refresh-stored-row";
+import { settlesAgain, type RefreshRecord } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
-import { findSubmittedInvoice } from "./match";
+import { findSubmittedSale } from "./match";
 import { reviewInScope, settlePurchaseIn } from "./settle-purchase";
 import { settleSaleIn } from "./settle-sale";
 import type { IngestOutcome } from "./types";
@@ -47,27 +47,28 @@ async function priceOf(orgId: string, row: InboxItem): Promise<Pricing | null> {
   return { ...known, rate };
 }
 
-/** Links a row to the invoice a submitted MARK names; null when there is none. */
+/** Links a row to the invoice or credit note a submitted MARK names; null when there is none. */
 async function linkSubmitted(
   db: Db,
   orgId: string,
   row: InboxItem,
 ): Promise<IngestOutcome | null> {
-  // The tax office returns an invoice OpenTab sent: link it, not a new document.
-  if (isCredit(row.kind)) return null;
-  const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
-  if (!invoiceId) return null;
+  // The tax office returns a document OpenTab sent: link it, not a new one.
+  if (row.kind === "supplier_credit") return null;
+  const kind = row.kind === "credit_note" ? "credit_note" : "invoice";
+  const id = await findSubmittedSale(db, orgId, row.externalRef, kind);
+  if (!id) return null;
   const linked = await db.transaction((tx) =>
     linkRowToSaleDocument(tx, orgId, {
-      kind: "invoice",
+      kind,
       rowId: row.id,
-      documentId: invoiceId,
+      documentId: id,
       method: INBOX_ITEM_LINK_METHOD.MARK,
     }),
   );
-  return linked === "linked"
-    ? { kind: "linked", inboxItemId: row.id, invoiceId }
-    : null;
+  if (linked !== "linked") return null;
+  const target = kind === "invoice" ? { invoiceId: id } : { creditNoteId: id };
+  return { kind: "linked", inboxItemId: row.id, ...target };
 }
 
 /** Null when nothing is decided and the row stays to be settled. */
@@ -82,11 +83,14 @@ async function decide(
   if (row.reviewReason !== null) {
     return reviewInScope(db, orgId, row, options);
   }
+  // Before the MARK is looked up: a person's MARK links only once answered.
+  const ownCopy = await options.answerSent?.(db);
   const submitted = await linkSubmitted(db, orgId, row);
   if (submitted) return submitted;
-  return pricing
-    ? settlePurchaseIn(db, orgId, row, pricing, options)
-    : settleSaleIn(db, orgId, row, options);
+  const kept = ownCopy ? { ...row, manualOnly: true } : row;
+  return row.direction === INBOX_ITEM_DIRECTION.PURCHASE
+    ? settlePurchaseIn(db, orgId, kept, pricing!, options)
+    : settleSaleIn(db, orgId, kept, options);
 }
 
 /** The row while a sync may still settle it: unlinked and undecided. */
@@ -137,21 +141,28 @@ export async function priceStoredRow(orgId: string, id: string) {
   return row ? priceOf(orgId, row) : null;
 }
 
-/** The rate a re-read record needs: its day and currency, over the stored ones. */
+/** The rate a re-read record needs: its direction, day and currency over the stored ones. */
 export async function priceCorrection(
   orgId: string,
   id: string,
-  { currency, issueDate }: Pick<RefreshRecord, "currency" | "issueDate">,
+  record: RefreshRecord,
+  manualOnly?: boolean,
 ) {
-  const [row] = await inOrg({ orgId }, (db) =>
+  const [found] = await inOrg({ orgId }, (db) =>
     db
-      .select()
+      .select({ row: inboxItems, country: organisations.countryCode })
       .from(inboxItems)
+      .innerJoin(organisations, eq(organisations.id, inboxItems.orgId))
       .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
   );
-  if (!row || row.documentId) return null;
+  if (!found) return null;
+  const { row, country } = found;
+  // A read that settles nothing asks for no rate.
+  if (!settlesAgain(row, record, country, manualOnly)) return null;
+  const { direction, currency, issueDate } = record;
   return priceOf(orgId, {
     ...row,
+    direction,
     ...(currency !== undefined && {
       currency: currency?.toUpperCase() ?? null,
     }),

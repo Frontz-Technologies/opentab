@@ -5,11 +5,13 @@ import {
   InvalidToolInputError,
   streamText,
 } from "ai";
-import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
 import {
+  getAiSettingsSecret,
+  getAiSetupState,
   dropStaleReasoning,
   dropUnknownToolParts,
   isFeatureEnabled,
+  createChatModel,
 } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
@@ -20,7 +22,6 @@ import {
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
-import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { chatStepOptions, createTools, getSystemPrompt } from "@/lib/assistant";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";

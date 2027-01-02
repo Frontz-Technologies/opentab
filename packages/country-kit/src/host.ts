@@ -80,8 +80,21 @@ export type BookOutcome =
   | { kind: "busy" }
   | { kind: "refused"; code: string };
 
+export type SentOutcome = {
+  kind:
+    | "confirmed"
+    | "settled_cancelled"
+    | "differs"
+    | "cancelled"
+    | "unchanged"
+    | "busy";
+};
+
+export type CreditOutcome =
+  { kind: "linked" | "unchanged" | "busy" } | { kind: "refused"; code: string };
+
 export type CancelResult = {
-  kind: "voided" | "waiting" | "carded" | "settled" | "unchanged" | "busy";
+  kind: "voided" | "waiting" | "carded" | "unchanged" | "failed" | "busy";
 };
 
 /** The books as a sync writes them, bound to one organisation. */
@@ -94,6 +107,17 @@ export interface SourceRecords {
     record: object,
     manualOnly?: boolean,
   ): Promise<BookOutcome>;
-  /** Applies a cancellation: the stated one, else the one the record already holds. */
-  cancel(inboxItemId: string, cancellationMark?: string): Promise<CancelResult>;
+  /** Writes what a stored record says of our sent document. */
+  confirmSent(inboxItemId: string, documentId: string): Promise<SentOutcome>;
+  /** Links a stored credit to the documents it names. */
+  linkCredit(inboxItemId: string): Promise<CreditOutcome>;
+  /**
+   * Applies a cancellation: the stated one, else the one the record holds.
+   * `gaveUp`: no run will book the record any more.
+   */
+  cancel(
+    inboxItemId: string,
+    cancellationMark?: string,
+    gaveUp?: boolean,
+  ): Promise<CancelResult>;
 }

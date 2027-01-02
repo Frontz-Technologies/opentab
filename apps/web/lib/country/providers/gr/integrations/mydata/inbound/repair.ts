@@ -33,8 +33,9 @@ export const linkWaitingCredits = async (
   orgId: string,
   records: SourceRecords,
 ) => {
-  await linkStoredCredits(orgId);
-  await confirmSentAttempts(orgId);
+  // A busy turn ends the step: the next run does it again.
+  if (!(await linkStoredCredits(orgId, records))) return;
+  if (!(await confirmSentAttempts(orgId, records))) return;
   await retryWaitingCancels(orgId, records);
 };
 
@@ -102,8 +103,11 @@ export async function completeUnfinished(
     } catch (err) {
       // A busy turn: nothing is wrong, and the row stays to be settled.
       if (err instanceof OrgLockTimeoutError) continue;
-      if (!isWaiting(err)) next = recordAttempt(next, mark);
-      addFailed(counts, mark, failureCode(err));
+      if (isWaiting(err)) counts.unmatched++;
+      else {
+        next = recordAttempt(next, mark);
+        addFailed(counts, mark, failureCode(err));
+      }
       await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }
   }

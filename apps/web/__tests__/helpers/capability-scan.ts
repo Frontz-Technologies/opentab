@@ -370,7 +370,7 @@ export function queueProblems(
 
 /** What background code may take of `BOOK_MODULE`; the rest writes. */
 const HARMLESS = new Set(
-  `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
+  `BOOKED_KINDS cancelPending COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
   PeriodClosedError OrgLockTimeoutError Money assertPeriodOpen closedPeriodsOn computeDocument
   contentOf creditedAmount defaultDueDate firstNonPositiveQuantity
@@ -388,7 +388,7 @@ const HARMLESS = new Set(
   isDemoUserClosed`.split(/\s+/),
 );
 const BOOK_TABLES = new Set(
-  `contactIdentifiers contacts documentAttachments documentFlags
+  `contactIdentifiers contacts countryIntegrationSubmissions documentAttachments documentFlags
   documentLineTaxes documentLines documentLinks documentSeries documents
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
   payments products taxRates`.split(/\s+/),

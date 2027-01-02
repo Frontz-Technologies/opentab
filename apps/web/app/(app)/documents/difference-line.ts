@@ -35,7 +35,9 @@ export function differenceLine(
         ? formatAmount(v, own, fmt.numberFormat)
         : d.field === "date"
           ? (fmt.day(v) ?? v)
-          : v;
+          : d.field === "kind"
+            ? t(`todo.kindName.${v}`)
+            : v;
   return t(`${prefix}.${d.field}`, {
     yours: value(d.ours, yourCurrency),
     source: value(d.theirs, currency),

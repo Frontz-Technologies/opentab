@@ -15,7 +15,7 @@ import {
   SectionHeading,
   inputClass,
 } from "@/components/forms/form-field";
-import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
+import { isCountrySupportedByAnySource } from "@/lib/business-lookup/client";
 import { detectCountryFromTaxId } from "@/lib/utils";
 
 interface ContactVatSectionProps {

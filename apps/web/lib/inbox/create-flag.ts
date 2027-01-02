@@ -151,3 +151,23 @@ async function canonicalOf(
     },
   ];
 }
+
+/** The card for a stated MARK whose document does not agree with the record. False when it is there already. */
+export async function raiseNumberConflict(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  documentId: string,
+): Promise<boolean> {
+  const added = await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+      inboxItemId,
+      documentId,
+    })
+    .onConflictDoNothing()
+    .returning({ id: documentFlags.id });
+  return added.length > 0;
+}

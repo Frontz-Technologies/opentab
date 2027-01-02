@@ -330,10 +330,9 @@ describe("runMydataSync", () => {
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
-    expect(own.status).toBe(3);
-    expect(own.ignoreReason).toBe("issued_here");
+    expect(own).toMatchObject({ status: 2, documentId: cn });
     expect(other.status).toBe(1);
-    expect(ctx.counts.ignored.issued_here).toBe(1);
+    expect(ctx.counts.linked).toBe(1);
   });
 
   it("AC-7: self-recorded types stay unmatched and are never drafted; unused and unknown types and events are ignored", async () => {
@@ -1074,6 +1073,13 @@ describe("a run that meets a busy turn", () => {
     await sync();
     const stored = (await rows()).find((r) => r.externalRef === mark(1));
     expect(stored?.amount).toBe("248.00");
+  });
+
+  it("counts a purchase that waits for its supplier as left for you, not failed", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+
+    expect(await counts()).toMatchObject({ failed: [], unmatched: 1 });
   });
 
   it("books a supplier named alone, all else as before", async () => {

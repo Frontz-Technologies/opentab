@@ -80,6 +80,8 @@ export const DEMO_LIMITS = {
       "apply_source_cancellation",
       "apply_source_correction",
       "book_source_record",
+      "confirm_sent_document",
+      "link_source_credit",
       "confirm_file",
       "add_document_file",
       "remove_document_file",

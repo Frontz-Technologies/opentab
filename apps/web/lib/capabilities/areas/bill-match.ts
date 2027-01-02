@@ -42,6 +42,7 @@ const output = z.object({
                 "date",
                 "number",
                 "party",
+                "kind",
               ]),
               ours: z.string().nullable(),
               theirs: z.string().nullable(),

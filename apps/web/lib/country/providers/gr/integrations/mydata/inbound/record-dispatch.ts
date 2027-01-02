@@ -2,20 +2,17 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
-  countryIntegrationSubmissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  documents,
   inboxItems,
   INBOX_ITEM_SOURCE,
   type InboxItem,
   type InboxItemSource,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import {
-  flagCancelled,
   ingestSourceRecord,
   noteBuildFailure,
   OrgLockTimeoutError,
@@ -24,6 +21,8 @@ import {
   type IngestOutcome,
   isDamagedRow,
 } from "@/lib/inbox";
+import type { MydataCursor } from "./cursor";
+import { isExhausted } from "./cursor-advance";
 import type { SyncCounts } from "./counts";
 import {
   buildableCreditTypes,
@@ -33,7 +32,13 @@ import {
   type PolicyResult,
 } from "./document-policy";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
-import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
+import {
+  answerSentCopy,
+  answerOnBooking,
+  confirmAfter,
+  findSentCopy,
+  type SentCopy,
+} from "./confirm-sent-copy";
 import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
@@ -53,6 +58,9 @@ export interface RecordContext {
   records: SourceRecords;
 }
 
+/** A correction that stored nothing: only another read of the record repeats it. */
+export class CorrectionFailed extends Error {}
+
 /** A write as the loop reads it: a busy turn and a refusal are thrown. */
 function outcomeOf(out: BookOutcome): IngestOutcome | null {
   if (out.kind === "busy") throw new OrgLockTimeoutError();
@@ -65,38 +73,50 @@ export async function cancelRecord(
   records: SourceRecords,
   inboxItemId: string,
   mark?: string,
+  gaveUp?: boolean,
 ): Promise<void> {
-  const out = await records.cancel(inboxItemId, mark);
+  const out = await records.cancel(inboxItemId, mark, gaveUp);
   if (out.kind === "busy") throw new OrgLockTimeoutError();
+  if (out.kind === "failed") throw new Error("cancellation not applied");
 }
 
 export const writesWith = (records: SourceRecords): RowWrites => ({
   book: async (id) => outcomeOf(await records.book(id)),
-  correct: async (id, record, manualOnly) =>
-    outcomeOf(await records.correct(id, record, manualOnly)),
+  correct: async (id, record, manualOnly) => {
+    const out = await records.correct(id, record, manualOnly).catch(() => {
+      throw new CorrectionFailed();
+    });
+    return outcomeOf(out);
+  },
 });
 
 /** What settles a stored myDATA row, read from its stored record. */
 function settleOptionsOfRow(row: InboxItem): IngestOptions {
   if (!row.rawPayloadJson) return {};
-  return settleOptionsFor(
-    payloadAsInvoice(row.rawPayloadJson),
-    row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED
-      ? "received"
-      : "transmitted",
-  );
+  const invoice = payloadAsInvoice(row.rawPayloadJson);
+  const received = row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED;
+  const { kind, orgId } = row;
+  return {
+    ...settleOptionsFor(invoice, received ? "received" : "transmitted"),
+    // Only a sale we transmitted can be a copy of our own document.
+    ...(!received && (kind === "invoice" || kind === "credit_note")
+      ? { answerSent: (db: Db) => answerOnBooking(db, orgId, invoice, kind) }
+      : {}),
+  };
 }
 
 /** The myDATA rows and how each is read. */
-export const mydataReader: {
-  sources: readonly InboxItemSource[];
-  read: (row: InboxItem) => IngestOptions;
-} = {
+export const mydataReader = {
   sources: [
     INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
     INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-  ],
+  ] as readonly InboxItemSource[],
   read: settleOptionsOfRow,
+  answerSentCopy: (db: Db, orgId: string, row: InboxItem, documentId: string) =>
+    answerSentCopy(db, orgId, payloadAsInvoice(row.rawPayloadJson), documentId),
+  /** The documents a stored credit says it lowers. */
+  creditedReferences: (row: InboxItem): string[] =>
+    payloadAsInvoice(row.rawPayloadJson).invoiceHeader.correlatedInvoices ?? [],
 };
 
 /** What settles a stored row. @public Exported for its tests. */
@@ -196,76 +216,6 @@ export async function findSourceRow(
   return row;
 }
 
-/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
-async function raiseSentCard(
-  orgId: string,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
-  inboxItemId: string,
-): Promise<void> {
-  const cancelled = sent.kind === "cancelled" && !sent.voided;
-  if (sent.kind !== "differs" && !cancelled) return;
-  await inOrg({ orgId }, async (db) => {
-    if (sent.kind === "differs") {
-      await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
-    } else {
-      await flagCancelled(db, orgId, {
-        inboxItemId,
-        documentId: sent.documentId,
-      });
-    }
-  });
-}
-
-/**
- * True when the MARK is a credit note OpenTab itself submitted; a MARK a
- * person stated is no proof.
- *
- * @public Exported for its test.
- */
-export async function isOwnCreditNote(
-  orgId: string,
-  mark: string,
-): Promise<boolean> {
-  const [row] = await inOrg({ orgId }, (db) =>
-    db
-      .select({ id: countryIntegrationSubmissions.id })
-      .from(countryIntegrationSubmissions)
-      .innerJoin(
-        documents,
-        and(
-          eq(documents.orgId, countryIntegrationSubmissions.orgId),
-          eq(documents.id, countryIntegrationSubmissions.documentId),
-        ),
-      )
-      .where(
-        and(
-          eq(countryIntegrationSubmissions.orgId, orgId),
-          eq(countryIntegrationSubmissions.externalId, mark),
-          ne(countryIntegrationSubmissions.status, STATUS.STATED),
-          eq(documents.kind, "credit_note"),
-        ),
-      )
-      .limit(1),
-  );
-  return !!row;
-}
-
-async function ignoreReasonFor(
-  ctx: RecordContext,
-  invoice: ParsedInvoice,
-  policy: PolicyResult,
-): Promise<string | null> {
-  if (policy.action === "ignore") return policy.reason ?? null;
-  if (
-    policy.action === "credit" &&
-    ctx.direction === "transmitted" &&
-    (await isOwnCreditNote(ctx.orgId, invoice.mark))
-  ) {
-    return IGNORE_REASON.ISSUED_HERE;
-  }
-  return null;
-}
-
 /** The policy action that becomes a record: the direction's, `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4; also 13.31 and 14.31 when transmitted), or `expense` for a transmitted purchase. */
 function creatingAction(
   direction: MydataDirection,
@@ -291,9 +241,9 @@ async function dispatchKnown(
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
   manualOnly: boolean,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  sent: SentCopy,
 ): Promise<void> {
-  const { orgId, direction, counts } = ctx;
+  const { direction, counts } = ctx;
   const settled = await writesWith(ctx.records).correct(
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -301,9 +251,8 @@ async function dispatchKnown(
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
-  // After the booking, which stops at an open card; before the cancellation,
-  // whose card would not name our document.
-  await raiseSentCard(orgId, sent, known.id);
+  // Before the cancellation, whose card would not name our document.
+  await confirmAfter(ctx.records, sent, known.id, settled);
   // An ignored row is not refreshed, and keeps a cancellation all the same.
   if (invoice.cancelledByMark) {
     await cancelRecord(ctx.records, known.id, invoice.cancelledByMark);
@@ -315,12 +264,12 @@ async function sentCopyOf(
   ctx: RecordContext,
   policy: PolicyResult,
   invoice: ParsedInvoice,
-): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
+): Promise<SentCopy> {
   const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
   const money = policy.action === "invoice" || policy.action === "credit";
   return ctx.direction === "transmitted" && money
     ? inOrg({ orgId: ctx.orgId }, (db) =>
-        confirmSentCopy(db, ctx.orgId, invoice, saleKind),
+        findSentCopy(db, ctx.orgId, invoice, saleKind),
       )
     : { kind: "none" };
 }
@@ -380,7 +329,9 @@ export async function dispatchInvoice(
   const ownVoid = sent.kind === "cancelled" && sent.voided;
   const ignoreReason = ownVoid
     ? IGNORE_REASON.CANCELLED_IN_SOURCE
-    : await ignoreReasonFor(ctx, invoice, policy);
+    : policy.action === "ignore"
+      ? (policy.reason ?? null)
+      : null;
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -390,7 +341,7 @@ export async function dispatchInvoice(
     },
     writesWith(ctx.records),
   );
-  await raiseSentCard(orgId, sent, outcome.inboxItemId);
+  await confirmAfter(ctx.records, sent, outcome.inboxItemId, outcome);
   tally(
     counts,
     outcome,
@@ -409,6 +360,7 @@ export async function dispatchInvoice(
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
+  cursor: MydataCursor,
 ): Promise<void> {
   const source = sourceForDirection(ctx.direction);
   const row = await findSourceRow(ctx.orgId, source, event.invoiceMark);
@@ -416,6 +368,11 @@ export async function applyCancellation(
     ctx.counts.skipped++;
     return;
   }
-  await cancelRecord(ctx.records, row.id, event.cancellationMark);
+  await cancelRecord(
+    ctx.records,
+    row.id,
+    event.cancellationMark,
+    isExhausted(cursor, event.invoiceMark),
+  );
   if (!row.documentId) ctx.counts.skipped++;
 }

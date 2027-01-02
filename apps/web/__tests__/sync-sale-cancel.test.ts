@@ -213,10 +213,10 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(9));
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(9));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     await reopen();
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("void");
   });
 
@@ -285,11 +285,11 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(21));
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(21));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     expect(await flags()).toMatchObject([{ status: "open" }]);
     await reopen();
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("void");
     expect(await flags()).toMatchObject([{ status: "resolved" }]);
   });
@@ -300,7 +300,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
       .update(documents)
       .set({ issuer: "opentab", origin: "manual", integration: null });
     await dispatchInvoice(ctx(), cancelled(22));
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect(await flags()).toMatchObject([{ status: "open" }]);
   });
 
@@ -338,7 +338,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     const [first] = await docs();
     failing.documentId = first.id;
     try {
-      await linkWaitingCredits(orgId);
+      await linkWaitingCredits(orgId, records(orgId));
     } finally {
       failing.documentId = null;
     }
@@ -375,7 +375,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
       inboxItemId: row.id,
       documentId: row.documentId,
     });
-    await linkWaitingCredits(orgId);
+    await linkWaitingCredits(orgId, records(orgId));
     expect((await docs())[0].status).toBe("issued");
     expect(await flags()).toMatchObject([{ status: "open" }]);
   });

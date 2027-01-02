@@ -126,12 +126,16 @@ export const sourceRecordEntity = defineEntity({
   singleton: false,
 });
 
-/** Books a row in the command's write; a refusal undoes the booking and keeps its note. */
+/**
+ * Books a row in the command's write; a refusal undoes the booking and keeps its
+ * note. `keep`: any other failure does too, so the write around it stays.
+ */
 async function settle(
   ctx: HandlerContext,
   db: HandlerContext["db"],
   inboxItemId: string,
   pricing: Pricing | null,
+  keep = false,
 ) {
   const { orgId } = ctx.principal;
   let row: InboxItem | undefined;
@@ -144,10 +148,16 @@ async function settle(
       }),
     );
   } catch (e) {
-    const refused = e instanceof BuildError || e instanceof ZodError;
-    if (!row?.externalRef || !refused) throw e;
+    const code =
+      e instanceof BuildError
+        ? e.code
+        : e instanceof ZodError
+          ? "invalid_record"
+          : keep && !(e instanceof OrgLockTimeoutError)
+            ? "record_failed"
+            : null;
+    if (!row?.externalRef || !code) throw e;
     await noteBuildFailure(db, orgId, row.source, row.externalRef, e);
-    const code = e instanceof BuildError ? e.code : "invalid_record";
     return { kind: "refused" as const, code };
   }
 }
@@ -248,8 +258,8 @@ export const applySourceCorrection = defineCapability({
     record: correction,
     manualOnly: z.boolean().optional(),
   }),
-  prepare: ({ inboxItemId, record }, orgId) =>
-    priceCorrection(orgId, inboxItemId, record),
+  prepare: ({ inboxItemId, record, manualOnly }, orgId) =>
+    priceCorrection(orgId, inboxItemId, record, manualOnly),
   cause: ({ inboxItemId }) => inboxItemId,
   audit: ({ inboxItemId }, out) =>
     out.kind === "unchanged" || out.kind === "busy"
@@ -268,7 +278,7 @@ export const applySourceCorrection = defineCapability({
           sourceSettleOptions,
         );
         return stored.kind === "settle"
-          ? settle(ctx, tx, inboxItemId, pricing)
+          ? settle(ctx, tx, inboxItemId, pricing, true)
           : stored;
       }),
     ),
@@ -286,6 +296,8 @@ export const applySourceCancellation = defineCapability({
   input: z.object({
     inboxItemId: id,
     cancellationMark: z.string().min(1).max(255).optional(),
+    /** No run will book the record any more. */
+    gaveUp: z.boolean().optional(),
   }),
   output: z.discriminatedUnion("kind", [
     z.object({
@@ -294,20 +306,19 @@ export const applySourceCancellation = defineCapability({
       documentKind: z.enum(KINDS),
     }),
     z.object({
-      kind: z.enum(["waiting", "carded", "settled", "unchanged", "busy"]),
+      kind: z.enum(["waiting", "carded", "unchanged", "failed", "busy"]),
     }),
   ]),
-  prepare: ({ inboxItemId }, orgId) => priceStoredRow(orgId, inboxItemId),
   cause: ({ inboxItemId }) => inboxItemId,
   audit: ({ inboxItemId }, out) => {
     if (out.kind === "voided") {
       return { entityId: out.documentId, entity: out.documentKind };
     }
-    return out.kind === "unchanged" || out.kind === "busy"
+    return ["unchanged", "failed", "busy"].includes(out.kind)
       ? null
       : { entityId: inboxItemId };
   },
-  handler: async (ctx, { inboxItemId, cancellationMark }, pricing) => {
+  handler: async (ctx, { inboxItemId, cancellationMark, gaveUp }) => {
     try {
       const out = await ctx.db.transaction((tx) =>
         cancelInTurn(
@@ -315,7 +326,7 @@ export const applySourceCancellation = defineCapability({
           ctx.principal.orgId,
           inboxItemId,
           cancellationMark,
-          () => settle(ctx, tx, inboxItemId, pricing),
+          !!gaveUp,
         ),
       );
       if (!out) throw notFound();

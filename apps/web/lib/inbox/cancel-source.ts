@@ -1,3 +1,4 @@
+import { createLogger } from "@/lib/logging";
 // What a cancellation stated by a source does to the books: a sale issued
 // elsewhere is voided with its payments, anything else gets a card for a person.
 // Safe to repeat. Nothing is sent to the tax authority.
@@ -37,7 +38,8 @@ import {
   lockPayments,
   voidPayment,
 } from "@/lib/books";
-import { takeOrgTurn } from "./lock";
+import { takeOrgTurn, OrgLockTimeoutError } from "./lock";
+import { settleableRows } from "./settleable";
 
 /**
  * `person`: a card decides (our own document, a payment shared with other
@@ -45,6 +47,8 @@ import { takeOrgTurn } from "./lock";
  * was changed and a later run tries again.
  */
 type SaleOutcome = "voided" | "already" | "person" | "waiting" | "gone";
+
+const log = createLogger("inbox-cancel-source");
 
 /** The cancellation the tax office stated for a record, as its row keeps it. */
 export const CANCEL_IN_PAYLOAD = sql<
@@ -327,7 +331,7 @@ export async function flagCancelled(
       );
     return true;
   }
-  await db
+  const added = await db
     .insert(documentFlags)
     .values({
       orgId,
@@ -335,14 +339,14 @@ export async function flagCancelled(
       inboxItemId: target.inboxItemId,
       documentId: target.documentId ?? null,
     })
-    .onConflictDoNothing();
-  return true;
+    .onConflictDoNothing()
+    .returning({ id: documentFlags.id });
+  return added.length > 0;
 }
 
 export type Cancelled =
   | { kind: "voided"; documentId: string }
-  /** `settled`: the booking that ran for it linked or ignored the record. */
-  | { kind: "waiting" | "carded" | "settled" | "unchanged" };
+  | { kind: "waiting" | "carded" | "unchanged" | "failed" };
 
 /** Applies a stored cancellation to the row's bill or sale, or to the row alone. */
 export async function cancelRow(
@@ -386,39 +390,49 @@ export async function cancelRow(
 }
 
 /**
- * Stores the cancellation a source states and applies it. An unbooked record is
- * booked first, by `book`, in the same write. Null for a row that is not there.
+ * Stores the cancellation a source states and applies it. A record a later run
+ * still books is left to that booking, which applies it; `gaveUp`: none will.
+ * Null for a row that is not there.
  */
 export async function cancelInTurn(
   db: Db,
   orgId: string,
   inboxItemId: string,
   mark: string | undefined,
-  book: () => Promise<object>,
+  gaveUp: boolean,
 ): Promise<Cancelled | null> {
   await takeOrgTurn(db, orgId);
   if (mark) await storeCancellation(db, orgId, inboxItemId, mark);
-  const read = () =>
-    db
-      .select({
-        status: inboxItems.status,
-        documentId: inboxItems.documentId,
-        toBeSettled: inboxItems.toBeSettled,
-        mark: CANCEL_IN_PAYLOAD,
-      })
-      .from(inboxItems)
-      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, inboxItemId)));
-  let [row] = await read();
+  const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, inboxItemId));
+  const [row] = await db
+    .select({
+      status: inboxItems.status,
+      documentId: inboxItems.documentId,
+      mark: CANCEL_IN_PAYLOAD,
+    })
+    .from(inboxItems)
+    .where(own);
   if (!row) return null;
-  if (!row.mark || row.status === INBOX_ITEM_STATUS.IGNORED) {
-    return { kind: "unchanged" };
+  const unchanged = { kind: "unchanged" } as const;
+  if (!row.mark || row.status === INBOX_ITEM_STATUS.IGNORED) return unchanged;
+  if (!row.documentId) {
+    if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) return unchanged;
+    const [later] = gaveUp
+      ? []
+      : await db
+          .select({ id: inboxItems.id })
+          .from(inboxItems)
+          .where(and(own, settleableRows(orgId)));
+    if (later) return unchanged;
   }
-  if (!row.documentId && row.toBeSettled) {
-    await book();
-    [row] = await read();
-    if (row.documentId || row.status === INBOX_ITEM_STATUS.IGNORED) {
-      return { kind: "settled" };
-    }
+  try {
+    // A savepoint: a failure keeps the stored mark, and a later run retries.
+    return await db.transaction((tx) =>
+      cancelRow(tx, orgId, inboxItemId, row.documentId),
+    );
+  } catch (e) {
+    if (e instanceof OrgLockTimeoutError) throw e;
+    log.warn("cancellation not applied", { orgId, inboxItemId });
+    return { kind: "failed" };
   }
-  return cancelRow(db, orgId, inboxItemId, row.documentId);
 }

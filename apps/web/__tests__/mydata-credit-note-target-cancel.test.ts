@@ -29,10 +29,10 @@ vi.mock("@/lib/db", () => ({
 
 const { applyCancellation, findSourceRow } =
   await import("../lib/country/providers/gr/integrations/mydata/inbound/record-dispatch");
-const { emptyCounts } =
-  await import("../lib/country/providers/gr/integrations/mydata/inbound/counts");
 const { emptyCursor } =
   await import("../lib/country/providers/gr/integrations/mydata/inbound/cursor");
+const { emptyCounts } =
+  await import("../lib/country/providers/gr/integrations/mydata/inbound/counts");
 
 let teardown: () => Promise<void>;
 
@@ -86,6 +86,7 @@ describe("a source row linked to a credit note", () => {
         counts,
       },
       { invoiceMark: "400000000099999", cancellationMark: "400000000099998" },
+      emptyCursor("2026-01-01", "production", "test"),
     );
 
     const flags = await db

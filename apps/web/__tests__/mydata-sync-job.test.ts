@@ -25,7 +25,13 @@ import { runMydataIntegrationSync } from "../lib/country/providers/gr/integratio
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
-const records = { book: vi.fn(), correct: vi.fn(), cancel: vi.fn() };
+const records = {
+  book: vi.fn(),
+  correct: vi.fn(),
+  confirmSent: vi.fn(),
+  linkCredit: vi.fn(),
+  cancel: vi.fn(),
+};
 const run = () => runMydataIntegrationSync(ORG, "schedule", records);
 
 beforeEach(() => {

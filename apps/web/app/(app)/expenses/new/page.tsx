@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { isReceiptExtractionEnabled } from "@/lib/ai/settings";
+import { isReceiptExtractionEnabled } from "@/lib/ai";
 import { todayFor } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
 import { getSession } from "@/lib/session";

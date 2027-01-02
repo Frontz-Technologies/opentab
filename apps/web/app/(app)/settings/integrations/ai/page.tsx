@@ -5,8 +5,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { AiSettingsForm } from "@/components/settings/ai-settings-form";
 import { AiPrivacyNotice } from "@/components/settings/ai-privacy-notice";
 import { getSession } from "@/lib/session";
-import { getAiSettings } from "@/lib/ai/settings";
 import {
+  getAiSettings,
   AI_PRESETS,
   findPresetByUrl,
   getEnvAiApiKey,
