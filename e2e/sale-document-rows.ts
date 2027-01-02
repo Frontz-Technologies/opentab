@@ -60,7 +60,7 @@ type Client = {
   begin(fn: (tx: Client) => Promise<unknown>): Promise<unknown>;
 };
 
-/** The document row; the kind decides the type code, an external issuer needs the integration origin, a credit note a reason. */
+/** The document row; kind gives the type code, an external issuer needs integration origin, a credit a reason. */
 async function insertDocument(
   sql: Client,
   orgId: string,

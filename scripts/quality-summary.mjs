@@ -1,7 +1,5 @@
-// Prints the worst offenders of the report-only quality checks as markdown.
-//   eslint -c eslint.quality.config.mjs . -f json | node scripts/quality-summary.mjs eslint
-//   node scripts/quality-summary.mjs jscpd
-// Capped at PER_RULE rows per ESLint rule and TOP_N clones, worst first. Used by the pr-check workflow.
+// Worst offenders of the report-only checks as markdown, for pr-check: `eslint -c eslint.quality.config.mjs .
+// -f json | node scripts/quality-summary.mjs eslint`, or `node scripts/quality-summary.mjs jscpd`.
 import { readFileSync } from "node:fs";
 
 const TOP_N = 20;

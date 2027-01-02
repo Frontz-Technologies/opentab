@@ -1,6 +1,6 @@
 /**
- * True once React took over every control (`__reactProps$`): `data-hydrated` marks the root only.
- * Valid after a full `load`; runs in the browser, so it uses nothing else from this file.
+ * True once React took over every control (`__reactProps$`): an earlier fill is
+ * lost. Needs a full `load`. Runs in the browser: use nothing else from here.
  */
 export function controlsHydrated(): boolean {
   const controls = document.querySelectorAll(

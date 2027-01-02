@@ -90,7 +90,12 @@
     },
     "test:affected": { "cache": false },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/eslint.*.mjs",
+        "$TURBO_ROOT$/apps/web/eslint-rules/**"
+      ]
     },
     "check": {
       "dependsOn": ["^build"]

@@ -20,8 +20,8 @@ import {
 const TODAY = "2026-07-15";
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 
-// Today is 2026-07-15. Total 3049, overdue 2149 (4 invoices); USD 1000 at 0.9 is 900.
-// A published invoice is a receivable (gross); draft, cancelled and paid ones are not.
+// 2026-07-15. Overdue 999 + 900 (USD 1000 at 0.9) + 150 + 100 = 2149; with 200,
+// 300 and 400 not overdue: 3049. Published counts; draft, void and paid do not.
 describe("list_unpaid_invoices", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

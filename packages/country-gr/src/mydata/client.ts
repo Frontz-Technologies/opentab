@@ -68,8 +68,8 @@ export class MyDataClient {
   }
 
   /**
-   * The host port enforces https (or a listed override) and rejects redirects, so the key headers only reach the origin they were
-   * built for.
+   * The host port enforces https (or a listed override) and rejects redirects,
+   * so the key headers only reach the origin they were built for.
    */
   private async call(
     endpoint: string,

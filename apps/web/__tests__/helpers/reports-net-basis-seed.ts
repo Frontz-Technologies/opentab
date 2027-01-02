@@ -16,8 +16,8 @@ export const APRIL_END = new Date("2026-04-30T00:00:00Z");
 export type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
 /**
- * Expected April 2026 figures (EUR): invoices 1-5 and one credit note count, draft 1240 and
- * cancelled 800 do not; expenses 400 at 24%, 100 at 0%, USD 50 at 0.92.
+ * Revenue 1000 + 500 + 200 + 92 + 300 - 100 = 1992; expenses 400+100+46 = 546.
+ * Owed 565 + 200 + 114.08 + 372 = 1251.08. Draft and cancelled count nowhere.
  */
 export const EXPECTED = {
   revenue: 1992,

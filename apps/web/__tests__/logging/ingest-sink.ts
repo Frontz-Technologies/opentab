@@ -1,5 +1,5 @@
-// Local error-tracker stand-in (localhost only): `tsx __tests__/logging/ingest-sink.ts --port 8999
-// --out items.jsonl`, app with SENTRY_DSN=http://public@127.0.0.1:8999/1; `--hang` never answers.
+// pnpm exec tsx __tests__/logging/ingest-sink.ts --port 8999 [--out f] [--hang]
+// SENTRY_DSN=http://public@127.0.0.1:8999/1 LOG_FORWARD_LEVEL=info pnpm dev
 import { createServer, type Server } from "node:http";
 import { appendFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";

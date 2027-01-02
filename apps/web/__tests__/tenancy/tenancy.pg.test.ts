@@ -1,6 +1,6 @@
 /**
- * Pooled-connection checks of the tenant transaction. Real PostgreSQL only: TENANCY_PG=1 and a
- * superuser DATABASE_URL (own CI step). Logs in as a temporary member of the runtime role.
+ * Tenant transaction on pooled connections. Needs TENANCY_PG=1 and DATABASE_URL
+ * of a migrated database, as superuser. Never alters the runtime role itself.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

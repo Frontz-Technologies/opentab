@@ -9,11 +9,7 @@ import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
-/**
- * Names the country and currency a test does not care about, because the
- * columns have no default. Switzerland has no country package, so no country
- * rule applies.
- */
+/** Country and currency a test does not care about (no column default). CH has no country package or rules. */
 const ORG_DEFAULTS = {
   countryCode: "CH",
   defaultCurrency: "EUR",
@@ -55,9 +51,7 @@ export function newPGlite(options: PGliteOptions = {}): PGlite {
 
 let template: Promise<Blob> | undefined;
 
-// Runs the migrations that deploys run (schema and system reference rows), once
-// per test file. Every test database is then loaded from this dump, which is
-// much faster than migrating again.
+// Runs the deploy migrations once per test file; every test database loads from this dump, which is much faster.
 function buildTemplate(): Promise<Blob> {
   template ??= (async () => {
     const pglite = newPGlite();

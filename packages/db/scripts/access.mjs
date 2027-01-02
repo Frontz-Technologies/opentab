@@ -1,3 +1,4 @@
+// eslint-disable-next-line opentab-comments/max-comment-lines -- security: roles and rights of the database
 // The one place for roles and rights, run after migrations at every db-sync, so
 // a new table gets its rights and a restored database is repaired. No migration
 // holds GRANT, REVOKE or ROLE. app: web and worker, under RLS. system:
@@ -161,9 +162,8 @@ export async function unreadableRelations(run) {
 }
 
 /**
- * Runs in the caller's transaction; warns about a role it may not create, and
- * throws with the fixing SQL if something is wrong. `backupLogin`, the login
- * that switches to backup: undefined is this user, null is no switch needed.
+ * Runs in the caller's transaction: warns about a role it may not create, throws with the fixing SQL.
+ * `backupLogin` switches to backup: undefined is this user, null needs no switch.
  */
 export async function applyAccess(run, { warn, backupLogin }) {
   const [{ v, n }] = await run(

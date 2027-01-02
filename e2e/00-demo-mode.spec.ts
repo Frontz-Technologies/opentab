@@ -39,7 +39,7 @@ test.describe("Demo mode happy path", () => {
     await page.getByTestId("login-demo-card").waitFor();
     await page.getByRole("button", { name: /Try the demo/i }).click();
 
-    // First-call demo populate, sign-in and a cold /dashboard compile add up to 40 s.
+    // First demo populate, sign-in and a cold /dashboard compile take up to 30 s.
     await page.waitForURL("**/dashboard", { timeout: 60_000 });
     await expect(
       page.getByRole("heading", { name: /^Good (morning|afternoon|evening),/ }),

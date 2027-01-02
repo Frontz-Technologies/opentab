@@ -1,6 +1,7 @@
 // Report-only complexity and size rules. Kept out of eslint.config.mjs so the
 // `--max-warnings` ceiling of `pnpm lint` is unaffected. Run: pnpm quality
 import { createRequire } from "module";
+import { commentPlugins } from "../../packages/eslint.comments.mjs";
 
 const require = createRequire(import.meta.url);
 const nextConfig = require("eslint-config-next");
@@ -14,17 +15,6 @@ if (!tsConfig) {
 }
 
 const config = [
-  // Only defined here, so the disable directives of `pnpm lint` resolve.
-  {
-    plugins: {
-      "opentab-comments": {
-        rules: {
-          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
-        },
-      },
-    },
-    linterOptions: { reportUnusedDisableDirectives: "off" },
-  },
   {
     ignores: [
       "components/ui/**",
@@ -54,6 +44,7 @@ const config = [
       "react-hooks": nextConfig.find((c) => c.plugins?.["react-hooks"]).plugins[
         "react-hooks"
       ],
+      ...commentPlugins,
     },
     linterOptions: { reportUnusedDisableDirectives: "off" },
     rules: {

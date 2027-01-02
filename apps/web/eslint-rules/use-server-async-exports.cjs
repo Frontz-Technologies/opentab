@@ -69,7 +69,8 @@ module.exports = {
               data: { name: decl.id ? decl.id.name : "default" },
             });
           }
-          // Types, interfaces and enums are not runtime exports; type aliases have exportKind "type".
+          // Enums are not checked. Types and interfaces
+          // returned above: their exportKind is "type".
           return;
         }
 

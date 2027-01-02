@@ -1,7 +1,7 @@
 import { registry, type CapabilityName } from "@/lib/capabilities";
 import type { Permission } from "@/lib/permissions";
 
-/** Every "use server" export. A moved action names only its capability; `write` ones are refused per role. */
+/** "use server" exports; `write` ones are called with each refused role. */
 export type ActionEntry =
   | { capability: CapabilityName }
   | {
@@ -10,7 +10,8 @@ export type ActionEntry =
       demo: DemoEntry;
     };
 
-/** An action that is no capability is open to the demo account and must say so to compile. */
+// An action outside the registry is open to the shared demo account: what the
+// demo may not do must be a capability. A new action must say so to compile.
 export type DemoEntry = "allowed";
 
 /** The permission and kind of an entry, from the registry for a moved action. */
@@ -410,7 +411,7 @@ export const WRITE_ROUTES: {
   },
 ];
 
-/** Every route handler and what the demo account may do with it (auth: `DEMO_LIMITS.authPaths`). */
+/** Demo access per route. Auth: `DEMO_LIMITS.authPaths`; chat: a budget. */
 export const API_ROUTES: Record<string, DemoEntry> = {
   "app/.well-known/oauth-authorization-server/api/auth/route.ts": "allowed",
   "app/.well-known/oauth-protected-resource/[[...path]]/route.ts": "allowed",

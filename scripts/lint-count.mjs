@@ -1,16 +1,6 @@
 #!/usr/bin/env node
-// Counts ESLint warnings and errors in apps/web and compares the warnings
-// with the --max-warnings ceiling in apps/web/package.json.
-//
-// Usage: pnpm lint:count [--exact] [--by-rule] [--from <eslint-json>] [--package <package.json>]
-//   --exact    ratchet: also fail when warnings are below the ceiling, so a change
-//              that removes warnings has to lower the ceiling in the same PR
-//   --from     read an ESLint `-f json` report instead of running ESLint (tests)
-//   --package  read the ceiling from another package.json (tests)
-//   --by-rule  also list warnings per rule (warnings only, so it adds up to the headline)
-//
-// Exit codes: 0 ok, 1 errors found, warnings over the ceiling, or (--exact)
-// warnings under it, 2 tool error (no --max-warnings, ESLint gave no usable output).
+// Compares ESLint warnings of apps/web with its --max-warnings ceiling; --exact also fails below it. Options:
+// --by-rule, --from <eslint-json>, --package <package.json>. Exit: 0 ok, 1 errors or ceiling, 2 tool error.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

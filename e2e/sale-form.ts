@@ -56,7 +56,7 @@ export async function draftSale(page: Page, input: SaleInput): Promise<string> {
   return savedSale(page);
 }
 
-/** On a draft's page: clicks Publish, accepts its confirm, waits until the number replaces the "Draft Invoice" heading. */
+/** On a draft's page: publishes, confirms and waits until the number replaces the "Draft Invoice" heading. */
 export async function publishDraft(page: Page): Promise<void> {
   // The publish button asks through a native confirm().
   page.once("dialog", (dialog) => dialog.accept());

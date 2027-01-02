@@ -86,7 +86,7 @@ export const documentLineTaxes = pgTable(
         "document_line_tax_vat_e",
         sql`${notVat} or ${t.categoryCode} <> 'E' or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0)`,
       ),
-      // BR-AE-05/09, BR-IC-05/09 (K), BR-G-05/09; the reasons (BR-AE-10, BR-IC-10, BR-G-10) are asked by lib/books when OpenTab issues the sale
+      // BR-AE-05/09, BR-IC-05/09 (K), BR-G-05/09; lib/books asks the reasons (BR-AE/IC/G-10) at issue.
       check(
         "document_line_tax_vat_exempt",
         sql`${notVat} or ${t.categoryCode} not in ('AE','K','G') or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0)`,

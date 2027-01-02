@@ -1,6 +1,6 @@
 /**
- * Concurrent purchase matching, each call as opentab_app inside the organisation, like a request.
- * Real PostgreSQL only (TENANCY_PG=1).
+ * Concurrent purchase matching, each call as opentab_app like a request.
+ * Real PostgreSQL only (TENANCY_PG=1, see tenancy.pg.test.ts).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";

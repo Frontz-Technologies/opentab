@@ -15,7 +15,7 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 ## Spec rules
 
 - Put the file in `e2e/` named `NN-feature-name.spec.ts`: highest existing number + 1, kebab-case.
-- Import `test` and `expect` from `./fixtures`, not `@playwright/test` (`pnpm lint:e2e` fails otherwise). Other helpers (`createContact`, `pickClient`, ...) stay in `./helpers`.
+- Import `test` and `expect` from `./fixtures`, not `@playwright/test` (`pnpm lint:root` fails otherwise). Other helpers (`createContact`, `pickClient`, ...) stay in `./helpers`.
 - Ask for the `account` fixture: every test gets a new user and organisation, made by one sign-up API call, and the page is signed in. Never share a user between specs or runs (no `registerTestUser`, no user derived from the run id): a retry or `--repeat-each` would meet the first attempt's rows. A second user (cross-organisation checks) comes from `makeAccount()`, which returns `{ account, page }` in its own browser context.
 - A serial group whose tests build on each other (one page kept across tests) signs up one new user in `beforeAll` with `signUp(page)` from `./fixtures`, and loads pages with `goReady(page, path)`. A retry or repeat reruns the whole group, so it gets a new user. Navigate once (`goReady(page, "/dashboard")`) before `addCookies` with `page.url()`: sign-up does not open a page.
 - Load pages with `gotoReady(path)` (and `reloadReady()`; `goReady(page, path)` and `reloadHydrated(page)` where you keep one page). `page.goto` and `page.reload` are lint errors in `e2e/`.

@@ -581,7 +581,8 @@ describe("registry", () => {
   );
 
   it("offers sales, quotes, purchases and payments to the web only", () => {
-    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion, the seven writes of the inbox and the duplicate check.
+    // The kinds' own capabilities, the three send answers (invoice, credit note),
+    // quote conversion, the seven inbox writes and the duplicate check.
     const listed = caps.filter((c) => c.entity in DOCUMENT_SURFACES);
     expect(docs.length).toBe(listed.length + 12);
     const capsOf = (entity: string) =>

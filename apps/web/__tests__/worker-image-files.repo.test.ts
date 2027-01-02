@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from "path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-/** Docker images COPY only some folders and the worker runs from source: a missed import fails late. */
+/** Images COPY some folders only: a missing worker import fails at runtime. */
 
 const webDir = resolve(__dirname, "..");
 const repoDir = resolve(webDir, "../..");

@@ -57,9 +57,9 @@ export const SEEDED = {
   issuedRecord: `ISS-${tag}`,
   /** A record that needs review (supplier VAT charged): its own flag, no expense. */
   reverseCharge: `RCV-${tag}`,
-  /** A reverse charge whose calculation line has another base than the cost lines (base_differs), next to an expense of the user: a candidate only, never linked. */
+  /** Reverse charge, line base unlike the cost lines (base_differs), beside a user expense: never linked. */
   reverseChargeMatched: `RCM-${tag}`,
-  /** A reconciled reverse-charge purchase against a typed expense of 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
+  /** Reconciled reverse-charge purchase against a typed 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
   reconciled: `RCR-${tag}`,
   /** A received 1.1 whose lines (124) differ from its amount (119): "Use myDATA values" is not offered. */
   deductions: `DED-${tag}`,

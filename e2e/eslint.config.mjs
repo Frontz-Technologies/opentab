@@ -1,6 +1,7 @@
-// Lint for e2e/ (`pnpm lint:e2e`), with the ESLint and parser of apps/web; the root has neither.
+// Lint for e2e/ (`pnpm lint:root`), with the ESLint and parser of apps/web; the root has neither.
 // Specs must use `test` and hydration-safe navigation from ./fixtures.
 import { createRequire } from "node:module";
+import { commentConfig } from "../packages/eslint.comments.mjs";
 
 const require = createRequire(
   new URL("../apps/web/package.json", import.meta.url),
@@ -14,16 +15,7 @@ const LEGACY_SPECS = ["fixtures.ts"];
 
 export default [
   { ...tsParser, files: ["**/*.ts"] },
-  {
-    plugins: {
-      "opentab-comments": {
-        rules: {
-          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
-        },
-      },
-    },
-    rules: { "opentab-comments/max-comment-lines": "error" },
-  },
+  commentConfig,
   {
     files: ["**/*.ts"],
     rules: {

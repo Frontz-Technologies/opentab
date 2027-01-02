@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Usage: node scripts/pr-evidence.mjs --pr <n> [--repo <owner/name>] or
-// --body-file <file> --base <branch>. DEFAULT_BRANCH defaults to "main". Exit
-// codes: 0 ok, 1 problems, 2 tool error.
+// Usage: node scripts/pr-evidence.mjs --pr <n> [--repo <owner/name>] or --body-file <file> --base <branch>.
+// DEFAULT_BRANCH defaults to "main". Exit codes: 0 ok, 1 problems, 2 tool error.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

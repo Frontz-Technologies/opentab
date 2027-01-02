@@ -14,8 +14,8 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 
-// Alpha (also "Alpha Ltd", same contact) 600 - credit 30 = 570, Beta 300, hostile name 100,
-// Gamma only a credit of -50. Revenue 920; a limit that cuts Gamma off puts -50 in otherTotal.
+// Alpha 400 + 200 (as "Alpha Ltd", current name shown) - 30 = 570, Beta 300,
+// hostile 100, Gamma -50: revenue 920. Cut off, Gamma is otherTotal -50.
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 

@@ -2,7 +2,7 @@ import { contacts, documents } from "@opentab/db/schema";
 import { numberColumns } from "@/lib/books";
 import type { TestDatabase } from "@opentab/db/test-utils";
 
-/** A sale in `document` with the defaults of `seedInvoice`: number "A 0040", client 987654321, 124.00 with VAT 24.00. */
+/** A sale in `document` with the defaults of `seedInvoice`: "A 0040", client 987654321, 124.00 with VAT 24.00. */
 export async function seedSaleDocument(
   db: TestDatabase,
   orgId: string,

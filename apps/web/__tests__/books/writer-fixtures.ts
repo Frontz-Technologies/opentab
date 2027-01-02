@@ -39,7 +39,7 @@ export async function createOrg(db: TestDatabase): Promise<string> {
 
 const shared = new Map<string, string>();
 
-/** The organisation's one default client: a credit note and its invoice belong to one client unless a test says otherwise. */
+/** The organisation's default client: a credit note and its invoice share one unless a test says otherwise. */
 async function clientOf(db: TestDatabase, orgId: string): Promise<string> {
   const known = shared.get(orgId);
   if (known) return known;
