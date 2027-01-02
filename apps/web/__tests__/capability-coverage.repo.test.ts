@@ -179,6 +179,19 @@ const KEPT: Record<string, string[]> = {
   "lib/accountant-package/share-i18n.ts": ["computed import()"],
   // The fixed categories of a country, safe to repeat.
   "lib/expenses/category-seed.ts": ["insert expenseCategories"],
+  // The record of a send attempt; the person's send is the audited command.
+  "lib/country/preflight-failure.ts": ["insert countryIntegrationSubmissions"],
+  "lib/country/retry-check.ts": [
+    "update countryIntegrationSubmissions",
+    "insert countryIntegrationSubmissions",
+  ],
+  "lib/country/submit-outcome.ts": ["update countryIntegrationSubmissions"],
+  // A person's cancel of a sent document, run by its send job.
+  "lib/country/cancel-document.ts": ["update countryIntegrationSubmissions"],
+  // A person's answer to an unclear send, run by a command.
+  "lib/country/resolve-submission.ts": ["update countryIntegrationSubmissions"],
+  // Our own sent copy read back, run by confirm_sent_document and book_source_record.
+  [`${MYDATA}/confirm-sent-copy.ts`]: ["update countryIntegrationSubmissions"],
 };
 
 /** Writes to the books without a job command of their own. Only shrinks. */
@@ -210,6 +223,7 @@ const BOOKING: Record<string, string[]> = {
   "lib/mailbox/run.ts": ["claimUnsettledSources", "releaseUnsettledTries"],
   "lib/worker/process-source-record.ts": [
     "completeSourceRecord",
+    // Sets aside a mailed file that is no invoice; nothing is booked.
     "ignoreStagedSource",
     "releaseUnsettledTries",
     "saveIncompleteReading",

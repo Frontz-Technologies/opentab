@@ -388,7 +388,7 @@ const HARMLESS = new Set(
   isDemoUserClosed`.split(/\s+/),
 );
 const BOOK_TABLES = new Set(
-  `contactIdentifiers contacts documentAttachments documentFlags
+  `contactIdentifiers contacts countryIntegrationSubmissions documentAttachments documentFlags
   documentLineTaxes documentLines documentLinks documentSeries documents
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
   payments products taxRates`.split(/\s+/),
