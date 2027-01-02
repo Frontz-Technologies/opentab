@@ -130,6 +130,43 @@ function differencesFrom(document: Document, row: InboxItem): Difference[] {
   return found;
 }
 
+const isBill = (document: Document) =>
+  document.kind === "bill" || document.kind === "supplier_credit";
+
+/** Which of the record's statements are new since its last read. */
+function changedSince(before: InboxItem, row: InboxItem) {
+  // Absent and "0.00" both mean that nothing is withheld.
+  const withheld = !sameMoney(
+    before.withheldAmount ?? "0",
+    row.withheldAmount ?? "0",
+  );
+  return {
+    withheld,
+    owed: withheld || !sameMoney(before.amount, row.amount),
+    vat: !sameMoney(before.bookedVat, row.bookedVat),
+    restated: FIELDS.some((c) => before[c] !== null && before[c] !== row[c]),
+  };
+}
+
+/** VAT the record states and the document, split already or a sale, does not have. */
+function vatDifference(document: Document, row: InboxItem): Difference[] {
+  const { bookedVat } = row;
+  const unsplit = isBill(document) && new Money(document.vatTotal).isZero();
+  if (bookedVat === null || unsplit) return [];
+  if (sameMoney(bookedVat, document.vatTotal)) return [];
+  return [{ field: "vat", ours: document.vatTotal, theirs: bookedVat }];
+}
+
+const dropOpenCards = (tx: Tx, orgId: string, rowId: string) =>
+  tx
+    .delete(documentFlags)
+    .where(
+      and(
+        cardsOf(orgId, rowId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+
 /**
  * What a new read of a linked record means for its bill or sale, which the
  * caller has locked. An amount is never changed here: it is asked on a card,
@@ -144,54 +181,24 @@ export async function followOnDocument(
   row: InboxItem,
   afterLink: AfterLink | undefined,
 ): Promise<string | null> {
-  const amountChanged = !sameMoney(before.amount, row.amount);
-  const vatChanged = !sameMoney(before.bookedVat, row.bookedVat);
-  // Absent and "0.00" both mean that nothing is withheld.
-  const withheldChanged = !sameMoney(
-    before.withheldAmount ?? "0",
-    row.withheldAmount ?? "0",
-  );
   // A row that stated no amount has nothing to have changed from.
   if (!before.amount || !row.amount || row.reviewReason !== null) return null;
-  const owedChanged = amountChanged || withheldChanged;
-  const restated = FIELDS.some(
-    (c) => before[c] !== null && before[c] !== row[c],
-  );
-  if (!owedChanged && !vatChanged && !restated) return null;
-  const matches = owes(row, document, row.amount, withheldChanged);
-  const bill = document.kind === "bill" || document.kind === "supplier_credit";
-  const fill = matches && bill && vatChanged ? afterLink?.prepare(row) : null;
+  const changed = changedSince(before, row);
+  if (!changed.owed && !changed.vat && !changed.restated) return null;
+  const matches = owes(row, document, row.amount, changed.withheld);
+  const fill =
+    matches && changed.vat && isBill(document) ? afterLink?.prepare(row) : null;
   const filled =
     !!fill && (await tryFillBillVat(tx, orgId, document.id, row, fill));
-  const differences = differencesFrom(document, row);
-  const otherVat =
-    vatChanged &&
-    !filled &&
-    row.bookedVat !== null &&
-    !sameMoney(row.bookedVat, document.vatTotal) &&
-    !(bill && new Money(document.vatTotal).isZero());
-  if (otherVat) {
-    differences.push({
-      field: "vat",
-      ours: document.vatTotal,
-      theirs: row.bookedVat,
-    });
-  }
+  const vat = changed.vat && !filled ? vatDifference(document, row) : [];
+  const differences = [...differencesFrom(document, row), ...vat];
   // A question goes only when nothing differs from the document any more.
-  if (matches && differences.length === 0) {
-    await tx
-      .delete(documentFlags)
-      .where(
-        and(
-          cardsOf(orgId, row.id),
-          eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-        ),
-      );
-    return null;
+  if (differences.length === 0) {
+    if (matches) await dropOpenCards(tx, orgId, row.id);
+    if (matches || !changed.owed) return null;
   }
-  if (!owedChanged && differences.length === 0) return null;
   return askAbout(tx, orgId, document, row, row.amount, {
-    again: withheldChanged || restated || otherVat,
+    again: changed.withheld || changed.restated || vat.length > 0,
     differences,
   });
 }
