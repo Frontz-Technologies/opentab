@@ -76,9 +76,8 @@ async function dismissCardsOf(tx: Tx, orgId: string, documentId: string) {
 }
 
 /**
- * A voided bill was refused, so its record is ignored. A deleted sale draft
- * leaves the sale, which took place: the next sync books its record. A voided
- * external sale frees its number for a record held against it.
+ * A voided bill's record is ignored. A deleted sale draft gives its record back;
+ * a voided external sale frees its number for a held one.
  */
 export async function updateRecordsAfterAct(
   tx: Tx,
