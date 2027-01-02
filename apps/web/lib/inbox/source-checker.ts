@@ -19,10 +19,14 @@ export function sourceChecker(
     if (row.flagKind !== "amount_mismatch" || !doc) return null;
     const bill = row.expenseId ? billById.get(row.expenseId) : undefined;
     if (!bill) return null;
-    // A read that could not be stored: the card is ahead of the record.
-    const asked = (row.flagDetail as { documentAmount?: string } | null)
-      ?.documentAmount;
-    if (asked && !sameMoney(asked, doc.amount)) return null;
+    // A read that could not be stored: its card is ahead of the record.
+    const card = row.flagDetail as Record<string, string> | null;
+    if (
+      card?.reason === "source_differs" &&
+      !sameMoney(card.documentAmount ?? null, doc.amount)
+    ) {
+      return null;
+    }
     let fill = null;
     try {
       fill = afterLink?.prepare(doc) ?? null;
