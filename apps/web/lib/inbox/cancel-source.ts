@@ -307,8 +307,24 @@ const closeAmountCards = (db: Db, orgId: string, documentId: string) =>
       ),
     );
 
-/** A record held because it conflicted with a sale now void is settled again. */
-async function settleConflicts(db: Db, orgId: string, documentId: string) {
+/** A record held because it conflicted with an external sale now void is settled again. */
+export async function settleConflicts(
+  db: Db,
+  orgId: string,
+  documentId: string,
+) {
+  const freed = db
+    .select({ one: sql`1` })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.id, documentId),
+        inArray(documents.kind, ["invoice", "credit_note"]),
+        eq(documents.issuer, "external"),
+        eq(documents.status, "void"),
+      ),
+    );
   const held = await db
     .delete(documentFlags)
     .where(
@@ -317,6 +333,7 @@ async function settleConflicts(db: Db, orgId: string, documentId: string) {
         eq(documentFlags.documentId, documentId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        exists(freed),
       ),
     )
     .returning({ inboxItemId: documentFlags.inboxItemId });
@@ -463,8 +480,8 @@ export async function cancelRow(
     await letGo(db, orgId, inboxItemId);
     return { kind: "answered" };
   }
-  if (outcome === "voided") {
-    await closeAmountCards(db, orgId, documentId);
+  if (outcome === "voided") await closeAmountCards(db, orgId, documentId);
+  if (outcome === "voided" || outcome === "already") {
     await settleConflicts(db, orgId, documentId);
   }
   return outcome === "voided" ? { kind: "voided", documentId } : unchanged;

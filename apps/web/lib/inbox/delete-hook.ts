@@ -5,6 +5,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
+import { settleConflicts } from "./cancel-source";
 import { isUuid } from "./ids";
 import type { Tx } from "./link";
 
@@ -76,7 +77,8 @@ async function dismissCardsOf(tx: Tx, orgId: string, documentId: string) {
 
 /**
  * A voided bill was refused, so its record is ignored. A deleted sale draft
- * leaves the sale, which took place: the next sync books its record.
+ * leaves the sale, which took place: the next sync books its record. A voided
+ * external sale frees its number for a record held against it.
  */
 export async function updateRecordsAfterAct(
   tx: Tx,
@@ -87,6 +89,8 @@ export async function updateRecordsAfterAct(
   if (act.purchase && act.action === "void") {
     await markSourceRecordsDeleted(tx, orgId, documentId);
     await dismissCardsOf(tx, orgId, documentId);
+  } else if (!act.purchase && act.action === "void") {
+    await settleConflicts(tx, orgId, documentId);
   } else if (!act.purchase && act.action === "delete") {
     await releaseSourceRecords(tx, orgId, documentId);
   }

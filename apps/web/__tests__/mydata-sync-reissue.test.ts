@@ -9,8 +9,9 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, documents, inboxItems } from "@opentab/db/schema";
+import { documentFlags, documents, inboxItems, user } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
   invoice,
   page,
@@ -40,6 +41,7 @@ vi.mock("@/lib/tenancy/pool", () => ({
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
 );
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -58,6 +60,11 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
   };
 });
 
+const { buildContext, createExecutor, defineRegistry } =
+  await import("@/lib/capabilities");
+const { documentArea, documentKindCapabilities } =
+  await import("@/lib/capabilities/areas/documents/factory");
+const { applyTransition } = await import("@/lib/books");
 const { runMydataSync } = await import("./helpers/sync");
 const { getOutputVat, getRevenue } = await import("../lib/reports/queries");
 
@@ -196,6 +203,77 @@ describe("a reissue read before the cancellation", () => {
 
   it("with another amount is booked once the old one is void", async () => {
     await readOldNewCancel("200.00");
+    await expectOneLive(200);
+  });
+});
+
+describe("an imported sale voided while its reissue waits on a card", () => {
+  const execute = createExecutor(
+    defineRegistry(
+      documentArea.entities,
+      documentKindCapabilities("invoice", { surfaces: ["web"] }) as never,
+    ),
+  );
+  const userId = "33333333-3333-4333-8333-333333333333";
+  beforeAll(async () => {
+    await db()
+      .insert(user)
+      .values({ id: userId, name: "Member", email: "member@example.test" });
+  });
+  /** A person's void, through the capability the screen calls. */
+  const voidByPerson = async (id: string) => {
+    const ctx = buildContext({
+      principal: {
+        orgId,
+        userId,
+        role: "member",
+        demo: false,
+      },
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      locale: "en",
+      timeZone: "UTC",
+      now: () => new Date(),
+    });
+    const res = await execute("void_invoice", { id }, ctx);
+    expect(res.ok ? null : res.error).toBeNull();
+  };
+
+  /** The imported A 40, its record, and another amount under the number on a card. */
+  const held = async () => {
+    const id = await seedSaleDocument(db(), orgId, {
+      issuer: "external",
+      origin: "import",
+      number: "A 40",
+    });
+    next([[a40(1)]]);
+    await sync();
+    next([[a40(2, "200.00")]]);
+    await sync();
+    expect(await openCards()).toHaveLength(1);
+    return id;
+  };
+
+  it("is booked by the next sync", async () => {
+    await voidByPerson(await held());
+    await sync();
+    await expectOneLive(200);
+  });
+
+  it("is booked when the cancellation is read after the void", async () => {
+    await voidByPerson(await held());
+    next([[], { cancelledInvoices: [cancel(1)] }]);
+    await sync();
+    await sync();
+    await expectOneLive(200);
+  });
+
+  it("is booked when a cancellation finds the sale already void", async () => {
+    const documentId = await held();
+    await applyTransition(db(), { orgId, documentId, action: "void" });
+    next([[], { cancelledInvoices: [cancel(1)] }]);
+    await sync();
+    await sync();
     await expectOneLive(200);
   });
 });
