@@ -12,8 +12,7 @@ import {
   getCountryProvider,
   mydataLoginState,
 } from "@/lib/country";
-import { getAiSettings } from "@/lib/ai/settings";
-import { getEnvAiApiKey } from "@/lib/ai";
+import { getAiSettings, getEnvAiApiKey } from "@/lib/ai";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { integrationDescription } from "./integration-description";
 import { mailboxCardState } from "./mailbox/card-state";
