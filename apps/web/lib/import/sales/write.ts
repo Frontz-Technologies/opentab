@@ -73,7 +73,7 @@ export function addNumber(numbers: NumberIndex, saved: SavedSale): void {
 }
 
 /** Looks a file number up in the index: the exact spelling first, then the lower case. */
-function findNumber(
+export function findNumber(
   numbers: NumberIndex,
   number: string,
 ): SavedSale | undefined {
@@ -259,12 +259,8 @@ function createdAnswer(
   };
 }
 
-/** Saves one imported document in the caller's transaction: creates, finds it already there, or throws SaleRefused. */
-export async function writeSale(
-  tx: Db,
-  input: SaleWrite,
-): Promise<SaleWritten> {
-  const { group, pricesIncludeTax } = input;
+/** Every check before the stored document and the contact are asked. */
+export function checkSale(group: SaleGroup, pricesIncludeTax: boolean) {
   const label = labelOf(group);
 
   const bad = unreadableField(group);
@@ -291,7 +287,16 @@ export async function writeSale(
       linesTotal: amounts.linesTotal,
     });
   }
+  return amounts;
+}
 
+/** Saves one imported document in the caller's transaction: creates, finds it already there, or throws SaleRefused. */
+export async function writeSale(
+  tx: Db,
+  input: SaleWrite,
+): Promise<SaleWritten> {
+  const { group } = input;
+  const amounts = checkSale(group, input.pricesIncludeTax);
   let stored: StoredRow | undefined = await byKey(tx, input);
   if (!stored && group.number !== null)
     stored = findNumber(input.numbers, group.number);

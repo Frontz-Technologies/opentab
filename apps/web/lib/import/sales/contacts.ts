@@ -89,11 +89,14 @@ function usableTaxId(normalised: string): string {
   return usable ? normalised : "";
 }
 
-// A supplier-only contact is a customer of last resort.
-const customersFirst = (list: SavedContact[]) =>
-  list.some((c) => c.type !== "supplier")
-    ? list.filter((c) => c.type !== "supplier")
-    : list;
+// Who a row can mean. A supplier-only contact is a customer of last resort.
+const CANDIDATES = {
+  customer: (list: SavedContact[]) =>
+    list.some((c) => c.type !== "supplier")
+      ? list.filter((c) => c.type !== "supplier")
+      : list,
+  supplier: (list: SavedContact[]) => list.filter((c) => c.type !== "client"),
+};
 
 /** A tax ID as the import reads it: canonical, or null for filler text. */
 export function readTaxId(
@@ -249,34 +252,30 @@ async function insertClient(
   return landed.id;
 }
 
-/**
- * Add a created contact to the index only AFTER the transaction commits; this
- * never changes the index.
- */
-export async function contactFor(
-  tx: Db,
+type Client = { name: string; taxId?: string };
+
+export type Refusal =
+  | "ambiguous"
+  | "taxIdDiffers"
+  | "notFound"
+  | "taxIdUnreadable"
+  | "taxIdsInFile";
+
+/** Which contact a customer row means. The import and its preview both ask here. */
+export function decideContact(
   index: ContactIndex,
-  orgId: string,
-  client: { name: string; taxId?: string },
+  client: Client,
   create: boolean,
-): Promise<
-  | { id: string; added?: SavedContact }
-  | {
-      refused:
-        | "ambiguous"
-        | "taxIdDiffers"
-        | "notFound"
-        | "taxIdUnreadable"
-        | "taxIdsInFile";
-      names: string[];
-    }
-> {
+):
+  | { contact: SavedContact }
+  | { refused: Refusal; names: string[] }
+  | { create: { stated: string; taxId: TaxId | null } } {
   const stated = client.taxId?.trim() ?? "";
   if (stated && canonicalTaxId(stated, null, null) === null)
     return { refused: "taxIdUnreadable", names: [] };
   const taxId = stated ? readTaxId(stated, null, index.orgCountry) : null;
   const match = findContact(index, client.name, taxId);
-  if (match.kind === "found") return { id: match.contact.id };
+  if (match.kind === "found") return { contact: match.contact };
   if (match.kind === "ambiguous")
     return {
       refused: "ambiguous",
@@ -286,7 +285,28 @@ export async function contactFor(
     return { refused: "taxIdDiffers", names: [match.contact.displayName] };
   if (match.kind === "taxIdsInFile")
     return { refused: "taxIdsInFile", names: [] };
-  if (!create) return { refused: "notFound", names: [] };
+  return create
+    ? { create: { stated, taxId } }
+    : { refused: "notFound", names: [] };
+}
+
+/**
+ * Add a created contact to the index only AFTER the transaction commits; this
+ * never changes the index.
+ */
+export async function contactFor(
+  tx: Db,
+  index: ContactIndex,
+  orgId: string,
+  client: Client,
+  create: boolean,
+): Promise<
+  { id: string; added?: SavedContact } | { refused: Refusal; names: string[] }
+> {
+  const decided = decideContact(index, client, create);
+  if ("contact" in decided) return { id: decided.contact.id };
+  if ("refused" in decided) return decided;
+  const { stated, taxId } = decided.create;
   const key = computeIdempotencyKey([
     orgId,
     "auto-contact",
@@ -360,15 +380,17 @@ export function findContact(
   index: ContactIndex,
   name: string,
   taxId: TaxId | null,
+  role: keyof typeof CANDIDATES = "customer",
 ): Match {
-  const withTaxId = customersFirst(
+  const candidates = CANDIDATES[role];
+  const withTaxId = candidates(
     taxId
       ? (index.byTax.get(taxId.number) ?? []).filter((c) =>
           c.taxIds.some((t) => sameTaxId(t, taxId)),
         )
       : [],
   );
-  const sameKey = customersFirst(index.byKey.get(contactNameKey(name)) ?? []);
+  const sameKey = candidates(index.byKey.get(contactNameKey(name)) ?? []);
   if (withTaxId.length === 0 && index.severalTaxIds.has(contactNameKey(name)))
     return { kind: "taxIdsInFile" };
   return matchContact(

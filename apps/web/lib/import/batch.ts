@@ -10,6 +10,7 @@ import { oversizedDocumentBlocker } from "./core/document-limits";
 import type { RowResult } from "./core/types";
 import { getImporter } from "./importers";
 import { resolveRates } from "./resolve-rates";
+import { supplierNames, type SupplierName } from "./bills/supplier";
 import { planSales } from "./sales";
 import type { SalesPlan } from "./sales/run";
 import type { SaleKind } from "./sales/input";
@@ -79,17 +80,16 @@ export interface ImportBatch {
   skippedByUser: number;
   nextRow: number | null;
   sales?: SalesPlan;
+  // The suppliers of the whole expense file, not only of this call.
+  suppliers?: SupplierName[];
 }
 
-/**
- * Reads the whole file, so grouping and import keys never depend on the batch.
- * Never call it inside a transaction: the rate service is called here.
- */
-export async function planBatch(
-  request: ImportRequest,
+/** The rows the import would write or refuse, before any rate is asked. */
+export function settleRows(
+  request: Omit<ImportRequest, "afterRow">,
   fileRows: Record<string, string>[],
   orgCurrency: string,
-): Promise<ImportBatch> {
+) {
   const { orgId, entityKey, mapping } = request;
   const validated: Row[] = validateRows(
     fileRows,
@@ -114,6 +114,25 @@ export async function planBatch(
   // another is refused, and the import key holds it.
   const rows = dateField ? settle(withCurrency(settled, orgCurrency)) : settled;
 
+  return { validated, rows, settle };
+}
+
+/**
+ * Reads the whole file, so grouping and import keys never depend on the batch.
+ * Never call it inside a transaction: the rate service is called here.
+ */
+export async function planBatch(
+  request: ImportRequest,
+  fileRows: Record<string, string>[],
+  orgCurrency: string,
+): Promise<ImportBatch> {
+  const { orgId, entityKey, mapping } = request;
+  const { validated, rows, settle } = settleRows(
+    request,
+    fileRows,
+    orgCurrency,
+  );
+  const dateField = DATE_FIELD[entityKey];
   const numberField = DOCUMENT_NUMBER_FIELD[entityKey];
   const numbers = numberField
     ? documentNumbers(fileRows, mapping, numberField)
@@ -135,5 +154,6 @@ export async function planBatch(
     skippedByUser: taken.size - inBatch.length,
     nextRow,
     sales: kind && planSales(orgId, kind, rows),
+    suppliers: entityKey === "expenses" ? supplierNames(rows) : undefined,
   };
 }

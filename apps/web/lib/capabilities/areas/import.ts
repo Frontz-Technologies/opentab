@@ -12,9 +12,11 @@ import {
   importSales,
   parseCsv,
   planBatch,
+  previewContacts,
   resolveExpenseRows,
   runImport,
   SALE_KINDS,
+  settleRows,
   type ImportBatch,
   type OrgWork,
   type RunCounts,
@@ -159,7 +161,12 @@ async function writeBatch(
       ctx.org.countryCode,
       batch.rows,
     );
-    return importBills(work, { orgId, rows, fileRows: batch.fileRows });
+    return importBills(work, {
+      orgId,
+      rows,
+      fileRows: batch.fileRows,
+      suppliers: batch.suppliers!,
+    });
   }
   return importContacts(ctx, batch);
 }
@@ -230,5 +237,49 @@ export const importRecords = defineCapability({
       existingDraftRows: done.existingDraftRows ?? [],
       nextRow: batch.nextRow,
     };
+  },
+});
+
+/** Lines the review step shows; `total` says how many there are. */
+const PREVIEW_LINES = 50;
+
+export const previewImportContacts = defineCapability({
+  name: "preview_import_contacts",
+  entity: "import",
+  operation: "act",
+  action: "preview_import_contacts",
+  target: "entity",
+  effect: "read",
+  title: "Preview the contacts of an import",
+  description:
+    "Which spellings of an uploaded file will use which saved contact, and which rows a contact will refuse. Reads only.",
+  input: input.omit({ afterRow: true }),
+  output: z.object({
+    lines: z.array(
+      z.object({
+        key: z.string(),
+        values: z
+          .record(z.string(), z.union([z.string(), z.number()]))
+          .optional(),
+      }),
+    ),
+    total: z.int(),
+  }),
+  risk: "R0",
+  permission: "settings.manage",
+  surfaces: ["web"],
+  prepare: async (request, orgId) => {
+    const fileRows = await readFile(orgId, request.importId);
+    const currency = await inOrg({ orgId }, (db) => orgCurrencyOf(db, orgId));
+    const plan = { ...request, orgId };
+    return settleRows(plan, fileRows, currency.toUpperCase()).rows;
+  },
+  handler: async (ctx, request, rows) => {
+    const lines = await previewContacts(ctx.db, {
+      ...request,
+      orgId: ctx.principal.orgId,
+      rows,
+    });
+    return { lines: lines.slice(0, PREVIEW_LINES), total: lines.length };
   },
 });

@@ -133,6 +133,32 @@ test.describe("Import wizard happy path", () => {
     expect(byNumber["CUR-0003"]).toBeUndefined();
   });
 
+  test("invoices: another spelling of a saved client is shown before the import", async () => {
+    await goReady(page, "/import/invoices");
+    const csv = [
+      "date,customer,total,item,quantity,unit price,tax rate,number",
+      "2026-04-03,ACME CORP,10,Consulting,1,10,0,NAME-0001",
+    ].join("\n");
+
+    const fileChooserPromise = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /drop your csv/i }).click();
+    const chooser = await fileChooserPromise;
+    await chooser.setFiles({
+      name: "names.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf-8"),
+    });
+
+    await expect(page.getByTestId("contact-preview")).toContainText(
+      "ACME CORP is the contact Acme Corp",
+    );
+    await page.getByRole("button", { name: /continue/i }).click();
+    await expect(page.getByText(/Import complete/i)).toBeVisible();
+
+    await goReady(page, "/contacts");
+    await expect(page.getByText("ACME CORP", { exact: true })).toHaveCount(0);
+  });
+
   // Over the Server Action 1 MB body limit. fixme: needs a built server with enough memory.
   test.fixme("CSV import via storage round-trip handles >1MB payloads", async () => {
     const headers = Array.from({ length: 30 }, (_, i) => `field_${i}`);

@@ -8,6 +8,7 @@ import {
   lineAmounts,
   MOST_AMOUNT_CENTS,
   NAME_TOO_LONG,
+  TAX_ID_UNREADABLE,
   TAX_EXCEEDS_TOTAL,
 } from "./row-fields";
 import { MOST_AMOUNT } from "@/lib/books/client";
@@ -86,6 +87,9 @@ function issueMessage(issue: z.core.$ZodIssue): ImportMessage {
       values: { max: DISPLAY_NAME_MAX },
       column,
     };
+  }
+  if (issue.message === TAX_ID_UNREADABLE) {
+    return { key: "errorTaxIdCharacters", column };
   }
   if (issue.message === TAX_EXCEEDS_TOTAL) {
     return { key: "errorTaxExceedsTotal", column };

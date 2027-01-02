@@ -163,6 +163,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/import/[entity]/actions.ts#importRecords": {
     capability: "import_records",
   },
+  "app/(app)/import/[entity]/actions.ts#previewContacts": {
+    capability: "preview_import_contacts",
+  },
   "app/(app)/import/[entity]/temp-file-actions.ts#uploadImportCsv": {
     permission: "settings.manage",
     kind: "write",

@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentLineTaxes, organisations } from "@opentab/db/schema";
 import { writeBill } from "@/lib/import/bills/write";
+import { loadContactIndex } from "@/lib/import/sales/contacts";
 import { asApp, createOrg } from "../books/writer-fixtures";
 
 let db: TestDatabase;
@@ -26,7 +27,7 @@ it.each([
     .set({ countryCode })
     .where(eq(organisations.id, org));
 
-  await asApp(db, org, (tx) =>
+  await asApp(db, org, async (tx) =>
     writeBill(
       tx,
       org,
@@ -39,6 +40,7 @@ it.each([
         __exchangeRate: "1",
       },
       "row-1",
+      await loadContactIndex(tx, org),
     ),
   );
 

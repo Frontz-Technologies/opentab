@@ -206,6 +206,15 @@ const BASES: Record<string, unknown> = {
     pricesIncludeTax: false,
     numberFormat: "us",
   },
+  preview_import_contacts: {
+    entityKey: "invoices",
+    importId: "tmp_00000000-0000-4000-8000-000000000000",
+    mapping: {},
+    skippedByUser: [],
+    createContacts: false,
+    pricesIncludeTax: false,
+    numberFormat: "us",
+  },
   get_mydata_batch_invoices: { batchId: UUID, page: 1 },
   test_mailbox_connection: {
     host: "imap.example.com",
