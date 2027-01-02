@@ -87,7 +87,7 @@ describe("runImport", () => {
       db,
     });
     expect(result.created).toBe(2);
-    expect(result.skippedDup).toBe(0);
+    expect(result.skipped).toHaveLength(0);
     expect(result.failed).toBe(0);
   });
 
@@ -125,7 +125,7 @@ describe("runImport", () => {
       db,
     });
     expect(second.created).toBe(0);
-    expect(second.skippedDup).toBe(1);
+    expect(second.skipped).toHaveLength(1);
   });
 
   it("emits an error CSV when there are blocked rows", async () => {
@@ -204,7 +204,7 @@ describe("runImport", () => {
     ]);
     expect(result.created).toBe(2);
     expect(result.failed).toBe(1);
-    expect(result.skippedDup).toBe(0);
+    expect(result.skipped).toHaveLength(0);
     const lines = result.errorCsv!.split("\r\n");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe(`3,${REFUSED}`);
@@ -222,7 +222,7 @@ describe("runImport", () => {
     expect(first.failed).toBe(1);
     const second = await runRows(rows);
     expect(second.created).toBe(0);
-    expect(second.skippedDup).toBe(1);
+    expect(second.skipped).toHaveLength(1);
     expect(second.failed).toBe(1);
   });
 

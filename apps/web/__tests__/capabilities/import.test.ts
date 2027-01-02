@@ -290,7 +290,7 @@ describe("import_records", () => {
 
     const again = await runAll();
     expect(again.map((b) => b.created)).toEqual([0, 0, 0]);
-    expect(again.reduce((n, b) => n + b.skippedDup, 0)).toBe(450);
+    expect(again.reduce((n, b) => n + b.skipped.length, 0)).toBe(450);
     expect(await numbered("BIG-")).toHaveLength(450);
   }, 120_000);
 

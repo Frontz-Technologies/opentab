@@ -106,6 +106,8 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     notes: ["notes", "memo", "description"],
   },
   rowSchema: expenseRowSchema,
+  // Without the supplier's number, two coffees of one day are two purchases.
+  repeatsAreSeparate: (row) => !row.supplierInvoiceNumber,
   idempotencyKeyParts: (row, orgId) => {
     // Two suppliers of one name are told apart by their tax IDs, however written.
     const taxId =
@@ -119,6 +121,10 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
       (row.supplierName ?? row.supplierVat ?? "").toLowerCase(),
       row.supplierInvoiceNumber ?? "",
       ...(taxId ? [taxId] : []),
+      // 10 USD and 10 EUR are two purchases: neither counts as a repeat of the other.
+      ...(!row.supplierInvoiceNumber && row.currencyCode
+        ? [`cur:${row.currencyCode.toUpperCase()}`]
+        : []),
     ];
   },
 };

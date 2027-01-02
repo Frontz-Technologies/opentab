@@ -51,23 +51,21 @@ const input = z.strictObject({
   afterRow: z.int().min(2).optional(),
 });
 
+const message = z.object({
+  key: z.string(),
+  values: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  column: z.string().optional(),
+});
+
 const output = z.object({
   created: z.int(),
-  skippedDup: z.int(),
+  skipped: z.array(z.object({ row: z.int(), message })),
   skippedByUser: z.int(),
   refused: z.array(
     z.object({
       row: z.int(),
       cells: z.record(z.string(), z.string()),
-      messages: z.array(
-        z.object({
-          key: z.string(),
-          values: z
-            .record(z.string(), z.union([z.string(), z.number()]))
-            .optional(),
-          column: z.string().optional(),
-        }),
-      ),
+      messages: z.array(message),
     }),
   ),
   // Rows without a number whose draft was there already.
@@ -209,7 +207,7 @@ export const importRecords = defineCapability({
     const done = await writeBatch(ctx, request, batch);
     const counts = {
       created: done.created,
-      skippedDup: done.skippedDup,
+      skippedDup: done.skipped.length,
       skippedByUser: batch.skippedByUser,
     };
     await recordActivityInTx(ctx.db, {
@@ -232,7 +230,9 @@ export const importRecords = defineCapability({
       failed: done.refused.length,
     });
     return {
-      ...counts,
+      created: done.created,
+      skippedByUser: batch.skippedByUser,
+      skipped: done.skipped,
       refused: done.refused,
       existingDraftRows: done.existingDraftRows ?? [],
       nextRow: batch.nextRow,

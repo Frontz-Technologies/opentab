@@ -13,7 +13,7 @@ vi.mock("@/app/(app)/import/[entity]/actions", () => ({
     ok: true,
     data: {
       created: 1,
-      skippedDup: 0,
+      skipped: [],
       skippedByUser: 0,
       refused: [],
       existingDraftRows: [],
@@ -82,7 +82,7 @@ describe("import page language", () => {
       <DoneSummary
         result={{
           created: 1,
-          skippedDup: 0,
+          skipped: [],
           skippedByUser: 0,
           failed: 0,
           errorCsv: null,

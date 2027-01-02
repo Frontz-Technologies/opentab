@@ -16,5 +16,5 @@ export {
 export { importBills } from "./bills";
 export { importSales } from "./sales";
 export { getAiColumnMatches, type AiSuggestion } from "./core/ai-match";
-export type { RefusedRow } from "./core/types";
+export type { RefusedRow, SkippedRow } from "./core/types";
 export { IMPORTERS } from "./importers";

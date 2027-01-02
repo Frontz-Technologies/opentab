@@ -4,11 +4,16 @@ import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  wordImportMessage,
+  type ImportMessage,
+  type ImportTranslator,
+} from "@/lib/import/client";
 
 interface DoneSummaryProps {
   result: {
     created: number;
-    skippedDup: number;
+    skipped: { row: number; message: ImportMessage }[];
     skippedByUser: number;
     failed: number;
     errorCsv: string | null;
@@ -47,6 +52,8 @@ export function DoneSummary({
   useEffect(() => headingRef.current?.focus(), []);
   const stopped = typeof result.stoppedAtRow === "number";
   const draftRows = result.existingDraftRows ?? [];
+  // A draft row is named in the sentence about drafts, not in the list too.
+  const listed = result.skipped.filter((s) => !draftRows.includes(s.row));
   const shownRows = draftRows.slice(0, MAX_SHOWN_ROWS).join(", ");
   const rowsText =
     draftRows.length > MAX_SHOWN_ROWS ? `${shownRows}, ...` : shownRows;
@@ -69,13 +76,13 @@ export function DoneSummary({
       {stopped && (
         <p role="alert" className="text-center text-sm text-on-surface">
           {t("errorStopped", {
-            count: result.created + result.skippedDup,
+            count: result.created + result.skipped.length,
           })}
         </p>
       )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label={t("created")} value={result.created} />
-        <StatCard label={t("skippedDup")} value={result.skippedDup} />
+        <StatCard label={t("skippedDup")} value={result.skipped.length} />
         <StatCard
           label={
             result.stoppedAtRow !== undefined
@@ -91,6 +98,19 @@ export function DoneSummary({
           value={result.failed}
         />
       </div>
+      {listed.length > 0 && (
+        <ul className="text-center text-sm text-on-surface-variant">
+          {listed.slice(0, MAX_SHOWN_ROWS).map(({ row, message }) => (
+            <li key={row}>
+              {t("skippedRow", {
+                row,
+                reason: wordImportMessage(t as ImportTranslator, message),
+              })}
+            </li>
+          ))}
+          {listed.length > MAX_SHOWN_ROWS && <li>...</li>}
+        </ul>
+      )}
       {draftRows.length > 0 && (
         <p className="text-center text-sm text-on-surface-variant">
           {t("existingDrafts", { rows: rowsText })}

@@ -47,7 +47,7 @@ const batch = (over: Record<string, unknown> = {}) => ({
   ok: true,
   data: {
     created: 1,
-    skippedDup: 0,
+    skipped: [],
     skippedByUser: 0,
     refused: [],
     existingDraftRows: [],
@@ -108,7 +108,7 @@ describe("import wizard commit", () => {
       .mockResolvedValueOnce(
         batch({
           created: 199,
-          skippedDup: 1,
+          skipped: [{ row: 205, message: { key: "skippedAlreadyThere" } }],
           nextRow: 401,
           refused: [{ row: 300, cells: {}, messages: [{ key: "created" }] }],
         }),
@@ -154,7 +154,15 @@ describe("import wizard commit", () => {
     importRecords
       .mockResolvedValueOnce(batch({ created: 200, nextRow: 201 }))
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(batch({ created: 0, skippedDup: 5 }));
+      .mockResolvedValueOnce(
+        batch({
+          created: 0,
+          skipped: [
+            { row: 203, message: { key: "skippedAlreadyThere" } },
+            { row: 202, message: { key: "skippedAlreadyThere" } },
+          ],
+        }),
+      );
     renderWizard(false);
     const { user, continueButton } = await goToReview();
     await user.click(continueButton);
@@ -164,19 +172,37 @@ describe("import wizard commit", () => {
       201,
       201,
     ]);
+    // What the lost call saved comes back as skipped, in the order of the file.
+    const rows = screen.getAllByText(/^Row \d+: /).map((li) => li.textContent);
+    expect(rows).toEqual([
+      "Row 202: already in OpenTab",
+      "Row 203: already in OpenTab",
+    ]);
   });
 
   it("lists no draft as already there that the lost call saved itself", async () => {
     importRecords
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(
-        batch({ created: 0, skippedDup: 2, existingDraftRows: [2, 3] }),
+        batch({
+          created: 0,
+          skipped: [
+            { row: 2, message: { key: "skippedAlreadyThere" } },
+            { row: 3, message: { key: "skippedAlreadyThere" } },
+          ],
+          existingDraftRows: [2, 3],
+        }),
       );
     renderWizard(false);
     const { user, continueButton } = await goToReview();
     await user.click(continueButton);
     await screen.findByText("Import complete");
-    expect(screen.queryByText(/already in OpenTab/)).toBeNull();
+    expect(screen.queryByText(/^Rows without a number/)).toBeNull();
+    const rows = screen.getAllByText(/^Row \d+: /).map((li) => li.textContent);
+    expect(rows).toEqual([
+      "Row 2: already in OpenTab",
+      "Row 3: already in OpenTab",
+    ]);
   });
 
   it.each([

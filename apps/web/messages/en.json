@@ -2247,6 +2247,8 @@
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "errorSupplierRequired": "an unpaid expense needs a supplier: add a supplier or a payment date",
     "errorRowRefused": "this row was refused by the database and was not imported",
+    "skippedAlreadyThere": "already in OpenTab",
+    "skippedRow": "Row {row}: {reason}",
     "errorPeriodClosed": "{date} is in a closed period",
     "errorCreditInvoice": "Invoice {number} cannot be credited: it is missing, not issued, or has another client or currency. Import it first, or empty this column.",
     "errorCreditDraft": "A credit note without a number becomes a draft in OpenTab. It cannot credit {number}, which was issued elsewhere. Fill in the credit note's number.",

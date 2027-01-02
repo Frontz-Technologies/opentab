@@ -53,5 +53,6 @@ test.describe("Contacts CSV import", () => {
     await expect(page.getByText(/Skipped \(duplicate\)/i)).toBeVisible({
       timeout: 10000,
     });
+    await expect(page.getByText("Row 2: already in OpenTab")).toBeVisible();
   });
 });

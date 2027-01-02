@@ -247,7 +247,7 @@ describe("import: re-import, category and exchange rate", () => {
     await commit("expenses", rows);
     const before = (await paymentsOf()).length;
     const again = await commit("expenses", rows);
-    expect(again).toMatchObject({ created: 0, skippedDup: 1 });
+    expect(again).toMatchObject({ created: 0, skipped: [{ row: 2 }] });
     expect(await billByNumber("PAID-1")).toMatchObject({
       paidTotal: "100.00",
     });
@@ -537,6 +537,112 @@ describe("import: re-import, category and exchange rate", () => {
     expect((result as { errorCsv: string }).errorCsv).toContain(
       "errorTotalDiffers",
     );
+  });
+
+  const coffee = (day: string, extra: Record<string, string> = {}) => ({
+    expenseDate: day,
+    total: "2.50",
+    supplierName: "Cafe",
+    paymentDate: day,
+    supplierInvoiceNumber: "",
+    notes: "",
+    ...extra,
+  });
+  const billsOn = async (day: string) =>
+    (await billsOf(orgId)).filter((d) => d.issueDate === day).length;
+  const alreadyThere = (...rows: number[]) =>
+    rows.map((row) => ({ row, message: { key: "skippedAlreadyThere" } }));
+
+  it("imports identical rows of one file, and none of them a second time", async () => {
+    const two = [coffee("2026-05-01"), coffee("2026-05-01")];
+    expect(await commit("expenses", two)).toMatchObject({
+      created: 2,
+      skipped: [],
+    });
+    expect(await commit("expenses", two)).toMatchObject({
+      created: 0,
+      skipped: alreadyThere(2, 3),
+    });
+    // Uploaded alone, as from an error file, the second one reads as the first.
+    expect(await commit("expenses", [two[1]])).toMatchObject({
+      created: 0,
+      skipped: alreadyThere(2),
+    });
+    expect(await billsOn("2026-05-01")).toBe(2);
+  });
+
+  it("adds only the third coffee of a longer file", async () => {
+    const row = coffee("2026-05-02");
+    await commit("expenses", [row, row]);
+    expect(await commit("expenses", [row, row, row])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(2, 3),
+    });
+  });
+
+  it("counts rows that differ only outside the import key", async () => {
+    const result = await commit("expenses", [
+      coffee("2026-05-03", { notes: "morning" }),
+      coffee("2026-05-03", { notes: "evening" }),
+    ]);
+    expect(result).toMatchObject({ created: 2, skipped: [] });
+  });
+
+  it("counts identical rows over the whole file, not over one call", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) =>
+      coffee("2026-05-04", i === 0 || i === 59 ? {} : { total: `${i + 10}` }),
+    );
+    expect(await commit("expenses", rows)).toMatchObject({
+      created: 60,
+      skipped: [],
+    });
+    const again = await commit("expenses", rows);
+    expect(again.ok && again.skipped.map((s) => s.row)).toEqual(
+      rows.map((_, i) => i + 2),
+    );
+  });
+
+  it("keeps the count of one currency apart from another", async () => {
+    const usd = coffee("2026-05-07", { currencyCode: "USD" });
+    const eur = coffee("2026-05-07", { currencyCode: "EUR" });
+    expect(
+      await commit("expenses", [{ ...usd, paymentDate: "soon" }, eur]),
+    ).toMatchObject({ created: 1, failed: 1 });
+    expect(await commit("expenses", [usd, eur])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(3),
+    });
+    expect(await billsOn("2026-05-07")).toBe(2);
+  });
+
+  it("adds a row of another currency put above the old ones", async () => {
+    const usd = coffee("2026-05-08", { currencyCode: "USD" });
+    const eur = coffee("2026-05-08", { currencyCode: "EUR" });
+    await commit("expenses", [eur]);
+    expect(await commit("expenses", [usd, eur])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(3),
+    });
+    expect(await billsOn("2026-05-08")).toBe(2);
+  });
+
+  it("lists the second of two rows with one number from one supplier", async () => {
+    const row = coffee("2026-05-05", { supplierInvoiceNumber: "TWICE-1" });
+    expect(await commit("expenses", [row, row])).toMatchObject({
+      created: 1,
+      skipped: alreadyThere(3),
+    });
+  });
+
+  it("imports one number of two suppliers as two expenses", async () => {
+    const result = await commit("expenses", [
+      coffee("2026-05-06", { supplierInvoiceNumber: "001" }),
+      coffee("2026-05-06", {
+        supplierInvoiceNumber: "001",
+        supplierName: "Bakery",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 2, skipped: [] });
   });
 
   it("uses the organisation's currency and seeded categories for a new org", async () => {

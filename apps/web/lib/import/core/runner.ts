@@ -7,7 +7,9 @@ import type {
   RefusedRow,
   RowResult,
   RunCounts,
+  SkippedRow,
 } from "./types";
+import { skippedRow } from "./types";
 
 const log = createLogger("import:runner");
 
@@ -30,7 +32,7 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // landed rows.
   afterInsert?(
     exec: Db,
-    landed: { id: string; key: string | null }[],
+    landed: Landed[],
     values: Record<string, unknown>[],
   ): Promise<void>;
   // A transaction: each insert takes a savepoint of its own on it.
@@ -68,17 +70,28 @@ export function isRowError(err: unknown): boolean {
   return typeof code === "string" && /^2[23]/.test(code);
 }
 
+type Landed = { id: string; key: string | null };
+type InsertRows = (vals: Record<string, unknown>[]) => Promise<Landed[]>;
+
 type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
+
+// Per key the first row landed; every other row of the call was skipped.
+function skippedOf(items: Insertable[], landed: Landed[]): SkippedRow[] {
+  const left = new Set(landed.map((l) => l.key));
+  return items
+    .filter((i) => !left.delete(i.idempotencyKey))
+    .map((i) => skippedRow(i.rowNumber));
+}
 
 // Rows of one document insert in one statement. Null when the database refused
 // them.
 async function insertGroupOrNull(
-  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
+  insertRows: InsertRows,
   values: Record<string, unknown>[],
   orgId: string,
-): Promise<number | null> {
+): Promise<Landed[] | null> {
   try {
-    return (await insertRows(values)).length;
+    return await insertRows(values);
   } catch (err) {
     if (!isRowError(err)) throw err;
     log.warn("import document refused", { orgId, ...describeDbError(err) });
@@ -120,17 +133,21 @@ function toBatches(groups: Insertable[][]): Insertable[][][] {
 async function retryByDocument(
   groups: Insertable[][],
   valuesOf: (items: Insertable[]) => Record<string, unknown>[],
-  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
+  insertRows: InsertRows,
   orgId: string,
-): Promise<{ created: number; skippedDup: number; refused: Insertable[][] }> {
-  const out = { created: 0, skippedDup: 0, refused: [] as Insertable[][] };
+) {
+  const out = {
+    created: 0,
+    skipped: [] as SkippedRow[],
+    refused: [] as Insertable[][],
+  };
   for (const group of groups) {
     const landed = await insertGroupOrNull(insertRows, valuesOf(group), orgId);
     if (landed === null) {
       out.refused.push(group);
     } else {
-      out.created += landed;
-      out.skippedDup += group.length - landed;
+      out.created += landed.length;
+      out.skipped.push(...skippedOf(group, landed));
     }
   }
   return out;
@@ -138,23 +155,21 @@ async function retryByDocument(
 
 // Rows skipped by the idempotency key or any unique rule are absent from the
 // result.
-function makeInserter(
-  args: RunImportArgs<any>,
-): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
+function makeInserter(args: RunImportArgs<any>): InsertRows {
   const { table, afterInsert, db } = args;
   const cols = getTableColumns(table) as Record<string, any>;
   const insertOn = async (
     exec: Db,
     vals: Record<string, unknown>[],
-  ): Promise<{ id: string }[]> => {
+  ): Promise<Landed[]> => {
     const landed = (await exec
       .insert(table)
       .values(vals)
       .onConflictDoNothing()
       .returning({
         id: cols.id,
-        ...(afterInsert ? { key: cols.importIdempotencyKey } : {}),
-      })) as { id: string; key: string | null }[];
+        key: cols.importIdempotencyKey,
+      })) as Landed[];
     if (afterInsert && landed.length > 0) {
       await afterInsert(exec, landed, vals);
     }
@@ -171,7 +186,7 @@ export async function runImport<T extends Record<string, unknown>>(
   const insertRows = makeInserter(args);
 
   let created = 0;
-  let skippedDup = 0;
+  const skipped: SkippedRow[] = [];
   const refused: RefusedRow[] = [];
 
   // ok and warning rows go into the insert batch, blocked rows are refused.
@@ -206,7 +221,7 @@ export async function runImport<T extends Record<string, unknown>>(
       const values = valuesOf(batch);
       const inserted = await insertRows(values);
       created += inserted.length;
-      skippedDup += values.length - inserted.length;
+      skipped.push(...skippedOf(batch, inserted));
     } catch (err) {
       if (!isRowError(err)) throw err;
       // A failed statement saves nothing, so retry per document: a refused one
@@ -223,7 +238,7 @@ export async function runImport<T extends Record<string, unknown>>(
         orgId,
       );
       created += retried.created;
-      skippedDup += retried.skippedDup;
+      skipped.push(...retried.skipped);
       for (const group of retried.refused) {
         for (const g of group) refuse(g.rowNumber);
       }
@@ -231,5 +246,6 @@ export async function runImport<T extends Record<string, unknown>>(
   }
 
   refused.sort((a, b) => a.row - b.row);
-  return { created, skippedDup, refused };
+  skipped.sort((a, b) => a.row - b.row);
+  return { created, skipped, refused };
 }
