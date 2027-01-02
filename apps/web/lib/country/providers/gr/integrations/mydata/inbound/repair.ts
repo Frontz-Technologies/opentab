@@ -100,8 +100,11 @@ export async function completeUnfinished(
     } catch (err) {
       // A busy turn: nothing is wrong, and the row stays to be settled.
       if (err instanceof OrgLockTimeoutError) continue;
-      if (!isWaiting(err)) next = recordAttempt(next, mark);
-      addFailed(counts, mark, failureCode(err));
+      if (isWaiting(err)) counts.unmatched++;
+      else {
+        next = recordAttempt(next, mark);
+        addFailed(counts, mark, failureCode(err));
+      }
       await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }
   }

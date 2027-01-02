@@ -18,6 +18,7 @@ import {
   documentFlags,
   documents,
   fiscalPeriods,
+  users,
   inboxItems,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
@@ -78,6 +79,8 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { resolveFlag } = await import("./helpers/inbox-writers");
+const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { records, runMydataSync } = await import("./helpers/sync");
 const { previewMarkPaid } = await import(`${base}/mark-paid`);
 const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
@@ -786,5 +789,118 @@ describe("the download link", () => {
       .where(eq(inboxItems.orgId, orgId));
     await read(record());
     expect((await row()).pdfState).toBe("fetched");
+  });
+});
+
+describe("a corrected read of a booked record", () => {
+  const differences = async () =>
+    (await cards()).map(
+      (c) =>
+        (c.detailJson as { differences?: { field: string }[] }).differences,
+    );
+  const fields = async () =>
+    (await differences()).map((d) => d!.map((x) => x.field));
+  const setBill = (set: { number?: string; issueDate?: string }) =>
+    db().update(documents).set(set).where(eq(documents.orgId, orgId));
+  /** Refuses rows of `table` until the returned function is called. */
+  async function refuseRows(table: "document" | "document_flag") {
+    await db().execute(
+      sql.raw(`create or replace function refuse_row() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_row before insert on ${table}
+        for each row execute function refuse_row()`),
+    );
+    return () => db().execute(sql.raw(`drop trigger refuse_row on ${table}`));
+  }
+
+  it("keeps the correction when its booking fails, and books the new amount", async () => {
+    await read(record({ issuerVat: null }));
+    const allow = await refuseRows("document");
+    await read(record(doubled));
+    await allow();
+    expect(await row()).toMatchObject({ amount: "248.00", toBeSettled: true });
+    await sync();
+    expect(await bills()).toMatchObject([{ payableTotal: "248.00" }]);
+  });
+
+  it("does not move past a correction it could not store", async () => {
+    await read(record());
+    const allow = await refuseRows("document_flag");
+    m.received.mockResolvedValueOnce(page([record(doubled)]));
+    expect((await sync()).status).toBe("partial");
+    await allow();
+    await read(record(doubled));
+    expect(await cards()).toMatchObject([{ kind: "amount_mismatch" }]);
+  });
+
+  it.each([
+    ["number", { aa: "7" }],
+    ["currency", { currency: "USD" }],
+    ["kind", { type: "5.1" }],
+  ])("asks about a new %s alone", async (field, spec) => {
+    await read(record());
+    await refreshStoredRow(
+      orgId,
+      (await row()).id,
+      field === "kind"
+        ? { ...sourceOf(record()), kind: "credit_note" }
+        : sourceOf(record(spec)),
+    );
+    expect(await fields()).toEqual([[field]]);
+  });
+
+  it("asks nothing when the read agrees with the document", async () => {
+    await read(record());
+    await setBill({ issueDate: "2026-03-11" });
+    await read(record({ date: "2026-03-11" }));
+    expect(await cards()).toEqual([]);
+  });
+
+  it("reads two spellings of one number as the same", async () => {
+    await read(record());
+    await setBill({ number: "a 0001" });
+    await read(record({ date: "2026-03-11" }));
+    expect(await fields()).toEqual([["date"]]);
+  });
+
+  it("asks about a VAT split that changed under the same total", async () => {
+    await read(record());
+    await read(record({ lines: [{ net: "110.00", vat: "14.00" }] }));
+    expect(await fields()).toEqual([["vat"]]);
+  });
+
+  it("keeps asking about the day when the total goes back", async () => {
+    await read(record());
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    await read(record({ date: "2026-03-11" }));
+    expect(await fields()).toEqual([["date"]]);
+  });
+
+  it("takes the new day with the lines on 'Use myDATA values'", async () => {
+    await read(record());
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    const [card] = await cards();
+    const userId = `stored-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "resolved" });
+
+    expect(await bills()).toMatchObject([
+      { issueDate: "2026-03-11", payableTotal: "248.00" },
+    ]);
   });
 });

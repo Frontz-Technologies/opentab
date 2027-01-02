@@ -113,7 +113,7 @@ export async function refreshStoredRow(
   record: RefreshRecord,
   options: IngestOptions = {},
 ): Promise<IngestOutcome | null> {
-  const pricing = await priceCorrection(orgId, id, record);
+  const pricing = await priceCorrection(orgId, id, record, options.manualOnly);
   const out = await inOrg<Correction | SettleResult>({ orgId }, async (db) => {
     const optionsFor = () => options;
     const stored = await correctInTurn(

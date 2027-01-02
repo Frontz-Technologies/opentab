@@ -133,12 +133,16 @@ export const sourceRecordEntity = defineEntity({
   singleton: false,
 });
 
-/** Books a row in the command's write; a refusal undoes the booking and keeps its note. */
+/**
+ * Books a row in the command's write; a refusal undoes the booking and keeps its
+ * note. `keep`: any other failure does too, so the write around it stays.
+ */
 async function settle(
   ctx: HandlerContext,
   db: HandlerContext["db"],
   inboxItemId: string,
   pricing: Pricing | null,
+  keep = false,
 ) {
   const { orgId } = ctx.principal;
   let row: InboxItem | undefined;
@@ -151,10 +155,16 @@ async function settle(
       }),
     );
   } catch (e) {
-    const refused = e instanceof BuildError || e instanceof ZodError;
-    if (!row?.externalRef || !refused) throw e;
+    const code =
+      e instanceof BuildError
+        ? e.code
+        : e instanceof ZodError
+          ? "invalid_record"
+          : keep && !(e instanceof OrgLockTimeoutError)
+            ? "record_failed"
+            : null;
+    if (!row?.externalRef || !code) throw e;
     await noteBuildFailure(db, orgId, row.source, row.externalRef, e);
-    const code = e instanceof BuildError ? e.code : "invalid_record";
     return { kind: "refused" as const, code };
   }
 }
@@ -255,8 +265,8 @@ export const applySourceCorrection = defineCapability({
     record: correction,
     manualOnly: z.boolean().optional(),
   }),
-  prepare: ({ inboxItemId, record }, orgId) =>
-    priceCorrection(orgId, inboxItemId, record),
+  prepare: ({ inboxItemId, record, manualOnly }, orgId) =>
+    priceCorrection(orgId, inboxItemId, record, manualOnly),
   cause: ({ inboxItemId }) => inboxItemId,
   audit: ({ inboxItemId }, out) =>
     out.kind === "unchanged" || out.kind === "busy"
@@ -275,7 +285,7 @@ export const applySourceCorrection = defineCapability({
           sourceSettleOptions,
         );
         return stored.kind === "settle"
-          ? settle(ctx, tx, inboxItemId, pricing)
+          ? settle(ctx, tx, inboxItemId, pricing, true)
           : stored;
       }),
     ),

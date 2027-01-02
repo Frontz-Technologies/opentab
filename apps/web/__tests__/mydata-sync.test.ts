@@ -1076,6 +1076,13 @@ describe("a run that meets a busy turn", () => {
     expect(stored?.amount).toBe("248.00");
   });
 
+  it("counts a purchase that waits for its supplier as left for you, not failed", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+
+    expect(await counts()).toMatchObject({ failed: [], unmatched: 1 });
+  });
+
   it("books a supplier named alone, all else as before", async () => {
     m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
     await sync();

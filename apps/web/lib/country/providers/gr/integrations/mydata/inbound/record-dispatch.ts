@@ -67,6 +67,9 @@ export interface RecordContext {
   records: SourceRecords;
 }
 
+/** A correction that stored nothing: only another read of the record repeats it. */
+export class CorrectionFailed extends Error {}
+
 /** A write as the loop reads it: a busy turn and a refusal are thrown. */
 function outcomeOf(out: BookOutcome): IngestOutcome | null {
   if (out.kind === "busy") throw new OrgLockTimeoutError();
@@ -76,8 +79,12 @@ function outcomeOf(out: BookOutcome): IngestOutcome | null {
 
 export const writesWith = (records: SourceRecords): RowWrites => ({
   book: async (id) => outcomeOf(await records.book(id)),
-  correct: async (id, record, manualOnly) =>
-    outcomeOf(await records.correct(id, record, manualOnly)),
+  correct: async (id, record, manualOnly) => {
+    const out = await records.correct(id, record, manualOnly).catch(() => {
+      throw new CorrectionFailed();
+    });
+    return outcomeOf(out);
+  },
 });
 
 /** What settles a stored myDATA row, read from its stored record. */

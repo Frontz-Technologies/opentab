@@ -3,6 +3,7 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   inboxItems,
+  organisations,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
@@ -16,7 +17,7 @@ import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
 import { isCredit } from "./document-kind";
 import type { IngestOptions } from "./ingest";
-import type { RefreshRecord } from "./refresh-stored-row";
+import { settlesAgain, type RefreshRecord } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
@@ -82,8 +83,8 @@ async function decide(
   }
   const submitted = await linkSubmitted(db, orgId, row);
   if (submitted) return submitted;
-  return pricing
-    ? settlePurchaseIn(db, orgId, row, pricing, options)
+  return row.direction === INBOX_ITEM_DIRECTION.PURCHASE
+    ? settlePurchaseIn(db, orgId, row, pricing!, options)
     : settleSaleIn(db, orgId, row, options);
 }
 
@@ -135,21 +136,28 @@ export async function priceStoredRow(orgId: string, id: string) {
   return row ? priceOf(orgId, row) : null;
 }
 
-/** The rate a re-read record needs: its day and currency, over the stored ones. */
+/** The rate a re-read record needs: its direction, day and currency over the stored ones. */
 export async function priceCorrection(
   orgId: string,
   id: string,
-  { currency, issueDate }: Pick<RefreshRecord, "currency" | "issueDate">,
+  record: RefreshRecord,
+  manualOnly?: boolean,
 ) {
-  const [row] = await inOrg({ orgId }, (db) =>
+  const [found] = await inOrg({ orgId }, (db) =>
     db
-      .select()
+      .select({ row: inboxItems, country: organisations.countryCode })
       .from(inboxItems)
+      .innerJoin(organisations, eq(organisations.id, inboxItems.orgId))
       .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
   );
-  if (!row || row.documentId) return null;
+  if (!found) return null;
+  const { row, country } = found;
+  // A read that settles nothing asks for no rate.
+  if (!settlesAgain(row, record, country, manualOnly)) return null;
+  const { direction, currency, issueDate } = record;
   return priceOf(orgId, {
     ...row,
+    direction,
     ...(currency !== undefined && {
       currency: currency?.toUpperCase() ?? null,
     }),

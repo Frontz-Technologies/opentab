@@ -549,7 +549,7 @@ describe("the last missing tests", () => {
     };
     const c = ctx();
     const { cursor: next } = await processPage(c, page, cursor());
-    expect(c.counts.failedTotal).toBe(1);
+    expect(c.counts).toMatchObject({ failedTotal: 0, unmatched: 1 });
     expect(next.attempts[s.mark] ?? 0).toBe(0);
   });
 
