@@ -18,6 +18,7 @@ import { lockBill, type Tx } from "./link";
 import { takeOrgTurn } from "./lock";
 import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
 import { followOnDocument } from "./refresh-bill";
+import { isAheadOf } from "./card-figures";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
@@ -226,6 +227,21 @@ export async function askUnstored(
   const changes = changesOf(row, record, await countryOf(db, orgId));
   if (!changes) return;
   const next = { ...row, ...changes.set } as InboxItem;
+  const cards = await db
+    .select({ detail: documentFlags.detailJson })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+      ),
+    );
+  // A card with these figures was raised, and maybe answered: every try fails.
+  const asked = cards.some(({ detail }) => {
+    return !isAheadOf(detail, next, document);
+  });
+  if (asked) return;
   await followOnDocument(db, orgId, document, row, next, undefined);
 }
 
