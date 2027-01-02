@@ -1,5 +1,6 @@
 import type { SourceOutcome } from "@opentab/country-kit";
 import { z } from "zod";
+import type { Kind } from "@/lib/books";
 import type { DateBasis } from "./source-date";
 import {
   INBOX_ITEM_DIRECTION,
@@ -217,15 +218,10 @@ export type FlagDetail = {
 
 export type ExceptionRow = {
   kind: ExceptionKind;
-  expenseId: string | null;
-  /** The document a fix row is about (the same id as `expenseId`). */
-  documentId?: string;
-  /** Its kind, on a fix row about an expense. */
-  documentKind?: "bill" | "supplier_credit";
+  documentId: string | null;
+  documentKind: Kind | null;
   /** `suggested_match` only: the older expense the draft may be. */
   relatedDocumentId: string | null;
-  invoiceId: string | null;
-  creditNoteId: string | null;
   inboxItemId: string | null;
   flagId: string | null;
   flagKind: string | null;

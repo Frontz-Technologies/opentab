@@ -8,11 +8,17 @@ import {
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { Kind } from "@/lib/books";
 import { typedPaymentAMergeVoids } from "@/lib/books";
 import { isSupportedCurrency } from "@/lib/currency";
 import { billAmounts } from "./bill-source";
 import { sourceChecker } from "./source-checker";
-import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
+import {
+  cardTarget,
+  isPurchaseKind,
+  matchedTargetOf,
+  type CardTarget,
+} from "./card-target";
 import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import { failedBuildReason } from "./failed-build-reason";
@@ -154,11 +160,9 @@ async function loadByIds(db: Db, orgId: string, rows: ExceptionRow[]) {
     db,
     orgId,
     unique([
-      ...ids((r) => r.expenseId),
+      ...ids((r) => r.documentId),
       ...ids((r) => r.relatedDocumentId),
       ...candidateIds("purchase"),
-      ...ids((r) => r.invoiceId),
-      ...ids((r) => r.creditNoteId),
       ...candidateIds("invoice"),
       ...candidateIds("credit_note"),
       ...docRows.map((d) => d.documentId),
@@ -179,10 +183,7 @@ export async function describeExceptions(
 ): Promise<ExceptionView[]> {
   const [docRows, documentRows] = await loadByIds(db, orgId, rows);
 
-  const byExpense = new Map<string, Described>();
-  const byInvoice = new Map<string, Described>();
-  const byCreditNote = new Map<string, Described>();
-  describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
+  const byDocument = describeDocuments(documentRows);
   const suppliers = new Set(
     docRows.filter(isTransmittedPurchase).map((d) => d.id),
   );
@@ -212,7 +213,7 @@ export async function describeExceptions(
   );
 
   const docById = new Map(docRows.map((d) => [d.id, d]));
-  const kindOf = new Map(documentRows.map((d) => [d.id, d.kind]));
+  const kindOf = new Map(documentRows.map((d) => [d.id, d.kind as Kind]));
   const matchedOf = (id: string | null) => {
     const doc = id ? docById.get(id) : undefined;
     return matchedTargetOf(doc, kindOf.get(doc?.documentId ?? ""));
@@ -227,11 +228,11 @@ export async function describeExceptions(
   const views = rows.map((row) =>
     withDetails(
       row,
-      { byExpense, byInvoice, byCreditNote, byDoc },
+      { byDocument, byDoc },
       {
         matchedOf,
         sourceChange,
-        currentExpense: (id) => {
+        currentBill: (id) => {
           const bill = id ? billById.get(id) : undefined;
           return bill && billAmounts(bill);
         },
@@ -249,22 +250,6 @@ export async function describeExceptions(
   return withUndo(await withMovingQuotes(db, orgId, views));
 }
 
-function targetOf(
-  row: ExceptionRow,
-  matched: CardTarget,
-  loaded: {
-    byExpense: Map<string, unknown>;
-    byInvoice: Map<string, unknown>;
-    byCreditNote: Map<string, unknown>;
-  },
-): CardTarget {
-  return cardTarget(row, matched, {
-    expense: (id) => loaded.byExpense.has(id),
-    invoice: (id) => loaded.byInvoice.has(id),
-    creditNote: (id) => loaded.byCreditNote.has(id),
-  });
-}
-
 function reasonOf(
   row: ExceptionRow,
   reviewReason: SourceReviewReason | null,
@@ -272,7 +257,7 @@ function reasonOf(
 ): MismatchReason {
   if (reviewReason) return reviewReason;
   if (row.flagDetail?.cancelled) return "cancelled";
-  const owned = !!(row.expenseId || row.invoiceId);
+  const owned = !!row.documentId && row.documentKind !== "credit_note";
   if (issued && !owned) return "no_amount";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
@@ -280,20 +265,10 @@ function reasonOf(
 
 function labelCandidates(
   row: ExceptionRow,
-  byId: {
-    byExpense: Map<string, Described>;
-    byInvoice: Map<string, Described>;
-    byCreditNote: Map<string, Described>;
-  },
+  byDocument: Map<string, Described>,
 ): CandidateLabel[] {
   return (row.flagDetail?.candidates ?? []).flatMap((c) => {
-    const found = (
-      c.type === "purchase"
-        ? byId.byExpense
-        : c.type === "invoice"
-          ? byId.byInvoice
-          : byId.byCreditNote
-    ).get(c.id);
+    const found = byDocument.get(c.id);
     return found
       ? [
           {
@@ -310,9 +285,9 @@ function labelCandidates(
 
 function relatedLabel(
   row: ExceptionRow,
-  byExpense: Map<string, Described>,
+  byDocument: Map<string, Described>,
 ): RelatedLabel | null {
-  return byExpense.get(row.relatedDocumentId ?? "") ?? null;
+  return byDocument.get(row.relatedDocumentId ?? "") ?? null;
 }
 
 function candidatesCutOf(row: ExceptionRow): number {
@@ -344,9 +319,7 @@ const sourceFacts = (doc: Described | undefined) => ({
 function withDetails(
   row: ExceptionRow,
   byId: {
-    byExpense: Map<string, Described>;
-    byInvoice: Map<string, Described>;
-    byCreditNote: Map<string, Described>;
+    byDocument: Map<string, Described>;
     byDoc: Map<string, Described>;
   },
   ctx: {
@@ -354,22 +327,22 @@ function withDetails(
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     directionOf: (docId: string | null) => "purchase" | "sale";
-    /** The expense's total and VAT as they are now, not when the flag was raised. */
-    currentExpense: (
-      expenseId: string | null,
+    /** The bill's total and VAT as they are now, not when the flag was raised. */
+    currentBill: (
+      documentId: string | null,
     ) => { total: string; taxAmount: string } | undefined;
   },
 ): ExceptionView {
-  const { byExpense, byInvoice, byCreditNote, byDoc } = byId;
+  const { byDocument, byDoc } = byId;
   const doc = row.inboxItemId ? byDoc.get(row.inboxItemId) : undefined;
   const own =
-    (row.expenseId && byExpense.get(row.expenseId)) ||
-    (row.invoiceId && byInvoice.get(row.invoiceId)) ||
-    (row.creditNoteId && byCreditNote.get(row.creditNoteId)) ||
+    (row.documentId && byDocument.get(row.documentId)) ||
     (row.inboxItemId && byDoc.get(row.inboxItemId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
-  const target = targetOf(row, ctx.matchedOf(row.inboxItemId), byId);
+  const target = cardTarget(row, ctx.matchedOf(row.inboxItemId), (id) =>
+    byDocument.has(id),
+  );
   const sourceChange = ctx.sourceChange(row);
   return {
     ...row,
@@ -392,11 +365,11 @@ function withDetails(
     ...own,
     ...namelessDuplicate(row, doc),
     flagDetail: withSourceSign(
-      withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
+      withCurrentExpense(row.flagDetail, ctx.currentBill(row.documentId)),
       doc?.recordKind,
     ),
-    related: relatedLabel(row, byExpense),
-    candidates: labelCandidates(row, byId),
+    related: relatedLabel(row, byDocument),
+    candidates: labelCandidates(row, byDocument),
     candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboxItemId)),
     sourceChange,
@@ -425,8 +398,8 @@ async function withMovingQuotes(
   views: ExceptionView[],
 ): Promise<ExceptionView[]> {
   const pairs = views.flatMap((v) =>
-    v.flagKind === "suggested_match" && v.expenseId && v.relatedDocumentId
-      ? [{ newerId: v.expenseId, olderId: v.relatedDocumentId }]
+    v.flagKind === "suggested_match" && v.documentId && v.relatedDocumentId
+      ? [{ newerId: v.documentId, olderId: v.relatedDocumentId }]
       : [],
   );
   const { quotes, bothTyped } = await mergePayments(db, orgId, pairs);
@@ -436,8 +409,8 @@ async function withMovingQuotes(
     if (lost) voided.set(newerId, mergedPayments(lost));
   }
   return views.map((v) => {
-    const quote = quotes.get(v.expenseId ?? "");
-    const payments = voided.get(v.expenseId ?? "");
+    const quote = quotes.get(v.documentId ?? "");
+    const payments = voided.get(v.documentId ?? "");
     if (!v.related || (!quote && !payments)) return v;
     return { ...v, related: { ...v.related, quote, payments } };
   });
@@ -454,7 +427,7 @@ function buttonsOf(
       {
         kind: row.flagKind,
         reason: row.flagDetail?.reason ?? null,
-        expenseId: row.expenseId,
+        documentId: isPurchaseKind(row.documentKind) ? row.documentId : null,
       },
       card,
     ),
@@ -464,7 +437,7 @@ function buttonsOf(
 /** The payment a doubted card can take back: the one it asks about. */
 function withUndo(views: ExceptionView[]): ExceptionView[] {
   return views.map((v) => {
-    const documentId = v.target.expenseId;
+    const { documentId } = v.target;
     const paymentId = v.flagDetail?.paymentId;
     return v.flagKind === "payment_doubted" && documentId && paymentId
       ? { ...v, undo: { paymentId, documentId } }

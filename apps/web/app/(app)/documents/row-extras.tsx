@@ -14,9 +14,9 @@ const FILE_KINDS = ["expense_missing_receipt", "received_missing_pdf"];
  * True when the row has expense fixes: attach file, pick category, fix VAT.
  * Flag and record buttons live in ExceptionActions.
  */
-export function hasRowExtras(kind: string, expenseId: string | null): boolean {
+export function hasRowExtras(kind: string, documentId: string | null): boolean {
   return Boolean(
-    expenseId &&
+    documentId &&
     (FILE_KINDS.includes(kind) ||
       kind === "expense_missing_category" ||
       kind === "expense_missing_vat"),
@@ -25,24 +25,24 @@ export function hasRowExtras(kind: string, expenseId: string | null): boolean {
 
 export function RowExtras({
   kind,
-  expenseId,
+  documentId,
   documentKind,
   categories,
 }: {
   kind: string;
-  expenseId: string | null;
+  documentId: string | null;
   documentKind?: "bill" | "supplier_credit";
   categories: CategoryOption[];
 }) {
   const t = useTranslations("documents");
-  if (!expenseId) return null;
+  if (!documentId) return null;
   if (FILE_KINDS.includes(kind)) {
-    return <AddFileButton documentId={expenseId} variant="default" />;
+    return <AddFileButton documentId={documentId} variant="default" />;
   }
   if (kind === "expense_missing_category" && documentKind) {
     return (
       <CategoryPicker
-        expenseId={expenseId}
+        expenseId={documentId}
         kind={documentKind}
         categories={categories}
       />
@@ -50,7 +50,7 @@ export function RowExtras({
   }
   if (kind === "expense_missing_vat") {
     return (
-      <Link href={`/expenses/${expenseId}/edit`}>
+      <Link href={`/expenses/${documentId}/edit`}>
         <Button size="sm" variant="outline">
           <Pencil className="h-4 w-4 mr-1" />
           {t("action.editExpense")}

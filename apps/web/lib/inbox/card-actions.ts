@@ -18,7 +18,7 @@ export interface CardFacts {
   reason: string | null;
   direction: "purchase" | "sale";
   /** The flag itself names an expense that exists; the row's match does not count. */
-  ownExpense: boolean;
+  ownBill: boolean;
   canUseSource: boolean;
 }
 
@@ -42,30 +42,30 @@ export function cardButtons(card: CardFacts): CardButton[] {
   if (kind === "suggested_match") return ["same_document", "different"];
   if (card.direction === "sale") return ["mark_done"];
   if (kind === "amount_mismatch") {
-    if (!card.ownExpense) return ["mark_done"];
+    if (!card.ownBill) return ["mark_done"];
     return card.canUseSource ? ["use_source", "keep_mine"] : ["keep_mine"];
   }
   if (kind === "possible_duplicate") {
     if (card.reason === "several") return ["not_duplicate", "mark_done"];
-    return card.ownExpense ? ["not_duplicate", "is_duplicate"] : ["mark_done"];
+    return card.ownBill ? ["not_duplicate", "is_duplicate"] : ["mark_done"];
   }
   return ["mark_done"];
 }
 
 /**
  * Card facts built one way for the page and the server guard. `target` is the
- * checked card target; the expense counts as the flag's own only when the flag
+ * checked card target; the bill counts as the flag's own only when the flag
  * names it.
  */
 export function cardFactsOf(
   flag: {
     kind: string | null;
     reason: string | null;
-    expenseId: string | null;
+    documentId: string | null;
   },
   card: {
     direction: "purchase" | "sale";
-    target: { expenseId: string | null };
+    target: { documentId: string | null };
     canUseSource: boolean;
   },
 ): CardFacts {
@@ -73,8 +73,8 @@ export function cardFactsOf(
     flagKind: flag.kind,
     reason: flag.reason,
     direction: card.direction,
-    ownExpense:
-      flag.expenseId !== null && card.target.expenseId === flag.expenseId,
+    ownBill:
+      flag.documentId !== null && card.target.documentId === flag.documentId,
     canUseSource: card.canUseSource,
   };
 }

@@ -21,7 +21,6 @@ import {
   type PrepareFromRow,
 } from "./draft-source-record";
 import { allowsAction, cardFactsOf } from "./card-actions";
-import { cardTarget } from "./card-target";
 import { liveBillIds } from "./bill-candidates";
 import { tryFillBillVat } from "./bill-fill";
 import { mergeSuggestedBills } from "./bill-merge";
@@ -92,7 +91,7 @@ async function resolveNotDuplicate(
     id: string;
     kind: string;
     inboxItemId: string | null;
-    expenseId: string | null;
+    documentId: string | null;
   },
   afterLink?: AfterLink,
   plan?: RecordPlan | null,
@@ -105,7 +104,7 @@ async function resolveNotDuplicate(
   }
   const drafted = await createBillFromRecord(db, orgId, flag.inboxItemId, {
     closeFlagId: flag.id,
-    rejectedDocumentId: flag.expenseId,
+    rejectedDocumentId: flag.documentId,
     afterLink,
     plan,
   });
@@ -131,7 +130,7 @@ async function resolveNotDuplicate(
 async function linkRecordToExpense(
   db: Db,
   orgId: string,
-  flag: { id: string; expenseId: string; inboxItemId: string },
+  flag: { id: string; documentId: string; inboxItemId: string },
   status: DocumentFlagStatus,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
@@ -149,7 +148,7 @@ async function linkRecordToExpense(
         tx,
         orgId,
         doc,
-        flag.expenseId,
+        flag.documentId,
         INBOX_ITEM_LINK_METHOD.ENTERED,
       );
       if (!linked) {
@@ -165,7 +164,7 @@ async function linkRecordToExpense(
       // Settled elsewhere meanwhile: the link is undone with the rest.
       if (!(await closeFlag(tx, orgId, flag.id, status))) tx.rollback();
       const fill = afterLink?.prepare(doc);
-      if (fill) await tryFillBillVat(tx, orgId, flag.expenseId, doc, fill);
+      if (fill) await tryFillBillVat(tx, orgId, flag.documentId, doc, fill);
       return "linked";
     })
     .catch((err: unknown) => {
@@ -208,21 +207,11 @@ async function loadCard(
     id && bills.has(id) ? id : null;
   const own = billOf(flag.documentId);
   const matched = billOf(row?.documentId);
-  const slot = (expenseId: string | null) => ({
-    expenseId,
-    invoiceId: null,
-    creditNoteId: null,
-  });
-  // Only an expense decides what a card allows: a sale link needs none.
   return {
     direction:
       row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
     own,
-    target: cardTarget(slot(own), slot(matched), {
-      expense: (id) => bills.has(id),
-      invoice: () => false,
-      creditNote: () => false,
-    }),
+    target: { documentId: own ?? matched },
   };
 }
 
@@ -233,16 +222,16 @@ async function loadCard(
  */
 function linkTargetOf(
   flag: typeof documentFlags.$inferSelect,
-  expenseId: string | null,
+  documentId: string | null,
 ) {
   const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
   const links =
     flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
     flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH;
-  return links && expenseId && flag.inboxItemId && reason !== "several"
+  return links && documentId && flag.inboxItemId && reason !== "several"
     ? {
         id: flag.id,
-        expenseId,
+        documentId,
         inboxItemId: flag.inboxItemId,
       }
     : null;
@@ -260,7 +249,7 @@ function cardAllows(
         {
           kind: flag.kind,
           reason: typeof reason === "string" ? reason : null,
-          expenseId: card.own,
+          documentId: card.own,
         },
         { direction: card.direction, target: card.target, canUseSource: true },
       ),
@@ -296,13 +285,13 @@ async function linkingAction(
   db: Db,
   orgId: string,
   flag: typeof documentFlags.$inferSelect,
-  expenseId: string | null,
+  documentId: string | null,
   action: FlagAction,
   status: DocumentFlagStatus,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult | null> {
   if (action !== "keep" && action !== "duplicate") return null;
-  const link = linkTargetOf(flag, expenseId);
+  const link = linkTargetOf(flag, documentId);
   if (link) return linkRecordToExpense(db, orgId, link, status, afterLink);
   return action === "duplicate" ? { kind: "unsupported" } : null;
 }
@@ -481,7 +470,7 @@ async function resolveLocked(
   }
   // The page shows buttons for the target it checked; judge the same one.
   const card = await loadCard(db, orgId, flag);
-  if (card.own && !card.target.expenseId) card.own = null;
+  if (card.own && !card.target.documentId) card.own = null;
 
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
@@ -498,14 +487,14 @@ async function resolveLocked(
     );
   }
   if (action === "not_duplicate") {
-    const rejected = { ...flag, expenseId: card.own };
+    const rejected = { ...flag, documentId: card.own };
     return resolveNotDuplicate(db, orgId, rejected, afterLink, plan);
   }
 
   const status = statusOf(action);
 
   if (action === "use_source") {
-    const id = card.target.expenseId;
+    const id = card.target.documentId;
     return takeSource(db, orgId, flag, id, status, afterLink, context);
   }
 
@@ -513,7 +502,7 @@ async function resolveLocked(
     db,
     orgId,
     flag,
-    card.target.expenseId,
+    card.target.documentId,
     action,
     status,
     afterLink,

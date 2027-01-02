@@ -1,18 +1,17 @@
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { documentFlags, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { Kind } from "@/lib/books";
 
 type Slots = {
-  expenseId?: string;
+  documentId?: string;
+  documentKind?: Kind;
   relatedDocumentId?: string;
-  invoiceId?: string;
-  creditNoteId?: string;
 };
 
 /**
- * Card slots for flags that name a document: its id goes in the slot of its
- * kind (a purchase kind as the expense). Flags without a document id are left
- * out. Scoped to `orgId`.
+ * The documents of the flags that name one, with its kind. Flags without a
+ * document id are left out. Scoped to `orgId`.
  */
 export async function flagDocumentSlots(
   db: Db,
@@ -50,9 +49,8 @@ export async function flagDocumentSlots(
     const s: Slots = {};
     if (r.relatedDocumentId) s.relatedDocumentId = r.relatedDocumentId;
     if (r.documentId && r.kind) {
-      if (r.kind === "invoice") s.invoiceId = r.documentId;
-      else if (r.kind === "credit_note") s.creditNoteId = r.documentId;
-      else s.expenseId = r.documentId;
+      s.documentId = r.documentId;
+      s.documentKind = r.kind as Kind;
     }
     slots.set(r.id, s);
   }
