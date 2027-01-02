@@ -167,7 +167,7 @@ describe("a settle that cannot run at once", () => {
     };
     expect(await ingestSourceRecord(orgId, record())).toMatchObject({
       kind: "linked",
-      expenseId: bill.id,
+      documentId: bill.id,
     });
   });
 

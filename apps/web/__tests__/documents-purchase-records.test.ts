@@ -279,7 +279,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "exists",
-      expenseId: typed.id,
+      documentId: typed.id,
     });
     expect(await expensesOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(0);
@@ -310,7 +310,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       record("ING-1", "BILL 77", "099999999"),
       { manualOnly: true },
     );
-    expect(linked).toMatchObject({ kind: "linked", expenseId: exact.id });
+    expect(linked).toMatchObject({ kind: "linked", documentId: exact.id });
 
     const other = await ingestSourceRecord(
       org,
@@ -330,7 +330,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       id: d.id,
       inboxItemId: d.id,
       expenseId: null,
-      invoiceId: null,
+      documentId: null,
     })) as unknown as Parameters<typeof describeExceptions>[1];
 
     const [p, s] = await describeExceptions(org, rows);

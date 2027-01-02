@@ -37,11 +37,11 @@ describe("labelTargets", () => {
     const record = await storedRow(db(), org);
     const labels = await labelTargets(org, [
       { type: "source", id: record.id },
-      { type: "expense", id: expense.id },
+      { type: "purchase", id: expense.id },
     ]);
     expect(labels.map((l) => [l.type, l.id])).toEqual([
       ["source", record.id],
-      ["expense", expense.id],
+      ["purchase", expense.id],
     ]);
     expect(labels[1]).toMatchObject({
       number: "TPY12",
@@ -59,9 +59,9 @@ describe("labelTargets", () => {
     const foreignRecord = await storedRow(db(), theirs);
     expect(
       await labelTargets(mine, [
-        { type: "expense", id: foreignExpense.id },
+        { type: "purchase", id: foreignExpense.id },
         { type: "source", id: foreignRecord.id },
-        { type: "expense", id: randomUUID() },
+        { type: "purchase", id: randomUUID() },
         { type: "invoice", id: randomUUID() },
       ]),
     ).toEqual([]);

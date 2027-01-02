@@ -140,7 +140,7 @@ const sourceRows = () =>
   db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
+const itemsOf = (documentId: string) => purchaseLines(db(), documentId);
 const failed = async () => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
@@ -401,7 +401,7 @@ describe("the review gate in matching", () => {
     expect(withReason.kind).toBe("review");
     expect(withReason).toMatchObject({
       reason: "needs_person",
-      candidates: [{ type: "expense", id: mine.id }],
+      candidates: [{ type: "purchase", id: mine.id }],
     });
     await db()
       .update(inboxItems)

@@ -113,9 +113,9 @@ describe("documents: create bill and ignore from a source record", () => {
     expect(await billCount()).toBe(before + 1);
     const row = await rowOf(doc.id);
     expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
-    expect(row.documentId).toBe(result.expenseId);
+    expect(row.documentId).toBe(result.documentId);
     const bills = await purchasesOf(dbHolder.current, orgId);
-    expect(bills.find((b) => b.id === result.expenseId)).toMatchObject({
+    expect(bills.find((b) => b.id === result.documentId)).toMatchObject({
       integration: "mydata",
       total: "124.00",
     });

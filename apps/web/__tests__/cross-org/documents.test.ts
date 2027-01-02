@@ -181,7 +181,7 @@ describe("documents — cross-org isolation", () => {
     if (created.kind !== "created") throw new Error("expected created");
 
     await dbHolder.current.transaction((tx) =>
-      markSourceRecordsDeleted(tx as never, orgAId, created.expenseId),
+      markSourceRecordsDeleted(tx as never, orgAId, created.documentId),
     );
 
     const [doc] = await dbHolder.current
@@ -199,7 +199,7 @@ describe("documents — cross-org isolation", () => {
         await dbHolder.current
           .select()
           .from(documentRows)
-          .where(eq(documentRows.id, created.expenseId))
+          .where(eq(documentRows.id, created.documentId))
       ).length,
     ).toBe(1);
   });

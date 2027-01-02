@@ -142,7 +142,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       prepare: prepareReceivedFromRow,
     });
 
-    expect(result).toEqual({ kind: "created", expenseId: expect.any(String) });
+    expect(result).toEqual({ kind: "created", documentId: expect.any(String) });
 
     const [bill] = await purchasesOf(dbHolder.current, org);
     expect(bill).toMatchObject({ total: "124.00", taxAmount: "24.00" });

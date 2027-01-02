@@ -100,7 +100,7 @@ describe("reconcileDocument", () => {
     const expense = await seedBill(dbHolder.current, org);
     expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "link",
-      target: { type: "expense", id: expense.id },
+      target: { type: "purchase", id: expense.id },
       via: "number_amount",
     });
   });
@@ -149,7 +149,7 @@ describe("reconcileDocument", () => {
       ),
     ).toEqual({
       kind: "link",
-      target: { type: "expense", id: expense.id },
+      target: { type: "purchase", id: expense.id },
       via: "uid",
     });
     expect(
@@ -161,14 +161,14 @@ describe("reconcileDocument", () => {
     ).toMatchObject({
       kind: "review",
       reason: "source_differs",
-      candidates: [{ type: "expense", id: expense.id }],
+      candidates: [{ type: "purchase", id: expense.id }],
     });
   });
 
   it("N1-5 two booked siblings with the same createdAt: the smaller id is closest, every call", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-tie");
     const at = new Date("2026-03-01T10:00:00Z");
-    const made: { rowId: string; expenseId: string }[] = [];
+    const made: { rowId: string; documentId: string }[] = [];
     for (const total of ["100.00", "300.00"]) {
       const e = await seedBill(dbHolder.current, org, {
         supplierInvoiceNumber: `X-${total}`,
@@ -185,11 +185,11 @@ describe("reconcileDocument", () => {
         documentId: e.id,
         status: INBOX_ITEM_STATUS.MATCHED,
       });
-      made.push({ rowId: row.id, expenseId: e.id });
+      made.push({ rowId: row.id, documentId: e.id });
     }
     // The booked records are read in createdAt, then id, order: the first is the oldest.
     const first = [...made].sort((a, b) => a.rowId.localeCompare(b.rowId))[0]
-      .expenseId;
+      .documentId;
     for (let i = 0; i < 3; i++) {
       expect(
         await reconcileDocument(
@@ -197,7 +197,7 @@ describe("reconcileDocument", () => {
           org,
           arriving({ sourceUid: "UID-T", amount: "200.00" }),
         ),
-      ).toMatchObject({ candidates: [{ type: "expense", id: first }] });
+      ).toMatchObject({ candidates: [{ type: "purchase", id: first }] });
     }
   });
 
@@ -259,7 +259,7 @@ describe("reconcileDocument", () => {
     ).toMatchObject({
       kind: "review",
       reason: "needs_person",
-      candidates: [{ type: "expense", id: expense.id }],
+      candidates: [{ type: "purchase", id: expense.id }],
     });
   });
 
@@ -273,7 +273,7 @@ describe("reconcileDocument", () => {
     const identity = arriving({ docType: "credit_note" });
     expect(await reconcileDocument(dbHolder.current, org, identity)).toEqual({
       kind: "link",
-      target: { type: "expense", id: credit.id },
+      target: { type: "purchase", id: credit.id },
       via: "number_amount",
     });
   });

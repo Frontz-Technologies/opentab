@@ -182,7 +182,7 @@ describe("documents page actions", () => {
       .where(
         eq(
           documents.id,
-          (result as { data: { expenseId: string } }).data.expenseId,
+          (result as { data: { documentId: string } }).data.documentId,
         ),
       );
     expect(bill.payableTotal).toBe("124.00");
@@ -518,7 +518,7 @@ describe("documents page actions", () => {
       .returning();
     expect(await create(doc.id)).toMatchObject({
       ok: true,
-      data: { kind: "linked", expenseId: typed.id },
+      data: { kind: "linked", documentId: typed.id },
     });
   });
 

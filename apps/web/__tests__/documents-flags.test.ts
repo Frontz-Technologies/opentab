@@ -329,7 +329,7 @@ describe("document flags", () => {
   it("createFlag returns the existing flag for the same source row and kind, open or dismissed", async () => {
     const { expense, outcome, flagId } = await mismatch(orgId, "F10");
     const doc = { id: outcome.inboxItemId, amount: "150.00" };
-    const target = { type: "expense" as const, id: expense.id };
+    const target = { type: "purchase" as const, id: expense.id };
 
     expect(
       await createFlag(

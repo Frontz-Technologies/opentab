@@ -153,7 +153,7 @@ describe("suggested_match card", () => {
     const out = await settle(org, row);
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
     const [flag] = await flagsOf(org);
-    const draft = await billOf(org, out.expenseId);
+    const draft = await billOf(org, out.documentId);
     return { older: o, draft, row, flag };
   }
 
@@ -223,7 +223,7 @@ describe("suggested_match card", () => {
     const { row, draft } = await seedSuggestion(org);
     const again = await arriving(org, { sourceUid: row.sourceUid });
     const out = await settle(org, again);
-    expect(out).toMatchObject({ kind: "linked", expenseId: draft.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: draft.id });
     expect(await billsOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
   });

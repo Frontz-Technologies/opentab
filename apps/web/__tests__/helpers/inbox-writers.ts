@@ -44,7 +44,7 @@ export async function createBillFromRecord(
   inboxItemId: string,
   options: {
     closeFlagId?: string;
-    rejectedExpenseId?: string | null;
+    rejectedDocumentId?: string | null;
     afterLink?: AfterLink;
     prepare?: PrepareFromRow;
   } = {},

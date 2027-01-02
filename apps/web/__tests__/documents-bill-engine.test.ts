@@ -176,7 +176,7 @@ describe("the tax record fills in the VAT of a mailed bill", () => {
 
     const out = await ingest(org, sync(), { afterLink: fill });
 
-    expect(out).toMatchObject({ kind: "linked", expenseId: bill.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: bill.id });
     const [after] = await billsOf(org);
     expect(after).toMatchObject({
       lineNetTotal: "100.00",

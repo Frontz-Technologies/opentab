@@ -251,7 +251,7 @@ describe("review cards say why and what differs", () => {
       amount: "124.00",
       reason: "several",
       candidates: Array.from({ length: 60 }, () => ({
-        type: "expense" as const,
+        type: "purchase" as const,
         id: randomUUID(),
         differences: [],
       })),

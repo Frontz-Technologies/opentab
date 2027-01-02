@@ -162,7 +162,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       expect(result).toEqual(
         edited
           ? { kind: "unsupported", reason: "amount_mismatch" }
-          : { kind: "exists", expenseId: draft.id },
+          : { kind: "exists", documentId: draft.id },
       );
       expect(await purchasesOf(dbHolder.current, org)).toMatchObject([
         { id: draft.id, total: "124.00", taxAmount: edited ? "0.00" : "24.00" },

@@ -234,7 +234,7 @@ describe("document helpers take the db of the scope", () => {
 
     // createFlag reads the target's own total through `canonicalOf`.
     const targets = [
-      { type: "expense" as const, id: billA.id },
+      { type: "purchase" as const, id: billA.id },
       { type: "invoice" as const, id: invoiceA.id },
       { type: "credit_note" as const, id: creditA.id },
     ];
@@ -258,7 +258,7 @@ describe("document helpers take the db of the scope", () => {
     // The database refuses a document of another organisation as a target.
     for (const target of [
       { type: "invoice" as const, id: invoiceB.id },
-      { type: "expense" as const, id: billB.id },
+      { type: "purchase" as const, id: billB.id },
     ]) {
       const foreignRow = await asOwner(() => storedRow(raw, a));
       await expect(

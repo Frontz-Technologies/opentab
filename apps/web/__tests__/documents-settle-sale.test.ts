@@ -116,7 +116,7 @@ describe("settleSale: invoices", () => {
     expect(await settle(row)).toEqual({
       kind: "created_invoice",
       inboxItemId: row.id,
-      invoiceId: "built-invoice",
+      documentId: "built-invoice",
     });
     expect(readSale).toHaveBeenCalledTimes(1);
     expect(await flags()).toHaveLength(0);
@@ -128,7 +128,7 @@ describe("settleSale: invoices", () => {
     expect(await settle(row)).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
@@ -189,7 +189,7 @@ describe("settleSale: invoices", () => {
     const row2 = await saleRow(db(), org2);
     expect(await settle(row2)).toMatchObject({
       kind: "linked",
-      invoiceId: live.id,
+      documentId: live.id,
     });
   });
 
@@ -203,7 +203,7 @@ describe("settleSale: invoices", () => {
     const second = await saleRow(db(), orgId, { sourceUid: "UID-X" });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect((await rowOf(second.id)).linkMethod).toBe("uid");
 
@@ -234,7 +234,7 @@ describe("settleSale: invoices", () => {
     });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
   });
 
@@ -245,7 +245,7 @@ describe("settleSale: invoices", () => {
     });
     expect(await settle(row)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
   });
 
@@ -330,7 +330,7 @@ describe("settleSale: invoices", () => {
     const again = await saleRow(db(), orgId);
     expect(await settle(again, ignore)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     const other = await saleRow(db(), orgId, { amount: "130.00" });
     expect(await settle(other, ignore)).toMatchObject({ kind: "flagged" });
@@ -375,7 +375,7 @@ describe("settleSale: invoices", () => {
     const equal = await seedInvoice(db(), org2, { number: "A-0040" });
     expect(await settle(await saleRow(db(), org2))).toMatchObject({
       kind: "linked",
-      invoiceId: equal.id,
+      documentId: equal.id,
     });
   });
 
@@ -450,7 +450,7 @@ describe("settleSale: invoices", () => {
     });
     expect(await settleRow(orgId, row, builders)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect((await rowOf(row.id)).linkMethod).toBe("mark");
   });
@@ -541,7 +541,7 @@ describe("settleSale: credit notes", () => {
     expect(await settle(row)).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
       documentId: cn.id,
@@ -604,7 +604,7 @@ describe("settleSale: credit notes", () => {
     expect(await settle(row)).toEqual({
       kind: "created_credit_note",
       inboxItemId: row.id,
-      creditNoteId: "built-credit",
+      documentId: "built-credit",
     });
   });
 
@@ -617,7 +617,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toMatchObject({
       kind: "linked",
-      creditNoteId: live.id,
+      documentId: live.id,
     });
   });
 
@@ -647,7 +647,7 @@ describe("settleSale: credit notes", () => {
     const second = await credit({ sourceUid: "UID-C1" });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     expect((await rowOf(second.id)).linkMethod).toBe("uid");
   });
@@ -676,7 +676,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row, manual as never)).toMatchObject({
       kind: "linked",
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     const other = await credit({ documentNumberNormalized: "Z9" });
     expect(await settle(other, manual as never)).toMatchObject({

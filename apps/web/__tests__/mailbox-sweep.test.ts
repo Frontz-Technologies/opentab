@@ -169,7 +169,7 @@ describe("mailbox sweep", () => {
       const { id, outcome } = await settle("draft");
       expect(outcome.kind).toBe("created");
       if (outcome.kind !== "created") return;
-      await userDeletes(outcome.expenseId);
+      await userDeletes(outcome.documentId);
       // What keeps it from coming back is the user's delete itself: the row
       // is closed as user_deleted, so it is no longer an open file.
       expect(await rowOf(id)).toMatchObject({
@@ -193,7 +193,7 @@ describe("mailbox sweep", () => {
       });
       expect(second.outcome.kind).toBe("flagged");
       if (first.outcome.kind !== "created") return;
-      await userDeletes(first.outcome.expenseId);
+      await userDeletes(first.outcome.documentId);
       await age();
       await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).not.toContain(second.id);
