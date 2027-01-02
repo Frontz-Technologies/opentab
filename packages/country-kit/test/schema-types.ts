@@ -1,4 +1,3 @@
-import { describe, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import type {
   CountryProvider,
@@ -45,9 +44,3 @@ export type _SchemaCoversInterface = Assert<
 export type _InterfaceCoversSchema = Assert<
   Exclude<SchemaKeys, RequiredProviderKeys> extends never ? true : false
 >;
-
-describe("schema and CountryProvider", () => {
-  it("are checked by the compiler (tsc)", () => {
-    expectTypeOf<RequiredProviderKeys>().toEqualTypeOf<SchemaKeys>();
-  });
-});

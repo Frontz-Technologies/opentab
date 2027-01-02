@@ -246,7 +246,7 @@ describe("B3 and S5 to S7 credit links", () => {
   });
 
   it("an own credit note with the same number and another total: a person decides, nothing is stored", async () => {
-    await seedSaleDocument(db(), orgId, {
+    const own = await seedSaleDocument(db(), orgId, {
       kind: "credit_note",
       number: "CN-0001",
       taxInclusiveTotal: "124.01",
@@ -257,9 +257,16 @@ describe("B3 and S5 to S7 credit links", () => {
     await dispatchInvoice(
       run,
       sale(17, { type: "5.1", series: "CN", aa: "CN-0001" }),
-    ).catch((e: { code?: string }) => expect(e.code).toBe("number_conflict"));
+    );
     expect(await docs()).toHaveLength(1);
     expect((await rows())[0].documentId).toBeNull();
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags).toMatchObject([
+      { kind: "number_conflict", status: "open", documentId: own },
+    ]);
   });
 
   it("S6: a portal credit note for our own invoice is linked", async () => {

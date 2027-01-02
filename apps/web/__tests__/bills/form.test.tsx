@@ -553,7 +553,7 @@ describe("an inbox file whose purchase is booked meanwhile", () => {
     await addLine("Rent", "100");
     await save();
   }
-  const staysWithTheLink = () => {
+  const expectStaysWithTheLink = () => {
     const panel = screen.getByTestId("inbox-booked");
     expect(panel.textContent).toContain(en.saleErrors.inboxBooked);
     expect(panel.querySelector("a")?.getAttribute("href")).toBe(
@@ -566,7 +566,7 @@ describe("an inbox file whose purchase is booked meanwhile", () => {
   it("Save says so with the link and keeps what was typed", async () => {
     h.book.mockResolvedValue(booked(true));
     await saved();
-    staysWithTheLink();
+    expectStaysWithTheLink();
   });
 
   it("Add my file to it says the same, not that something changed", async () => {
@@ -574,7 +574,7 @@ describe("an inbox file whose purchase is booked meanwhile", () => {
     h.link.mockResolvedValue(booked(true));
     await saved();
     await click(en.expenses.match.addFile);
-    staysWithTheLink();
+    expectStaysWithTheLink();
     expect(screen.queryByText(en.saleErrors.changedElsewhere)).toBeNull();
     expect(
       screen.queryByRole("button", { name: en.expenses.match.addFile }),
@@ -586,6 +586,6 @@ describe("an inbox file whose purchase is booked meanwhile", () => {
     await saved();
     await click(en.expenses.match.separate);
     expect(h.book.mock.lastCall?.[0].isNew).toBe(true);
-    staysWithTheLink();
+    expectStaysWithTheLink();
   });
 });

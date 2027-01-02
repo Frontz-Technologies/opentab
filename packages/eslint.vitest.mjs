@@ -42,7 +42,7 @@ const noSelfCompare = {
   },
 };
 
-// An `expect` in `catch`, a one-sided branch or after `&&` that a test can skip.
+// An `expect` that a test can skip: `catch`, `.catch()`, a one-sided branch, `&&`.
 // `vitest/no-conditional-expect` is not used: it also flags type narrowing.
 const noSkippableExpect = {
   meta: {
@@ -97,18 +97,6 @@ const noSkippableExpect = {
       list.push(alt ?? null);
       return list;
     };
-    const checkedBefore = (ifStmt) => {
-      const cond = text(ifStmt.test);
-      return around(ifStmt).before.some((st) =>
-        find(
-          st,
-          (n) =>
-            isExpect(n) &&
-            n.arguments.length > 0 &&
-            cond.includes(text(n.arguments[0])),
-        ),
-      );
-    };
     const skippable = (up, child) => {
       if (up.type === "CatchClause") {
         const attempt = up.parent;
@@ -118,7 +106,7 @@ const noSkippableExpect = {
         );
       }
       if (up.type === "IfStatement" && child !== up.test)
-        return !branchesOf(up).every(covered) && !checkedBefore(up);
+        return !branchesOf(up).every(covered);
       if (up.type === "ConditionalExpression" && child !== up.test)
         return !covered(up.consequent) || !covered(up.alternate);
       return up.type === "LogicalExpression" && child === up.right;
@@ -136,14 +124,25 @@ const noSkippableExpect = {
       n.type === "CallExpression" &&
       n.callee.type === "Identifier" &&
       /^expect([A-Z]|$)/.test(n.callee.name);
+    const isCatchCallback = (n) =>
+      /Function/.test(n.type) && n.parent?.callee?.property?.name === "catch";
+    const ancestor = (node, pred) => {
+      let up = node;
+      while (up && !pred(up)) up = up.parent;
+      return up;
+    };
     return {
       CallExpression(node) {
         if (!isExpect(node)) return;
+        // Skipped whenever the promise resolves, whatever else the test asserts.
+        if (ancestor(node, isCatchCallback))
+          return context.report({ node, messageId: "skipped" });
         const culprit = culpritOf(node);
         if (!culprit || reported.has(culprit)) return;
-        let fn = culprit;
-        while (fn && !isTestFn(fn)) fn = fn.parent;
-        // A test that also asserts for certain can fail, so it is not flagged.
+        const fn =
+          ancestor(culprit, isTestFn) ??
+          ancestor(culprit, (n) => /Function/.test(n.type));
+        // A test or helper that also asserts for certain can fail: not flagged.
         if (
           fn &&
           (/expect\.(assertions|hasAssertions)\(/.test(text(fn)) ||
@@ -158,10 +157,9 @@ const noSkippableExpect = {
 };
 
 /**
- * Flat-config block for `files`. `vitest` is the calling package's plugin,
- * `assertHelpers` its test functions that assert under another name.
+ * Flat-config block for `files`. `vitest` is the calling package's plugin.
  */
-export function vitestTestConfig(vitest, files, assertHelpers = []) {
+export function vitestTestConfig(vitest, files) {
   return {
     files,
     plugins: {
@@ -178,14 +176,13 @@ export function vitestTestConfig(vitest, files, assertHelpers = []) {
       "vitest/expect-expect": [
         "error",
         {
-          // Helpers are named `expect<Something>` or listed by the package.
+          // Helpers that assert are named `expect<Something>`.
           assertFunctionNames: [
             "expect",
             "expect*",
             "expect.unreachable",
             "expectTypeOf",
             "assertType",
-            ...assertHelpers,
           ],
         },
       ],

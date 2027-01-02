@@ -394,9 +394,8 @@ describe("POST /api/mcp", () => {
       // A new token from the refresh token does not help either.
       const res = await refresh(h, u.refreshToken);
       const body = (await res.json()) as { access_token?: string };
-      if (body.access_token) {
-        expect((await callTool(body.access_token)).status).toBe(403);
-      }
+      expect(body.access_token).toBeTruthy();
+      expect((await callTool(body.access_token!)).status).toBe(403);
     });
 
     it("a role that is allowed keeps working (admin)", async () => {
