@@ -15,19 +15,7 @@
       "sources": [
         {
           "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/basic-vat-rates",
-          "title": "AADE: basic VAT rates 24%, 13%, 6% (VAT Code ν. 2859/2000 art. 21); the 0% row (myDATA category 7) has no provision cited"
-        },
-        {
-          "url": "https://www.e-nomothesia.gr/kat-oikonomia/nomos-4389-2016-phek-94a-27-5-2016.html",
-          "title": "24% from 2016-06-01 (ν. 4389/2016)"
-        },
-        {
-          "url": "https://www.taxheaven.gr/circulars/11755/pol-1003-3-1-2011",
-          "title": "13% from 2011-01-01 (ΠΟΛ.1003/2011)"
-        },
-        {
-          "url": "https://www.lawspot.gr/nomothesia/n-4334-2015/arthro-1-nomos-4334-2015-forologika-metra/",
-          "title": "6% from 2015-07-20 (ν. 4334/2015)"
+          "title": "AADE: basic VAT rates 24% (from 2016-06-01, ν. 4389/2016), 13% (from 2011-01-01, ΠΟΛ.1003/2011), 6% (from 2015-07-20, ν. 4334/2015); VAT Code ν. 2859/2000 art. 21"
         },
         {
           "url": "https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf",
