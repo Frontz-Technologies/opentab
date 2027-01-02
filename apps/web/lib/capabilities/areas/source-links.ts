@@ -6,7 +6,7 @@ import { KINDS, PeriodClosedError } from "@/lib/books";
 import {
   answerSentCopy,
   creditedReferences,
-  flagSentCancelled,
+  flagCancelled,
 } from "@/lib/country";
 import {
   linkCredit,
@@ -86,7 +86,7 @@ export const confirmSentDocument = defineCapability({
         );
         if (!added) return unchanged;
       } else if (kind === "cancelled") {
-        if (!(await flagSentCancelled(ctx.db, orgId, target))) return unchanged;
+        if (!(await flagCancelled(ctx.db, orgId, target))) return unchanged;
       } else {
         await linkSentRecord(ctx.db, orgId, inboxItemId, documentId);
       }

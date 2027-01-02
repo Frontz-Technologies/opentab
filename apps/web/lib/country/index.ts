@@ -22,6 +22,7 @@ export {
   confirmMarkPaid,
   encrypt as encryptMydataKey,
   fillMissingVat,
+  flagCancelled,
   getSyncStatus,
   mydataLoginState,
   type MydataLoginState,
@@ -39,7 +40,6 @@ export {
 export {
   answerSentCopy,
   creditedReferences,
-  flagSentCancelled,
   sourceSettleOptions,
 } from "./source-records";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";

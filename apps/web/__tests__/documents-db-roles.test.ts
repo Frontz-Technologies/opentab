@@ -225,12 +225,12 @@ describe("document helpers take the db of the scope", () => {
         ] as const;
       },
     );
-    expect(await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE"))).toBe(
-      invoiceA.id,
-    );
-    expect(await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE-B"))).toBe(
-      null,
-    );
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE", "invoice")),
+    ).toBe(invoiceA.id);
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE-B", "invoice")),
+    ).toBe(null);
 
     // createFlag reads the target's own total through `canonicalOf`.
     const targets = [
