@@ -406,7 +406,7 @@ describe("sales on document: the code itself scopes by organisation", () => {
       flagDocumentSlots(db as unknown as Db, a, ids);
     expect((await slots([foreignFlag.id])).size).toBe(0);
     expect((await slots([ownFlag.id])).get(ownFlag.id)).toMatchObject({
-      invoiceId: own,
+      documentId: own,
     });
   });
 });
@@ -429,8 +429,7 @@ describe("cards over document", () => {
     const cards = await inOrg(a, async (tx) =>
       describeExceptions(a, await listExceptions(a, {}, tx)),
     );
-    const by = (id: string) =>
-      cards.find((c) => c.invoiceId === id || c.creditNoteId === id)?.amount;
+    const by = (id: string) => cards.find((c) => c.documentId === id)?.amount;
     expect(by(inv)).toBe("124.00");
     expect(by(cn)).toBe("124.00");
   });

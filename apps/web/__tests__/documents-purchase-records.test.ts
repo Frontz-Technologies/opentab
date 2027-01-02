@@ -329,8 +329,8 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const rows = [purchase, sale].map((d) => ({
       id: d.id,
       inboxItemId: d.id,
-      expenseId: null,
       documentId: null,
+      documentKind: null,
     })) as unknown as Parameters<typeof describeExceptions>[1];
 
     const [p, s] = await describeExceptions(org, rows);

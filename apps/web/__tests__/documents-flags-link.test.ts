@@ -358,7 +358,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     );
     const [view] = await describeExceptions(orgId, rows);
     expect(view.buttons).toContain("keep_mine");
-    expect(view.target.expenseId).toBe(expense.id);
+    expect(view.target.documentId).toBe(expense.id);
   });
 
   it("CA-6 a flag with no bill of its own shows only Mark as done, on the page and on the server", async () => {
@@ -378,7 +378,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       orgId,
       (await listExceptions(orgId)).filter((r) => r.flagId === flag.id),
     );
-    expect(view.target.expenseId).toBe(expense.id);
+    expect(view.target.documentId).toBe(expense.id);
     expect(view.buttons).toEqual(["mark_done"]);
     expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
       kind: "unsupported",

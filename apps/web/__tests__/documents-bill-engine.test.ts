@@ -423,7 +423,6 @@ describe("what the screens ask about a bill", () => {
     const rows = await listExceptions(org);
     const category = rows.find((r) => r.kind === "expense_missing_category");
     expect(category).toMatchObject({
-      expenseId: bill.id,
       documentId: bill.id,
     });
   });

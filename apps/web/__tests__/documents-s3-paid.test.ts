@@ -560,7 +560,7 @@ describe("a later copy that speaks against the proof", () => {
     const bill = await only();
     expect(bill.paidTotal).toBe("124.00");
     const [doubt] = await doubts();
-    expect(doubt.expenseId).toBe(bill.id);
+    expect(doubt.documentId).toBe(bill.id);
     expect(doubt.flagDetail).toMatchObject({
       quote: "CASH 130.00 CHANGE 6.00",
     });

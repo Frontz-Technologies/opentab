@@ -307,10 +307,9 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
   describe("flags on a document", () => {
     const flagRow = (over: Partial<ExceptionRow>): ExceptionRow => ({
       kind: "open_flag",
-      expenseId: null,
+      documentId: null,
+      documentKind: null,
       relatedDocumentId: null,
-      invoiceId: null,
-      creditNoteId: null,
       inboxItemId: null,
       flagId: "f",
       flagKind: "number_conflict",
@@ -328,8 +327,8 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         }),
       ]);
       const rows = [
-        flagRow({ flagId: "f1", invoiceId: inv }),
-        flagRow({ flagId: "f2", creditNoteId: note }),
+        flagRow({ flagId: "f1", documentId: inv }),
+        flagRow({ flagId: "f2", documentId: note }),
       ];
       expect(
         await countOpenFlagsInPeriod(db, a.orgId, rows, {
@@ -353,7 +352,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         await seedSaleDocument(db, b.orgId, { number: "FL 5" }),
       ]);
       const rows = ids.map((id, i) =>
-        flagRow({ flagId: `g${i}`, invoiceId: id }),
+        flagRow({ flagId: `g${i}`, documentId: id }),
       );
       expect(
         await countOpenFlagsInPeriod(db, a.orgId, rows, {
@@ -377,7 +376,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       const list = await getMonthChecklist(a.orgId, PERIOD, db);
       expect(
         list.exceptions.filter(
-          (e) => e.kind === "open_flag" && e.invoiceId === inv,
+          (e) => e.kind === "open_flag" && e.documentId === inv,
         ),
       ).toHaveLength(1);
     });

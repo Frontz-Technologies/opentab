@@ -69,10 +69,10 @@ describe("listInbox", () => {
       expenseDate: "2031-01-10",
     });
     expect(
-      (await listExceptions(orgId)).some((r) => r.expenseId === expense.id),
+      (await listExceptions(orgId)).some((r) => r.documentId === expense.id),
     ).toBe(true);
     expect(
-      (await listInbox(orgId)).some((r) => r.expenseId === expense.id),
+      (await listInbox(orgId)).some((r) => r.documentId === expense.id),
     ).toBe(false);
   });
 

@@ -29,12 +29,11 @@ const fmt = { numberFormat: undefined, day: (d: string | null) => d };
 
 const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   kind: "open_flag",
-  expenseId: null,
+  documentId: null,
+  documentKind: null,
   relatedDocumentId: null,
   related: null,
   recordRef: null,
-  invoiceId: null,
-  creditNoteId: null,
   inboxItemId: "d1",
   flagId: "f1",
   flagKind: "possible_duplicate",
@@ -51,7 +50,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   readState: null,
   recordSource: null,
   reviewReason: null,
-  target: { expenseId: null, invoiceId: null, creditNoteId: null },
+  target: { documentId: null, documentKind: null },
   reason: "amounts",
   candidates: [],
   buttons: [],
@@ -105,8 +104,9 @@ const linesOf = (row: ExceptionView, key: string, f = fmt) =>
 const ownCard = (flagKind: string, over: Partial<ExceptionView> = {}) =>
   view({
     flagKind,
-    expenseId: "e1",
-    target: { expenseId: "e1", invoiceId: null, creditNoteId: null },
+    documentId: "e1",
+    documentKind: "bill",
+    target: { documentId: "e1", documentKind: "bill" },
     ...over,
   });
 

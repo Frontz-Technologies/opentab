@@ -163,7 +163,7 @@ export async function resolveWithShownAmounts(
   const rows = (await listExceptions(orgId)).filter((r) => r.flagId === flagId);
   const [row] = await describeExceptions(orgId, rows, afterLink);
   let expected: SourceChange | null = row?.sourceChange ?? null;
-  const billId = row?.documentId ?? row?.expenseId;
+  const billId = row?.documentId;
   if (!expected && billId) {
     const [bill] = await db
       .select({ total: documents.payableTotal, vat: documents.vatTotal })

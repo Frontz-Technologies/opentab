@@ -13,10 +13,9 @@ function row(
 ): ExceptionRow {
   return {
     kind,
-    expenseId: id,
+    documentId: id,
+    documentKind: "bill",
     relatedDocumentId: null,
-    invoiceId: null,
-    creditNoteId: null,
     inboxItemId: null,
     flagId: flagKind ? id : null,
     flagKind,
