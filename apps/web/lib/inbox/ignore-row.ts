@@ -30,9 +30,8 @@ export async function ignoreStillUnmatched(
 export const SAME_UID_AS_IGNORED = "same_uid_as_ignored";
 
 /**
- * Whether another record of this UID was ignored by a person or flag action,
- * so the arriving one is ignored too. A tax-office cancellation does not count;
- * its replacement is new.
+ * A record whose UID sibling a person ignored is ignored too. A tax office
+ * cancellation does not count: its replacement is new.
  */
 export async function hasIgnoredSibling(
   db: Db,

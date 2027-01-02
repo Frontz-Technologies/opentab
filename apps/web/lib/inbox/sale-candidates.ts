@@ -71,9 +71,8 @@ function candidateFilter(
 }
 
 /**
- * Invoices or credit notes of the org the arriving sale may be. A cancelled
- * external credit note gave up its number, so it is no candidate. Every query
- * is scoped to orgId; there is no row limit.
+ * A cancelled external credit note gave up its number, so it is no candidate.
+ * No row limit.
  */
 export async function loadSaleCandidates(
   db: Db,

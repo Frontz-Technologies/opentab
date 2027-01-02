@@ -121,11 +121,8 @@ async function resolveNotDuplicate(
 }
 
 /**
- * Links the record to the card's bill, once, with the amounts left as they
- * are (method `entered`, so no amount lock). One transaction: a second click or
- * a gone expense is `not_found`; a record linked elsewhere meanwhile closes the
- * card without linking (`changed`). The link locks the expense inside the org, so a file
- * never reaches another organisation's expense.
+ * Method `entered`, so the amounts do not lock. The link locks the bill inside
+ * the org, so a file never reaches another organisation's bill.
  */
 async function linkRecordToExpense(
   db: Db,
@@ -216,9 +213,8 @@ async function loadCard(
 }
 
 /**
- * The expense and record a "Keep mine" or "It is a duplicate" links, or null
- * when it only closes the card. `several` never links: it names only
- * the first document that fits.
+ * What "Keep mine" or "It is a duplicate" links, or null to only close the
+ * card. `several` never links: it names only the first document that fits.
  */
 function linkTargetOf(
   flag: typeof documentFlags.$inferSelect,
@@ -376,10 +372,8 @@ export async function planFlagBill(
 const ANSWERED = ["resolved", "dismissed", "created", "linked"];
 
 /**
- * Settles one open flag with the action of a card button, in the caller's
- * transaction and the organisation's turn: an answer never meets a sync, a
- * mail or a form halfway. An action the card does not allow is `unsupported`
- * and changes nothing.
+ * Runs in the org's turn, so an answer never meets a sync or form halfway. An
+ * action the card does not allow is `unsupported` and changes nothing.
  */
 export async function resolveFlag(
   tx: Db,

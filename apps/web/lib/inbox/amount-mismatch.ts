@@ -10,9 +10,8 @@ import { openFlagId } from "./open-flag";
 import type { Difference, FlagReason } from "./reconcile-types";
 
 /**
- * The one place that raises `amount_mismatch`, in the caller's transaction; a
- * source row never gets a second one. `closeFlagId` is closed only when the
- * returned flag is open.
+ * The one place that raises `amount_mismatch`, so a row never gets a second
+ * one. `closeFlagId` is closed only when the returned flag is open.
  */
 export async function raiseAmountMismatch(
   tx: Tx,

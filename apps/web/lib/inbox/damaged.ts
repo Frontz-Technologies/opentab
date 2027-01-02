@@ -12,9 +12,8 @@ import { inOrg } from "@/lib/tenancy";
 import { SOURCE_REVIEW_REASON, type SourceRecord } from "./types";
 
 /**
- * Keeps a record the source sent in a form that cannot be read, so a person
- * sees it. It holds the source's name for the record and nothing of its
- * content. A record that already has a row is left as it is.
+ * Keeps an unreadable record so a person sees it: the source's name for it,
+ * none of its content. An existing row is left as it is.
  */
 export async function storeDamagedRecord(
   orgId: string,

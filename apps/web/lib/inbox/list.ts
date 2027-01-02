@@ -64,9 +64,8 @@ export type BranchFilters = Partial<
 >;
 
 /**
- * The day each branch of the list counts in: it orders the rows, and search
- * filters and pages by it. A record without a document date counts on its
- * mail's day, else its fetch day. A document always has a date.
+ * The day a list row counts in, for order, search and paging. A record with no
+ * document date counts on its mail's day, else its fetch day.
  */
 export const listDay = (zone: string) => ({
   expense: documents.issueDate,

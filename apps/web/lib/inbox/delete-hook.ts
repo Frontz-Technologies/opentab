@@ -11,9 +11,8 @@ import type { Tx } from "./link";
 const USER_DELETED_REASON = "user_deleted";
 
 /**
- * Call when a person voids a purchase. IGNORED makes later ingests return
- * `ignored` instead of drafting again. Only linked rows are marked; an open
- * flag alone stays UNMATCHED.
+ * Call when a person voids a purchase: later ingests then return `ignored`
+ * instead of drafting again. An open flag alone stays UNMATCHED.
  */
 export async function markSourceRecordsDeleted(
   tx: Tx,
@@ -36,9 +35,8 @@ export async function markSourceRecordsDeleted(
 }
 
 /**
- * Call inside the delete transaction of a document a save made, before the row
- * is removed. Linked records return to UNMATCHED so a later save or sync can
- * link them. Unlike markSourceRecordsDeleted, a person did not delete anything.
+ * Call before a save removes the document it made: records go back to
+ * UNMATCHED. No person deleted anything, so nothing is ignored.
  */
 export async function releaseSourceRecords(
   tx: Tx,
@@ -77,11 +75,8 @@ async function dismissCardsOf(tx: Tx, orgId: string, documentId: string) {
 }
 
 /**
- * What an act on a document means for the synced records linked to it. A voided
- * purchase was refused by the user: its record is ignored and its open cards are
- * closed. A deleted sale draft
- * says nothing about the sale, which took place: its record is free again, so
- * the next sync books it.
+ * A voided bill was refused, so its record is ignored. A deleted sale draft
+ * leaves the sale, which took place: the next sync books its record.
  */
 export async function updateRecordsAfterAct(
   tx: Tx,

@@ -2,10 +2,8 @@ import { Money } from "@/lib/books";
 import { CURRENCIES, isNoPastDay, scan, type Token } from "./quote-tokens";
 
 /**
- * The small grammar a proof quote must be written in. A statement ("paid"), a
- * way of paying with its amount, or an approved card slip shows a payment;
- * anything the grammar does not know makes it no proof. The safe side is always
- * "not paid": a missed proof costs one click, a wrong one hides a debt.
+ * Anything the grammar does not know is no proof. The safe side is "not paid":
+ * a missed proof costs one click, a wrong one hides a debt.
  */
 
 /** The ways an amount is written that have one reading. */
@@ -354,9 +352,8 @@ function amountsAgree(
 }
 
 /**
- * True when the quote shows a payment of `total` and the words that ask for
- * money (`demand`, "" when there are none) are settled by it. With no total
- * only the words are checked: such a quote is shown, and pays nothing.
+ * True when the quote shows payment of `total` and settles what `demand` asks.
+ * With no total such a quote is shown and pays nothing.
  */
 export function quoteShowsPayment(
   quote: string,

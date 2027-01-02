@@ -83,9 +83,8 @@ async function loadWaiting(
 }
 
 /**
- * Records with UID or MARK already booked as expense, invoice or credit note:
- * the target follows the arriving document, so a purchase never becomes an
- * invoice nor a sale an expense.
+ * The target follows the arriving document's side, so a purchase never becomes
+ * an invoice nor a sale a bill.
  */
 async function loadBooked(
   db: Db,
@@ -197,8 +196,7 @@ async function loadFillable(
 }
 
 /**
- * Decides what an arriving document is: link, review, or new. Read-only: takes
- * no lock and never submits; the caller writes. Sales match invoices or credit
+ * Read-only: takes no lock, the caller writes. Sales match invoices or credit
  * notes, never bills. Every query is scoped to orgId.
  */
 export async function reconcileDocument(

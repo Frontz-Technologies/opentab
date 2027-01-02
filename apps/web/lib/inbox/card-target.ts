@@ -11,9 +11,8 @@ export const isPurchaseKind = (kind: Kind | null): boolean =>
 const NO_TARGET: CardTarget = { documentId: null, documentKind: null };
 
 /**
- * Single source of card targets for the page and resolveFlag. A flag's own
- * target counts only inside the organisation (a broken id gives none); a flag
- * with none of its own takes what its source row now matches.
+ * Card target for page and `resolveFlag`: the flag's own, else its row's match.
+ * An own id outside the organisation gives none.
  */
 export function cardTarget(
   own: CardTarget,

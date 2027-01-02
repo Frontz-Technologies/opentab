@@ -97,10 +97,8 @@ function oneLine(
 }
 
 /**
- * The bill (or supplier credit) of a source record. Amounts stay positive, the
- * kind carries the sign. A record with a tax ID but no name names its supplier
- * by the tax ID; one with neither has no supplier, and the books refuse it
- * unless it is paid.
+ * Amounts stay positive: the kind carries the sign. With no name the tax ID
+ * names the supplier; with neither, the books refuse an unpaid record.
  */
 export function billFromRecord(
   orgId: string,

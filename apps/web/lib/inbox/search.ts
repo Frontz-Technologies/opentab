@@ -105,9 +105,8 @@ function afterCursor(
 }
 
 /**
- * Searches org documents by keyset cursor, matching a substring of folded
- * columns; case, Greek accents and final sigma ignored. Query is one escaped
- * LIKE bound parameter, never SQL text. Every branch scoped by orgId.
+ * The query is one escaped LIKE bound parameter, never SQL text. Every branch
+ * is scoped by orgId.
  */
 export async function searchDocuments(
   orgId: string,

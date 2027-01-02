@@ -115,9 +115,8 @@ export function usableFields(
 }
 
 /**
- * A wrong "not an invoice" verdict must not lose a real invoice. It needs an
- * empty or `other` reading; a half-read file is `incomplete` and stays for the
- * user. Control characters are rejected.
+ * A wrong "not an invoice" verdict would lose a real invoice, so only an empty
+ * or `other` reading gets it. A half-read file is `incomplete` and stays.
  */
 export function classifyExtraction(
   data: ExtractedExpenseData,

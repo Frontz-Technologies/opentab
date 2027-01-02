@@ -57,11 +57,7 @@ export function monthWindow(
   });
 }
 
-/**
- * Consecutive completed months, newest first, with an auto-arrived expense and
- * no missing PDF. A failing or empty month ends the streak; the month in
- * progress is skipped.
- */
+/** A failing or empty month ends the streak; the current month is skipped. */
 export function computeStreak(months: ScorecardMonth[]): number {
   let streak = 0;
   for (const m of [...months].reverse()) {
@@ -72,11 +68,7 @@ export function computeStreak(months: ScorecardMonth[]): number {
   return streak;
 }
 
-/**
- * Auto-arrived vs user-entered expense documents per month, plus open ones.
- * Reads this instance's database only; today is the user's YYYY-MM-DD date
- * (their zone).
- */
+/** `today` is YYYY-MM-DD in the user's zone. */
 export async function getScorecard(
   orgId: string,
   today: string,

@@ -28,10 +28,8 @@ export const fileCurrencyOf = (orgId: string) =>
   inOrg({ orgId }, (db) => orgCurrencyOf(db, orgId));
 
 /**
- * Stores model-read content on an unread row; booking it is a command.
- * Guarded update: a repeated or parallel call returns duplicate. Another org's
- * row, or any other source, is not_found. Throws ZodError when the reading is
- * not storable; caller sees unreadable.
+ * Stores model-read content on an unread row. The guarded update makes a repeat
+ * `duplicate`; another org's row is `not_found`.
  */
 export async function completeSourceRecord(
   orgId: string,

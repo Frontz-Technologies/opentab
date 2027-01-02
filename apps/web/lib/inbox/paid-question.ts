@@ -8,10 +8,8 @@ import type { Db } from "@opentab/db";
 import { savedPaymentDemand, savedPaymentQuote } from "./incomplete";
 
 /**
- * Whether to ask "Paid on the date of the document?": the bill came with a
- * receipt that asks for nothing, and it never had a payment (one a person
- * undid is an answer). The words of the file, when some were read. Whether
- * anything is open is the caller's to know. Null: do not ask.
+ * Asked when a receipt asks for nothing and the bill never had a payment: one a
+ * person undid is an answer. Null: do not ask.
  */
 export async function asksPaidOnDocumentDate(
   db: Db,

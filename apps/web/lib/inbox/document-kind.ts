@@ -5,11 +5,6 @@ import {
 } from "@opentab/db/schema";
 import { SOURCE_RECORD_KIND, type SourceRecordKind } from "./types";
 
-/**
- * Maps a direction and source record kind to the document kind it becomes:
- * credit notes split into supplier_credit (purchase) and credit_note (sale),
- * invoices and receipts into bill (purchase) and invoice (sale).
- */
 export function documentKindOf(
   direction: InboxItemDirection,
   sourceKind: SourceRecordKind,

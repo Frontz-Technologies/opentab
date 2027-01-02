@@ -101,22 +101,8 @@ export type CreateFromSourceResult =
 const USER_IGNORED_REASON = "user_ignored";
 
 /**
- * Books a stored, unmatched source record as a bill and links it. One that
- * cannot be booked (or has an open flag other than `closeFlagId`) is `unsupported`.
- *
- * A mailbox file nobody could read is only ever linked, with link method
- * `entered`; a new bill for it is typed in the bill form.
- *
- * A review that names an expense raises a card instead and the call says
- * `duplicate_found` or `amount_mismatch`.
- *
- * With `closeFlagId` ("Not a duplicate") the choice goes through
- * `chooseForNotDuplicate`: never a link back to `rejectedDocumentId`.
- *
- * Runs in the caller's transaction and the organisation's turn, and reads the
- * row inside it. The claim only succeeds while the row is still unmatched (an
- * unread file: still without an amount), so a double click or a parallel reader
- * save books nothing twice.
+ * Books an unmatched record in the caller's transaction and the org's turn. The
+ * claim needs it unmatched, so a double click books nothing twice.
  */
 export async function createBillFromRecord(
   tx: Db,
@@ -475,9 +461,8 @@ async function refuse(
 }
 
 /**
- * Marks an unmatched source record as ignored so it leaves the to-do list.
- * In the organisation's turn, so a sync that has read the record cannot put a
- * card on it afterwards. A second call or a stale tab changes nothing.
+ * Takes the org's turn, so a sync that has read the record cannot put a card on
+ * it afterwards. A second call changes nothing.
  */
 export async function ignoreSourceRecord(
   tx: Db,

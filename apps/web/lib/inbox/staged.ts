@@ -54,9 +54,8 @@ export async function getStagedSource(db: Db, orgId: string, id: string) {
 }
 
 /**
- * Sets read progress on an unread open row only, so late jobs cannot undo it.
- * With `from`, only matching rows change; no state counts as `pending`. Returns
- * false when it changed nothing.
+ * Writes an unread open row only, so late jobs cannot undo it. No state counts
+ * as `pending`; false when nothing changed.
  */
 export async function setReadState(
   db: Db,
@@ -84,9 +83,8 @@ export async function setReadState(
 }
 
 /**
- * Closes an unread row without an expense; the file stays. Only rows still
- * waiting: a read begun before the user typed its bill, or stored a total for
- * it (`incomplete`), must not close it.
+ * Only rows still waiting: a read begun before the user typed its bill, or
+ * stored a total for it, must not close it.
  */
 export async function ignoreStagedSource(
   db: Db,
@@ -136,9 +134,8 @@ export async function listNotInvoiceSources(db: Db, orgId: string, limit = 20) {
 }
 
 /**
- * Ids of stored unread mailbox files idle since before `before`, oldest first,
- * at most `limit`; the caller queues them. `stopped` files are listed at once:
- * the caller asks only while the mailbox is on.
+ * Unread files idle since `before`. `stopped` ones are listed at once: the
+ * caller asks only while the mailbox is on.
  */
 export async function listWaitingSources(
   db: Db,
@@ -209,10 +206,8 @@ const unsettled = (db: Db, orgId: string, before: Date) =>
   );
 
 /**
- * Takes read, saved files never linked or drafted: marks a try and returns the
- * ids for the caller to queue. Rows tried within `before` or
- * `MAX_SETTLE_TRIES` times stay open. The update
- * repeats the guards, so two sweeps cannot take the same row.
+ * Marks a try on read files never linked or drafted, up to `MAX_SETTLE_TRIES`.
+ * The update repeats the guards, so two sweeps cannot take one row.
  */
 export async function claimUnsettledSources(
   db: Db,

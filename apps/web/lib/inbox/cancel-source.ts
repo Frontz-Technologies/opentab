@@ -1,6 +1,5 @@
-// What a cancellation stated by a source does to the books: a sale issued
-// elsewhere is voided with its payments, anything else gets a card for a person.
-// Safe to repeat. Nothing is sent to the tax authority.
+// A source's cancellation voids a sale issued elsewhere, payments too; anything
+// else gets a card. Safe to repeat. Nothing is sent to the tax authority.
 
 import {
   and,

@@ -170,10 +170,8 @@ const dropOpenCards = (tx: Tx, orgId: string, rowId: string) =>
     );
 
 /**
- * What a new read of a linked record means for its bill or sale, which the
- * caller has locked. An amount is never changed here: it is asked on a card,
- * and VAT that arrived runs the bill's ordinary fill (a bill with no VAT that
- * cannot take it stays for the to-do list). Returns the card raised.
+ * An amount is never changed here: a card asks. VAT that arrived runs the
+ * ordinary fill. The caller has locked the document.
  */
 export async function followOnDocument(
   tx: Tx,

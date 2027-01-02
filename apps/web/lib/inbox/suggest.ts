@@ -11,10 +11,8 @@ import type { ResolveFlagResult } from "./flags";
 import { lockBill, type Tx } from "./link";
 
 /**
- * Raises the duplicate card for a draft just booked, in its transaction: no
- * draft without its card. source.rowId is the booked record, or null for a
- * typed bill. Skips if the record has an open card or suggestion, or either
- * bill is gone.
+ * In the draft's transaction: no draft without its card. `source.rowId` is null
+ * for a typed bill.
  */
 export async function raiseSuggestion(
   tx: Tx,

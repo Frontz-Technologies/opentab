@@ -45,9 +45,8 @@ export function savedPaymentQuote(payload: unknown): string | null {
 }
 
 /**
- * Marks an unread row incomplete, keeping usable reading fields so "Create
- * expense" starts from them. Only rows in `from` states change; false when
- * nothing changed. Takes the organisation's turn: `db` is a transaction.
+ * Keeps usable read fields so a new bill starts from them. Only rows in `from`
+ * states change. Takes the org's turn, so `db` is a transaction.
  */
 export async function saveIncompleteReading(
   db: Db,

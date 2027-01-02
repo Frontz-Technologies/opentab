@@ -5,10 +5,8 @@ import type { SourceParty } from "@/lib/contacts";
 import type { Tx } from "./link";
 
 /**
- * Source plus sha256 of the tax office UID, else the reference. Records of one
- * document share it; the unique index stops a second expense. `own` hashes the
- * record id: "Not a duplicate" cannot replay a UID sibling. At most 55 of the
- * 64 characters of `import_idempotency_key`.
+ * One key per tax office UID, so the unique index stops a second bill. `own`
+ * hashes the row id, so "Not a duplicate" replays no sibling.
  */
 export function draftKeyFor(
   row: {
@@ -81,11 +79,7 @@ const cents = (value: string) => Number(value).toFixed(2);
 export const sameMoney = (a: string | null, b: string | null) =>
   a === b || (a !== null && b !== null && cents(a) === cents(b));
 
-/**
- * True when the keyed draft has the total and currency this row would make
- * now. An older
- * try may hold 0.00 or a typed total; never adopt it.
- */
+/** An older try may hold 0.00 or a typed total: never adopt such a draft. */
 export function isDraftFor(
   draft: { total: string; currencyCode: string },
   row: { amount: string | null; currency: string | null },

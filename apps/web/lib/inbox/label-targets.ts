@@ -17,10 +17,8 @@ export interface TargetLabel {
 }
 
 /**
- * Labels of the expenses and waiting records among `targets`, in order; scoped
- * to `orgId`. An expense target is a bill or supplier credit; a supplier credit
- * shows a negative amount.
- * Foreign, gone and other targets give no entry.
+ * Labels of bills, supplier credits (negative) and waiting records, in order.
+ * Scoped to `orgId`; foreign and gone targets give no entry.
  */
 export async function labelTargets(
   orgId: string,

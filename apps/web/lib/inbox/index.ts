@@ -1,12 +1,6 @@
 /**
- * Ingests source records into inbox_item, links them to bills and
- * invoices, and raises flags. Read and link only: nothing here issues an
- * invoice or submits anything to a tax system, and there is no network access.
- * Writes of
- * one org take turns. A connector must catch each record's error so a batch
- * goes on: ZodError is permanent, skip; OrgLockTimeoutError wrote no row,
- * retry later; any other error may follow a store, so retry and expect
- * `duplicate`.
+ * Stores and links source records; never issues, submits or uses the network.
+ * Skip ZodError; retry other errors, which may answer `duplicate`.
  *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/inbox";

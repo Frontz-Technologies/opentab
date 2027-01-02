@@ -31,9 +31,8 @@ export function storedReadState(payload: unknown): StoredReadState | null {
 }
 
 /**
- * Display state of a row; null when it needs no reading: it has an amount, or
- * is not UNMATCHED. A row with no state counts as pending, starting at its
- * fetch time.
+ * Null when the row needs no reading. A row with no state counts as pending
+ * from its fetch time.
  */
 export function readStateOf(
   row: {

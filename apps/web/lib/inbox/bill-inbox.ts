@@ -254,9 +254,8 @@ async function saveLocked(
 }
 
 /**
- * The bill a person types for a file waiting in the inbox. Needs a supplier
- * (also when paid) and a total above 0; books, links and attaches at once, in
- * the organisation's turn.
+ * The bill a person types for a waiting file, in the organisation's turn. Needs
+ * a supplier, also when paid, and a total above 0.
  */
 export async function saveBillForInboxItem(
   db: Db,
@@ -407,9 +406,8 @@ export async function waitingItemOfFile(
 }
 
 /**
- * A supplier credit takes the file of a credit note that waits in the inbox:
- * the item is linked to it and leaves, in the caller's transaction. False when
- * `documentId` is no supplier credit of the organisation, or no such item waits.
+ * Gives a supplier credit the file of a waiting credit note, and links the
+ * item. False when `documentId` is no supplier credit of the org or none waits.
  */
 export async function linkWaitingCredit(
   db: Db,

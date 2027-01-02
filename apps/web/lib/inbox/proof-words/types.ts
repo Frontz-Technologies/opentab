@@ -1,8 +1,6 @@
 /**
- * The words of one language a proof quote may be made of. Written in lower case
- * without accents, several words matching in a row. A word that is in no list
- * makes the quote no proof, so only words that cannot turn a payment around
- * belong here.
+ * Lower case, no accents. A word in no list makes the quote no proof, so add
+ * only words that cannot turn a payment around.
  */
 export type ProofWords = {
   /** Say by themselves that the money was handed over. */

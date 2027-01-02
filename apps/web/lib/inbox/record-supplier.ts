@@ -52,11 +52,8 @@ export const planRecordWithoutSupplier = (
 ) => planRecord(orgId, inboxItemId, prepare, waitsForSupplier);
 
 /**
- * Books the record as a bill of the supplier the person named and links it, in
- * the caller's transaction and the organisation's turn. `supplier` finds or
- * makes the contact there too, so a refusal leaves nothing behind. A bill that
- * holds the purchase already is named instead, unless `isNew`. The books'
- * refusals throw.
+ * The supplier is found or made here, so a refusal leaves nothing behind. A
+ * bill that holds the purchase is named instead, unless `isNew`.
  */
 export async function bookRecordForSupplier(
   tx: Db,

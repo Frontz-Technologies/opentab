@@ -259,9 +259,8 @@ async function sourceExceptions(
 }
 
 /**
- * Lists org items needing attention. `period` filters expense or issue date
- * only; open flags are not. Foreign suppliers with zero VAT are never listed as
- * `expense_missing_vat`.
+ * `period` filters document dates only, not open flags. Foreign suppliers with
+ * no VAT are never `expense_missing_vat`.
  */
 export async function listExceptions(
   orgId: string,
@@ -295,9 +294,8 @@ const recordRank = sql.raw(
 );
 
 /**
- * One page of the Inbox: open flags by group, then unmatched source records,
- * newest first in each. `total` counts the whole list; a page past the end
- * shows the last one. Checks on booked expenses and invoices are not here.
+ * Open flags by group, then unmatched records, newest first. `total` counts the
+ * whole list; a page past the end shows the last one.
  */
 export async function listInbox(
   orgId: string,

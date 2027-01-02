@@ -37,10 +37,8 @@ async function lockLiveDocument(tx: Tx, orgId: string, id: string) {
 }
 
 /**
- * The lock order for writers holding a record and its linked document: the
- * document first, then the record, then any flag. The document delete and the
- * link functions follow it, so no two writers wait on each other. Returns null
- * when the document or record is not in the org.
+ * Lock order: document, record, flag. Delete and link follow it, so no two
+ * writers wait on each other. Null: one is not in the org.
  */
 export async function lockRecordAndTarget(
   tx: Tx,
@@ -108,10 +106,8 @@ export async function linkSentRecord(
 }
 
 /**
- * Links a source row to an invoice or credit note of the org; no file attached.
- * Locks the document first so `agrees` checks its current values, then claims
- * the row only while UNMATCHED; a repeat link returns "linked". "lost" when the
- * id is no live document of `kind`, or the row was ignored or linked elsewhere.
+ * Locks the document first so `agrees` sees current values, then claims the row
+ * only while UNMATCHED. A repeat link returns "linked".
  */
 export async function linkRowToSaleDocument(
   tx: Tx,
@@ -172,9 +168,8 @@ export async function linkRowToSaleDocument(
 }
 
 /**
- * Locks a bill or supplier credit of the org, its payments first: the order of
- * every bill writer and of undoing a payment, so a fill after this waits on
- * neither. Null when it is not there, not a purchase document, void or deleted.
+ * Locks the bill's payments first, as every bill writer and payment undo does,
+ * so none waits on another. Null: no live purchase of the org.
  */
 export async function lockBill(
   tx: Tx,
@@ -196,11 +191,8 @@ export async function lockBill(
 }
 
 /**
- * Links a source row to a bill or supplier credit in the same org and adds the
- * row's stored file as its `original` attachment (once). The bill is locked
- * first, the row is claimed only while UNMATCHED, and a repeat link to this
- * bill counts as linked. False when the bill is out of org, void or deleted, or
- * the row was ignored or taken.
+ * Links a row and adds its file as `original`, once. Bill locked first, row
+ * claimed only while UNMATCHED. False: no live bill, or the row was taken.
  */
 export async function linkDocumentToBill(
   tx: Tx,

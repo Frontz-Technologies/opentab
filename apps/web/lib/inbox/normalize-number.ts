@@ -19,9 +19,8 @@ export function sameNumber(a: string, b: string): boolean {
 }
 
 /**
- * Tax ID prefixes that mean this org's own country. Greece writes EL on VAT
- * numbers but GR is common, so both count. Empty when the country is unknown:
- * nothing is stripped.
+ * Tax ID prefixes of the org's own country. Greece writes EL on VAT numbers but
+ * GR is common, so both count. Unknown country: nothing is stripped.
  */
 function ownTaxIdPrefixes(countryCode: string | null | undefined): string[] {
   const code = countryCode?.trim().toUpperCase();
@@ -40,11 +39,8 @@ export function sameTaxId(a: string, b: string): boolean {
 }
 
 /**
- * Reads a tax ID the way `canonicalTaxId` does ("" when it cannot be read:
- * an empty key matches nothing), and drops the org's own
- * country prefix: for a Greek org EL 123456789, GR123456789 and 123456789 are
- * equal. A foreign prefix stays, so DE123456789 never equals 123456789.
- * tax-id-sql.ts applies the same steps in SQL; keep the two in step.
+ * Drops the org's own country prefix, never a foreign one; "" matches nothing.
+ * tax-id-sql.ts applies the same steps in SQL: keep the two in step.
  */
 export function normalizeTaxId(
   raw: string,
@@ -72,12 +68,8 @@ export function normalizeSupplierName(raw: string): string {
 }
 
 /**
- * The key by which two contact names are one name: accents, capitals and runs
- * of spaces do not count; punctuation and legal suffixes do. Only the marks
- * U+0300 to U+036F go. Vowel signs of Indic scripts stay, but й is и, ї is і
- * and ё is е. Upper
- * case after lower case settles the final sigma, ß and dotless i. Not the
- * assistant's search (`foldSearchText`), which finds words inside a name.
+ * Accents go, only U+0300 to U+036F: Indic vowel signs stay. Upper after lower
+ * case settles final sigma, ß and dotless i. Not the search's `foldSearchText`.
  */
 export function contactNameKey(name: string): string {
   return name

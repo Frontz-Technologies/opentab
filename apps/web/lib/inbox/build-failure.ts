@@ -19,9 +19,8 @@ const known = (code: string): code is InboxBuildFailure =>
   (INBOX_BUILD_FAILURE_CODES as readonly string[]).includes(code);
 
 /**
- * Writes the code of `err` on the row of `source` and `mark` (null for a code
- * the inbox does not explain). Never throws: the sync and its first error
- * matter more than this note.
+ * Never throws: the sync and its first error matter more than this note. A null
+ * code is one the inbox does not explain.
  */
 export async function noteBuildFailure(
   db: Db,
