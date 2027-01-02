@@ -9,13 +9,15 @@ export class QueryError extends Error {
 }
 
 // Server texts of these classes name tables and constraints, never a value.
-const NAMES_ONLY = /^(23|42|E[A-Z]|CONNECT)/;
+// Node's `ERR_*` texts can quote a value.
+const NAMES_ONLY = /^(23|42|E(?!RR_)[A-Z]|CONNECT)/;
 
 type Source = {
   query?: unknown;
   severity?: unknown;
   code?: unknown;
   message?: string;
+  name?: string;
   constraint?: string;
   constraint_name?: string;
   column?: string;
@@ -37,12 +39,12 @@ const summaryOf = (...parts: (string | undefined)[]) => {
   return known ? `Failed query (${known})` : "Failed query";
 };
 
-/** Cuts a string that is a failed query's message: it holds the statement and values. */
+/** Cuts a failed query's message out of a string: it holds the statement and values. */
 export function cutFailedQuery(text: string): string {
-  // `String(err)` puts the error's name in front.
-  return /^(Error: )?Failed query: /.test(text)
-    ? summaryOf(operationOf(text.split("\nparams:")[0]))
-    : text;
+  const at = text.indexOf("Failed query: ");
+  if (at < 0) return text;
+  const operation = operationOf(text.slice(at).split("\nparams:")[0]);
+  return text.slice(0, at) + summaryOf(operation);
 }
 
 /** A database error as a `QueryError`; anything else is returned as it is. */
@@ -61,19 +63,16 @@ export function toQueryError(err: unknown): unknown {
   const column = source.column_name ?? source.column;
   const operation =
     typeof outer.query === "string" ? operationOf(outer.query) : undefined;
-  const summary = summaryOf(operation, code, constraint);
+  const missing = code === "23502" ? column : undefined;
+  const summary = summaryOf(operation, code, constraint ?? missing);
 
-  // Readers of the driver error keep their shape: `cause.code`, `cause.constraint_name`.
-  const cause = new Error(
-    code && NAMES_ONLY.test(code) ? source.message : summary,
-  );
+  // Readers of the driver error keep their shape: `cause.code`, `cause.constraint`.
   const fields = { code, constraint, column };
-  Object.assign(
-    cause,
+  const cause = Object.assign(
+    new Error(code && NAMES_ONLY.test(code) ? source.message : summary),
     fields,
-    source.constraint_name && { constraint_name: source.constraint_name },
-    source.column_name && { column_name: source.column_name },
   );
+  if (!code && source.name) cause.name = source.name;
   const clean = Object.assign(new QueryError(summary, { cause }), {
     name: "QueryError",
     operation,

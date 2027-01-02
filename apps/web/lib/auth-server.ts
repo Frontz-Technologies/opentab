@@ -4,7 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
-import { toQueryError } from "@opentab/db/query-error";
+import { cleanQueryErrors } from "@opentab/db/query-error";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
@@ -22,6 +22,25 @@ import {
 } from "./demo";
 
 const log = createLogger("auth");
+
+/** What the adapter and its transactions throw is a `QueryError`. */
+function cleanAdapter<T extends object>(adapter: T): T {
+  const entries = Object.entries(adapter).map(([name, value]) => [
+    name,
+    typeof value !== "function"
+      ? value
+      : (...args: unknown[]) => {
+          if (name === "transaction") {
+            const run = args[0] as (trx: object) => Promise<unknown>;
+            args = [(trx: object) => run(cleanAdapter(trx))];
+          }
+          return cleanQueryErrors(async () => value(...args));
+        },
+  ]);
+  return Object.fromEntries(entries) as T;
+}
+
+const adapterFor = drizzleAdapter(db, { provider: "pg", schema });
 
 function readTrustedProxies(value: string | undefined): string[] {
   if (!value?.trim()) return [];
@@ -63,18 +82,6 @@ const mcpDisabledPaths: string[] =
   "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
 
 export const auth = betterAuth({
-  // Its default prints error objects, a failed query's values included.
-  logger: {
-    log: (level, message, ...args) => {
-      const parts = [message, ...args].map((part) => {
-        const seen = toQueryError(part);
-        return seen instanceof Error ? seen.message : String(seen);
-      });
-      log[level]("better-auth", {
-        errorMessage: parts.join(" "),
-      });
-    },
-  },
   // APP_URL is set at container runtime and is also used for reset links
   // created by the owner provisioning command, which has no HTTP request.
   baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
@@ -104,10 +111,8 @@ export const auth = betterAuth({
     }),
     customRules: { "/sign-out": false },
   },
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema,
-  }),
+  database: (options: Parameters<typeof adapterFor>[0]) =>
+    cleanAdapter(adapterFor(options)),
   emailAndPassword: {
     enabled: true,
     revokeSessionsOnPasswordReset: true,
@@ -115,8 +120,11 @@ export const auth = betterAuth({
       // No mail for the shared demo account, on or off: nobody owns its inbox.
       // A closed one is refused too, marked or not.
       if (
-        (await isDemoUser(user.id, db)) ||
-        (await isDemoUserClosed(user.id, db))
+        await cleanQueryErrors(
+          async () =>
+            (await isDemoUser(user.id, db)) ||
+            (await isDemoUserClosed(user.id, db)),
+        )
       ) {
         return;
       }
@@ -168,7 +176,11 @@ If you didn't request this, you can safely ignore this email.`,
     session: {
       create: {
         before: async (newSession) => {
-          if (await isDemoUserClosed(newSession.userId, db)) {
+          if (
+            await cleanQueryErrors(() =>
+              isDemoUserClosed(newSession.userId, db),
+            )
+          ) {
             throw new APIError("FORBIDDEN", {
               message: "The demo account works only while the demo is on.",
             });
@@ -214,7 +226,9 @@ If you didn't request this, you can safely ignore this email.`,
             // Runs after the user row commits. Without an organisation the
             // account is unusable and a retry says the user exists, so remove
             // the user.
-            await db.delete(schema.users).where(eq(schema.users.id, user.id));
+            await cleanQueryErrors(async () =>
+              db.delete(schema.users).where(eq(schema.users.id, user.id)),
+            );
             throw error;
           }
         },

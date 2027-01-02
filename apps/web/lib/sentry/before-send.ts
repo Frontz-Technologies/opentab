@@ -37,18 +37,19 @@ function scrubBreadcrumb(crumb: Breadcrumb): void {
   }
 }
 
-/** A database error in the cause chain loses its statement and values. */
-function cleanDatabaseErrors(event: ErrorEvent, thrown: unknown): void {
-  let err = thrown;
-  for (let depth = 0; depth < 5 && err instanceof Error; depth++) {
-    const clean = toQueryError(err);
-    if (clean !== err) {
-      const raw = [err.message, (err.cause as Error | undefined)?.message];
-      for (const value of event.exception?.values ?? []) {
-        if (raw.includes(value.value)) value.value = (clean as Error).message;
-      }
+/** A database error, as a cause or in a list, loses its statement and values. */
+function cleanDatabaseErrors(event: ErrorEvent, err: unknown, depth = 0): void {
+  if (!(err instanceof Error) || depth > 5) return;
+  const clean = toQueryError(err);
+  if (clean !== err) {
+    const raw = [err.message, (err.cause as Error | undefined)?.message];
+    for (const value of event.exception?.values ?? []) {
+      if (raw.includes(value.value)) value.value = (clean as Error).message;
     }
-    err = err.cause;
+  }
+  const listed = (err as Partial<AggregateError>).errors ?? [];
+  for (const next of [err.cause, ...listed]) {
+    cleanDatabaseErrors(event, next, depth + 1);
   }
 }
 

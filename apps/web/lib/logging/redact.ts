@@ -25,7 +25,10 @@ const REDACTED_KEYS = new Set([
 
 function walk(value: unknown): unknown {
   if (typeof value === "string") return cutFailedQuery(value);
-  if (value instanceof Error) value = toQueryError(value);
+  // An error is logged by its message: a query's has SQLSTATE and constraint.
+  if (value instanceof Error) {
+    return cutFailedQuery((toQueryError(value) as Error).message);
+  }
   if (Array.isArray(value)) return value.map(walk);
   if (value && typeof value === "object") {
     return redactLocal(value as Record<string, unknown>);
