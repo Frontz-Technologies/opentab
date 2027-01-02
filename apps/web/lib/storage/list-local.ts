@@ -9,7 +9,10 @@ export interface LocalFileInfo {
   mtimeMs: number;
 }
 
-/** Returns [] on S3. Sweeps temp files a killed `putFileStream` leaves. */
+/**
+ * Returns [] on S3. Its caller sweeps temp files that a killed `putFileStream`
+ * leaves.
+ */
 export async function listLocalFiles(dirKey: string): Promise<LocalFileInfo[]> {
   if (process.env.S3_ENDPOINT) return [];
   const dir = resolveLocalPath(dirKey);

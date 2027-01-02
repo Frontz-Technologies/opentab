@@ -41,7 +41,7 @@ function isPdfAnchor(url: URL, type: string): boolean {
 
 /**
  * A password field means login. Only same-origin https PDF anchors count; of
- * several, the one naming the MARK or number, else none.
+ * several, the one naming the MARK or number, else the page is `ambiguous`.
  */
 export function findPdfLink(
   html: Buffer,

@@ -37,8 +37,8 @@ function invalidGrant(): APIError {
 }
 
 /**
- * A refresh token is valid only while a consent not newer than it exists,
- * whatever removed the consent.
+ * A refresh token is valid only while the user's consent exists and is not
+ * newer than the token, whatever removed the consent.
  */
 export async function refuseRefreshWithoutConsent(
   ctx: HookContext,

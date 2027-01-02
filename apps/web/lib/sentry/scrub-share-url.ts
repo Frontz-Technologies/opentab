@@ -15,8 +15,8 @@ interface ScrubbableEvent {
 }
 
 /**
- * Share tokens never reach Sentry, which attaches request body, cookies and
- * headers to errors.
+ * Share tokens never reach Sentry. It attaches the request to errors, so a
+ * share request also loses its body (the password), cookies and referer.
  */
 export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
   const request = event.request;

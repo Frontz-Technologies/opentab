@@ -51,7 +51,7 @@ async function demoAddressIsRealPerson(): Promise<boolean> {
 
 /**
  * The server's user mark decides, not the org's `isDemo` or the address. An
- * unmarked user at the demo address is refused until checked.
+ * unmarked user at the demo address is refused until found to be a real person.
  */
 export async function isDemoAccountClosed(
   user: { isDemo?: boolean | null; email?: string | null } | null | undefined,
