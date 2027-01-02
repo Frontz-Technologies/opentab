@@ -327,7 +327,10 @@ describe("settleSale: invoices", () => {
     const ignore = { ...builders, ignoreIfUnmatched: "sync_old" } as never;
     expect(await settle(row, ignore)).toMatchObject({ kind: "ignored" });
     const inv = await seedInvoice(db(), orgId);
-    const again = await saleRow(db(), orgId);
+    // Cancelled itself: it does not hold the invoice for another record.
+    const again = await saleRow(db(), orgId, {
+      rawPayloadJson: { cancelledByMark: "400000000000901" },
+    });
     expect(await settle(again, ignore)).toMatchObject({
       kind: "linked",
       documentId: inv.id,
@@ -335,6 +338,15 @@ describe("settleSale: invoices", () => {
     const other = await saleRow(db(), orgId, { amount: "130.00" });
     expect(await settle(other, ignore)).toMatchObject({ kind: "flagged" });
     expect((await rowOf(other.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+  });
+
+  it("SS-8b ignores another value once another record holds the invoice", async () => {
+    const inv = await seedInvoice(db(), orgId);
+    await saleRow(db(), orgId, { documentId: inv.id });
+    const replaced = await saleRow(db(), orgId, { amount: "130.00" });
+    const ignore = { ...builders, ignoreIfUnmatched: "sync_old" } as never;
+    expect(await settle(replaced, ignore)).toMatchObject({ kind: "ignored" });
+    expect(await flags()).toEqual([]);
   });
 
   it("SS-9 a record in another currency stays unmatched, or is flagged for a currency difference", async () => {

@@ -67,13 +67,14 @@ export async function completeUnfinished(
   counts: SyncCounts,
   direction: MydataDirection = "received",
   batch = REPAIR_BATCH,
+  skip: ReadonlySet<string> = new Set(),
 ): Promise<MydataCursor> {
   const received = direction === "received";
   const rows = await inOrg({ orgId }, (db) =>
     db
       .select()
       .from(inboxItems)
-      .where(repairableRows(orgId, direction, cursor))
+      .where(repairableRows(orgId, direction, cursor, skip))
       .orderBy(asc(inboxItems.createdAt))
       .limit(batch),
   );

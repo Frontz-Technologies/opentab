@@ -323,6 +323,7 @@ describe("runMydataSync", () => {
       startDate: `${YEAR}-01-01`,
       dryRun: false,
       records: records(orgId),
+      tried: new Set<string>(),
       counts: emptyCounts(),
     };
     await dispatchInvoice(ctx, inv(7, { type: "5.1" }));
@@ -505,7 +506,7 @@ describe("runMydataSync", () => {
     expect(row.documentId).toBe(exp.id);
   });
 
-  it("AC-8: a cancellation that reaches a stored row before its expense exists is applied once the expense is built", async () => {
+  it("AC-8: a stored row cancelled before its expense exists is never built", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
@@ -526,8 +527,9 @@ describe("runMydataSync", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, orgId));
-    expect(flags).toHaveLength(1);
-    expect(await expenseRows()).toHaveLength(1);
+    expect(flags).toHaveLength(0);
+    expect(await expenseRows()).toHaveLength(0);
+    expect((await rows())[0].ignoreReason).toBe("cancelled_in_source");
   });
 
   describe("AC-8: a cancellation of a stored row that no expense will be built for", () => {
@@ -618,6 +620,7 @@ describe("runMydataSync", () => {
       startDate: `${YEAR}-01-01`,
       dryRun: false,
       records: records(orgId),
+      tried: new Set<string>(),
       counts: emptyCounts(),
     });
 

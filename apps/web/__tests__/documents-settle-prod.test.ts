@@ -119,6 +119,7 @@ describe("settling a stored purchase row, production paths", () => {
     startDate: "2026-01-01",
     dryRun: false,
     records: records(orgId),
+    tried: new Set<string>(),
     counts: emptyCounts(),
   });
   const cursor = () => emptyCursor("2026-01-01", "production", "acct");

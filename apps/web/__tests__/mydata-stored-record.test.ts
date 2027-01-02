@@ -197,6 +197,7 @@ const context = () => ({
   startDate: "2026-01-01",
   dryRun: false,
   records: records(orgId),
+  tried: new Set<string>(),
   counts: emptyCounts(),
 });
 /** A cancellation event alone: no repair step runs before it. */

@@ -6,6 +6,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { candidatesOf, createFlag } from "./create-flag";
+import { wasReplaced } from "./cancel-source";
 import { reviewValues, saleAgrees } from "./decide";
 import { identityOfRow } from "./identity";
 import { identityOfSale, type SaleFields } from "./identity-sale";
@@ -151,6 +152,11 @@ export async function settleSaleIn(
   const identity = identityOfRow(row);
   const decision = await reconcileDocument(db, orgId, identity);
   if (decision.kind === "review") {
+    const { ignoreIfUnmatched } = options;
+    if (ignoreIfUnmatched && (await wasReplaced(db, orgId, row.id, decision))) {
+      await ignoreStillUnmatched(db, orgId, row.id, ignoreIfUnmatched);
+      return { kind: "ignored", inboxItemId: row.id };
+    }
     return raiseSaleFlag(db, orgId, row, decision);
   }
   const linked =

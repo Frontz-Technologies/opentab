@@ -78,6 +78,7 @@ const ctx = (org = orgId) => ({
   startDate: "2000-01-01",
   dryRun: false,
   records: records(org),
+  tried: new Set<string>(),
   counts: emptyCounts(),
 });
 const sale = (spec: InvoiceSpec = {}) =>

@@ -298,6 +298,7 @@ describe("a cancellation reaching a parked credit note", () => {
         startDate: "2000-01-01",
         dryRun: false,
         records: records(orgId),
+        tried: new Set<string>(),
         counts: emptyCounts(),
       },
       {
@@ -344,6 +345,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
           startDate: "2000-01-01",
           dryRun: false,
           records: records(orgId),
+          tried: new Set<string>(),
           counts: emptyCounts(),
         },
         {

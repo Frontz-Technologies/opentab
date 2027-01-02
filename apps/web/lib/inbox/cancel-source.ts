@@ -38,7 +38,9 @@ import {
   lockPayments,
   voidPayment,
 } from "@/lib/books";
+import { valuesDiffer } from "./decide";
 import { takeOrgTurn, OrgLockTimeoutError } from "./lock";
+import type { Decision } from "./reconcile-types";
 import { settleableRows } from "./settleable";
 
 /**
@@ -176,6 +178,48 @@ async function sharesAPayment(db: Db, orgId: string, ids: string[]) {
   });
 }
 
+/** Whether another tax office record, not cancelled, holds the document. */
+async function hasLiveRecord(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  exceptRowId: string,
+): Promise<boolean> {
+  const [live] = await db
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.documentId, documentId),
+        ne(inboxItems.id, exceptRowId),
+        inArray(inboxItems.source, [
+          INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+          INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
+        ]),
+        isNull(CANCEL_IN_PAYLOAD),
+      ),
+    )
+    .limit(1);
+  return !!live;
+}
+
+/** A cancelled record that differs from a document a live record holds: nothing to ask. */
+export async function wasReplaced(
+  db: Db,
+  orgId: string,
+  rowId: string,
+  decision: Decision,
+): Promise<boolean> {
+  if (decision.kind !== "review" || !valuesDiffer(decision)) return false;
+  const [target] = decision.candidates;
+  return (
+    !!target &&
+    target.type !== "source" &&
+    hasLiveRecord(db, orgId, target.id, rowId)
+  );
+}
+
 /**
  * Runs in the caller's transaction. The payment rows lock before the document,
  * the order a person's void of a payment takes, so the two cannot deadlock.
@@ -204,23 +248,9 @@ async function cancelSaleDocument(
   if (doc.status === "void") return "already";
   if (doc.issuer !== "external" || !sale) return "person";
   // Issued again under the same number: the copy still live is the sale.
-  const [live] = await tx
-    .select({ id: inboxItems.id })
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.documentId, documentId),
-        ne(inboxItems.id, inboxItemId),
-        inArray(inboxItems.source, [
-          INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
-          INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-        ]),
-        isNull(CANCEL_IN_PAYLOAD),
-      ),
-    )
-    .limit(1);
-  if (live) return "replaced";
+  if (await hasLiveRecord(tx, orgId, documentId, inboxItemId)) {
+    return "replaced";
+  }
   // Read again under the document's lock: a payment recorded meanwhile counts.
   const active = await activePayments(tx, orgId, documentId);
   if (

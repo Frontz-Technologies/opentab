@@ -83,6 +83,7 @@ describe("a source row linked to a credit note", () => {
         startDate: "2026-01-01",
         dryRun: false,
         records: records(org.id),
+        tried: new Set<string>(),
         counts,
       },
       { invoiceMark: "400000000099999", cancellationMark: "400000000099998" },

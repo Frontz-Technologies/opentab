@@ -23,6 +23,8 @@ import {
 } from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
+import { wasReplaced } from "./cancel-source";
+import { valuesDiffer } from "./decide";
 import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
@@ -71,10 +73,8 @@ export function reviewFlagOf(decision: Review): {
 } | null {
   const target = firstPurchase(decision.candidates);
   if (!target) return null;
-  const differs =
-    decision.reason === "values_differ" || decision.reason === "source_differs";
   return {
-    kind: differs
+    kind: valuesDiffer(decision)
       ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
       : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
     target,
@@ -135,8 +135,13 @@ async function flagDecision(
   orgId: string,
   row: InboxItem,
   decision: Decision,
+  { ignoreIfUnmatched }: IngestOptions,
 ): Promise<IngestOutcome | null> {
   if (decision.kind === "review") {
+    if (ignoreIfUnmatched && (await wasReplaced(db, orgId, row.id, decision))) {
+      await ignoreStillUnmatched(db, orgId, row.id, ignoreIfUnmatched);
+      return { kind: "ignored", inboxItemId: row.id };
+    }
     const flag = reviewFlagOf(decision);
     if (!flag) return null;
     const id = await createFlag(db, orgId, flag.kind, flag.target, {
@@ -281,7 +286,7 @@ export async function settlePurchaseIn(
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
-  const card = await flagDecision(db, orgId, row, decision);
+  const card = await flagDecision(db, orgId, row, decision, options);
   if (card) return card;
 
   // A review that names only waiting records books this one as new.

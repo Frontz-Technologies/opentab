@@ -12,13 +12,14 @@ function gaveUpMarks(cursor: MydataCursor): string[] {
   return Object.keys(cursor.attempts).filter((m) => isExhausted(cursor, m));
 }
 
-/** Rows a sync still has to settle: settleable, and not a failed MARK. */
+/** Rows a sync still has to settle: settleable, and not a failed or skipped MARK. */
 export function repairableRows(
   orgId: string,
   direction: MydataDirection,
   cursor: MydataCursor,
+  skip: ReadonlySet<string> = new Set(),
 ): SQL {
-  const gaveUp = gaveUpMarks(cursor);
+  const left = [...gaveUpMarks(cursor), ...skip];
   return and(
     settleableRows(orgId),
     eq(
@@ -27,6 +28,6 @@ export function repairableRows(
         ? INBOX_ITEM_SOURCE.MYDATA_RECEIVED
         : INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
     ),
-    gaveUp.length > 0 ? notInArray(inboxItems.externalRef, gaveUp) : undefined,
+    left.length > 0 ? notInArray(inboxItems.externalRef, left) : undefined,
   ) as SQL;
 }
