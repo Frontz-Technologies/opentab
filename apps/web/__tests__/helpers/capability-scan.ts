@@ -370,7 +370,7 @@ export function queueProblems(
 
 /** What background code may take of `BOOK_MODULE`; the rest writes. */
 const HARMLESS = new Set(
-  `BOOKED_KINDS cancelPending settleableRows COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
+  `BOOKED_KINDS CANCEL_IN_PAYLOAD cancelPending decidingCard settleableRows COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
   PeriodClosedError OrgLockTimeoutError Money assertPeriodOpen closedPeriodsOn computeDocument
   contentOf creditedAmount defaultDueDate firstNonPositiveQuantity
