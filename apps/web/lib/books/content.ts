@@ -26,7 +26,6 @@ import {
 export type TaxContent = TaxInput & {
   exemptionReasonCode?: string | null;
   exemptionReasonText?: string | null;
-  taxRateId?: string | null;
 };
 export type LineContent = {
   name: string;
@@ -197,7 +196,6 @@ export async function writeContent(
         amount: t.amount,
         exemptionReasonCode: extras?.exemptionReasonCode ?? null,
         exemptionReasonText: extras?.exemptionReasonText ?? null,
-        taxRateId: extras?.taxRateId ?? null,
       };
     }),
   );

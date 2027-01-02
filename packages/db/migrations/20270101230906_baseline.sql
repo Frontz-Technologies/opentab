@@ -267,7 +267,6 @@ CREATE TABLE "document_line_tax" (
 	"amount" numeric(15, 2) NOT NULL,
 	"exemption_reason_code" varchar(30),
 	"exemption_reason_text" text,
-	"tax_rate_id" uuid,
 	CONSTRAINT "document_line_tax_type_valid" CHECK ("document_line_tax"."tax_type" in ('vat','withholding','stamp_duty','fee','other')),
 	CONSTRAINT "document_line_tax_amount_nonneg" CHECK ("document_line_tax"."amount" >= 0),
 	CONSTRAINT "document_line_tax_finite" CHECK ("document_line_tax"."rate" <> 'NaN' AND "document_line_tax"."base_amount" <> 'NaN' AND "document_line_tax"."amount" <> 'NaN'),
@@ -863,24 +862,6 @@ CREATE TABLE "session" (
 	CONSTRAINT "session_token_unique" UNIQUE("token")
 );
 --> statement-breakpoint
-CREATE TABLE "tax_rate" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"country_code" char(2) NOT NULL,
-	"tax_type" text NOT NULL,
-	"category_code" varchar(10) NOT NULL,
-	"rate" numeric(7, 4),
-	"valid_from" date NOT NULL,
-	"valid_to" date,
-	"source_url" text NOT NULL,
-	"reviewed_on" date NOT NULL,
-	"label_key" varchar(60) NOT NULL,
-	CONSTRAINT "tax_rate_unique_idx" UNIQUE NULLS NOT DISTINCT("country_code","tax_type","category_code","rate","valid_from"),
-	CONSTRAINT "tax_rate_finite" CHECK ("tax_rate"."rate" <> 'NaN'),
-	CONSTRAINT "tax_rate_type_valid" CHECK ("tax_rate"."tax_type" in ('vat','withholding','stamp_duty','fee','other')),
-	CONSTRAINT "tax_rate_valid_range" CHECK ("tax_rate"."valid_to" is null or "tax_rate"."valid_to" >= "tax_rate"."valid_from"),
-	CONSTRAINT "tax_rate_rate_range" CHECK ("tax_rate"."rate" is null or "tax_rate"."rate" >= 0)
-);
---> statement-breakpoint
 CREATE TABLE "user" (
 	"id" text PRIMARY KEY NOT NULL,
 	"email" varchar(255) NOT NULL,
@@ -943,7 +924,6 @@ ALTER TABLE "document_flag" ADD CONSTRAINT "document_flag_inbox_item_fk" FOREIGN
 ALTER TABLE "document_flag" ADD CONSTRAINT "document_flag_document_fk" FOREIGN KEY ("org_id","document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_flag" ADD CONSTRAINT "document_flag_related_document_fk" FOREIGN KEY ("org_id","related_document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_tax_rate_id_tax_rate_id_fk" FOREIGN KEY ("tax_rate_id") REFERENCES "public"."tax_rate"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_line_fk" FOREIGN KEY ("org_id","document_id","line_id") REFERENCES "public"."document_line"("org_id","document_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line" ADD CONSTRAINT "document_line_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line" ADD CONSTRAINT "document_line_document_fk" FOREIGN KEY ("org_id","document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1025,7 +1005,6 @@ CREATE INDEX "document_flag_org_status_idx" ON "document_flag" USING btree ("org
 CREATE UNIQUE INDEX "document_flag_open_kind_idx" ON "document_flag" USING btree ("org_id","inbox_item_id","kind") WHERE "document_flag"."status" = 'open';--> statement-breakpoint
 CREATE INDEX "document_line_tax_line_idx" ON "document_line_tax" USING btree ("org_id","document_id","line_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_line_tax_one_vat_idx" ON "document_line_tax" USING btree ("line_id") WHERE "document_line_tax"."tax_type" = 'vat';--> statement-breakpoint
-CREATE INDEX "document_line_tax_rate_idx" ON "document_line_tax" USING btree ("tax_rate_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_line_position_idx" ON "document_line" USING btree ("document_id","position");--> statement-breakpoint
 CREATE INDEX "document_line_org_product_idx" ON "document_line" USING btree ("org_id","product_id") WHERE "document_line"."product_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "document_link_unique_idx" ON "document_link" USING btree ("from_document_id","to_document_id","type");--> statement-breakpoint
@@ -1150,15 +1129,4 @@ INSERT INTO "expense_group" ("code", "name_en", "name_es", "name_el", "name_de",
 	('salaries', 'Salaries', 'Salarios', 'Μισθοί', 'Gehälter', 17, 'operating_expense'),
 	('employee_benefits', 'Employee Benefits', 'Beneficios para empleados', 'Παροχές εργαζομένων', 'Mitarbeiter-Leistungen', 18, 'operating_expense'),
 	('repairs_maintenance', 'Repairs & Maintenance', 'Reparaciones y mantenimiento', 'Επισκευή & συντήρηση', 'Reparatur & Wartung', 19, 'operating_expense'),
-	('purchases', 'Purchases & Inventory', 'Compras e inventario', 'Αγορές & απόθεμα', 'Einkäufe & Lager', 20, 'purchase');--> statement-breakpoint
--- Greek VAT rates in force now, as the Greek provider lists them (packages/country-gr vat.json).
--- A test compares both. Each row names a source for its rate and a start date from the law; the zero row is category E,
--- never Z: Z forbids an exemption reason (BR-Z-10) and Greek 0 % is an exemption.
--- The zero row starts on 2000-11-07, the day Law 2859/2000 (the VAT Code) took
--- effect; its source URL is the myDATA document that names the category.
--- Intra-EU supply is K, export G, outside the scope O; none of them is E.
-INSERT INTO "tax_rate" ("country_code", "tax_type", "category_code", "rate", "valid_from", "source_url", "reviewed_on", "label_key") VALUES
-  ('GR', 'vat', 'S', 24, '2016-06-01', 'https://www.e-nomothesia.gr/kat-oikonomia/nomos-4389-2016-phek-94a-27-5-2016.html', '2026-12-24', 'tax.vat.standard'),
-  ('GR', 'vat', 'S', 13, '2011-01-01', 'https://www.taxheaven.gr/circulars/11755/pol-1003-3-1-2011', '2026-12-24', 'tax.vat.reduced'),
-  ('GR', 'vat', 'S', 6, '2015-07-20', 'https://www.lawspot.gr/nomothesia/n-4334-2015/arthro-1-nomos-4334-2015-forologika-metra/', '2026-12-24', 'tax.vat.super_reduced'),
-  ('GR', 'vat', 'E', 0, '2000-11-07', 'https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf', '2026-12-24', 'tax.vat.exempt');
+	('purchases', 'Purchases & Inventory', 'Compras e inventario', 'Αγορές & απόθεμα', 'Einkäufe & Lager', 20, 'purchase');

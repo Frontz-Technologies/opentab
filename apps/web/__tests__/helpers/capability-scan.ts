@@ -391,7 +391,7 @@ const BOOK_TABLES = new Set(
   `contactIdentifiers contacts countryIntegrationSubmissions documentAttachments documentFlags
   documentLineTaxes documentLines documentLinks documentSeries documents
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
-  payments products taxRates`.split(/\s+/),
+  payments products`.split(/\s+/),
 );
 // The `client` parts are pure: client-graph.repo.test.ts keeps the database out.
 const BOOK_MODULE =
