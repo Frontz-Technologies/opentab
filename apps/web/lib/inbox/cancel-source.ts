@@ -51,7 +51,7 @@ type SaleOutcome = "voided" | "already" | "person" | "waiting" | "gone";
 const log = createLogger("inbox-cancel-source");
 
 /** The cancellation the tax office stated for a record, as its row keeps it. */
-export const CANCEL_IN_PAYLOAD = sql<
+const CANCEL_IN_PAYLOAD = sql<
   string | null
 >`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`;
 

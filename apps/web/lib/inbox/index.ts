@@ -23,12 +23,7 @@ export {
   type Pricing,
 } from "./settle";
 export { noteBuildFailure } from "./build-failure";
-export {
-  cancelInTurn,
-  cancelPending,
-  flagCancelled,
-  type Cancelled,
-} from "./cancel-source";
+export { cancelInTurn, cancelPending, flagCancelled } from "./cancel-source";
 export type { IngestOptions } from "./ingest";
 export { correctInTurn, type RefreshRecord } from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";
