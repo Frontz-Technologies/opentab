@@ -5,7 +5,9 @@
       "ignore": [
         "scripts/backup-qa/**",
         "scripts/stack-qa/**",
-        "e2e/eslint.config.mjs"
+        "e2e/eslint.config.mjs",
+        "scripts/eslint.config.mjs",
+        "packages/eslint.config.mjs"
       ]
     },
     "apps/web": {
