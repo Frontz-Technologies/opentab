@@ -1,6 +1,7 @@
 // Fails at boot on bad secrets. The key check is copied: node:crypto breaks the
 // edge bundle. OTel exports nothing, and Sentry must not add a second provider.
 
+import { toQueryError } from "@opentab/db/query-error";
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
 import { sentryInitOptions } from "./lib/sentry";
@@ -49,8 +50,6 @@ export async function register() {
       await import("./lib/logging/inbound-trace");
     stripInboundTraceHeaders();
 
-    const { createLogger } = await import("./lib/logging");
-    const log = createLogger("demo");
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {
       console.info(
         '[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will ' +
@@ -66,7 +65,10 @@ export async function register() {
           );
         }
       } catch (error) {
-        log.error("could not check the demo address", { error: String(error) });
+        console.error(
+          "[demo] could not check the demo address",
+          toQueryError(error),
+        );
       }
     } else {
       // A cookie or token of the demo account from an earlier run ends here.
@@ -75,9 +77,10 @@ export async function register() {
         const { auth } = await import("./lib/auth-server");
         await closeDemoAccount(await auth.$context);
       } catch (error) {
-        log.error("could not end the demo account's sessions", {
-          error: String(error),
-        });
+        console.error(
+          "[demo] could not end the demo account's sessions",
+          toQueryError(error),
+        );
       }
     }
   }

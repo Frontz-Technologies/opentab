@@ -39,7 +39,8 @@ const summaryOf = (...parts: (string | undefined)[]) => {
 
 /** Cuts a string that is a failed query's message: it holds the statement and values. */
 export function cutFailedQuery(text: string): string {
-  return text.startsWith("Failed query: ")
+  // `String(err)` puts the error's name in front.
+  return /^(Error: )?Failed query: /.test(text)
     ? summaryOf(operationOf(text.split("\nparams:")[0]))
     : text;
 }

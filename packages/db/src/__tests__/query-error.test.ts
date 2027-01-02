@@ -37,6 +37,9 @@ describe("toQueryError", () => {
     expect(
       cutFailedQuery('Failed query: update "contact" set $1\nparams: Acme'),
     ).toBe("Failed query (update contact)");
+    expect(cutFailedQuery("Error: Failed query: select 1\nparams: Acme")).toBe(
+      "Failed query",
+    );
     expect(cutFailedQuery("Acme")).toBe("Acme");
   });
 });
