@@ -282,9 +282,8 @@ function checkedMark(a: ApplyArgs, prepared: Prepared): string {
 }
 
 /**
- * Inside the caller's transaction: locks the document and the attempt, judges
- * the answer and writes it. A lookup that found the document wins over "it is
- * not there"; a MARK is confirmed only by a lookup, else it stays stated.
+ * Locks document and attempt first. A lookup that found it wins over "not
+ * there"; a MARK is confirmed only by a lookup, else stays stated.
  */
 export async function applyResolution(
   tx: Db,

@@ -64,9 +64,8 @@ export function sentIssuerOf(
 }
 
 /**
- * The lookup as the send was made: with the tax ID that was sent. "Not found"
- * holds only under the same tax ID and account; else, and for an attempt that
- * stored nothing, it is unknown. "Found" always counts.
+ * "Not found" holds only under the tax ID and account that sent, else it is
+ * unknown. "Found" always counts.
  */
 export async function findSentAs(
   integration: Integration,
@@ -126,12 +125,8 @@ type RetryGate =
   | { action: "refuse"; result: SubmitInvoiceResult };
 
 /**
- * Decides how a (re)send starts from the latest non-preflight attempt, inside
- * the transaction that holds the document lock: two sends at once cannot both
- * read "no attempt". Unclear = failed with no clear answer, or pending over 15
- * minutes. With a lookup (`canCheck`) one update claims the unclear attempt for
- * a check; without one it is refused, as is a send still running. A confirmed
- * attempt is never sent again.
+ * Under the document lock, so two sends cannot both read "no attempt". One
+ * update claims an unclear attempt; a confirmed one is never sent again.
  */
 export async function gateRetry(
   tx: Db,
@@ -230,9 +225,8 @@ type CheckOutcome =
   | { outcome: "taken" };
 
 /**
- * Asks the integration if the claimed attempt already reached the authority.
- * Found: CONFIRMED, no send. Not found: stays claimed. Unknown: back to failed
- * (still unclear), no send.
+ * Found: CONFIRMED, no send. Not found: stays claimed. Unknown: back to failed,
+ * no send.
  */
 async function resolveClaimed(args: {
   integration: Integration;
@@ -373,9 +367,8 @@ async function documentStatus(db: Db, orgId: string, documentId: string) {
 }
 
 /**
- * Never sends a confirmed invoice again, even if a newer failed row follows.
- * Returns the refusal result, or null. Runs before preflight so a refused call
- * writes no row.
+ * Never resends a confirmed invoice, even under a newer failed row. Runs before
+ * preflight, so a refused call writes no row.
  */
 export async function refuseIfConfirmed(
   run: Run,
@@ -406,11 +399,8 @@ type Opened =
   { done: SubmitInvoiceResult } | { submissionId: string } | { check: string };
 
 /**
- * Opens the row for a send. `done` holds the result when nothing is sent (found
- * at the authority, another send running or unclear, or the check failed); else
- * `submissionId` is the claimed unclear row or a new pending row. The lock, the
- * read of the last attempt and the insert share one transaction; the lookup of
- * a claimed attempt runs after it, with no transaction open.
+ * Lock, read and insert share one transaction; the lookup of a claimed attempt
+ * runs after it, with none open.
  */
 export async function openAttempt(args: {
   integration: Integration;

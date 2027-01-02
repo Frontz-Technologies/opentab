@@ -77,10 +77,8 @@ export function checkLineTotals(
 }
 
 /**
- * The VAT groups with the accepted rounding difference (up to a cent) put on
- * them, so that net, VAT and the total equal the source's summary: the net cent
- * on the group with the largest net, the VAT cent on the one with the most VAT,
- * since a group at no VAT cannot hold any.
+ * Rounding up to a cent goes to the largest group so totals equal the source's;
+ * a group at no VAT cannot hold VAT.
  */
 export function adjustedGroups(invoice: ParsedInvoice) {
   const groups = groupDetailsByVat(invoice.invoiceDetails).map((g) => ({

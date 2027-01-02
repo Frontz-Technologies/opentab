@@ -213,9 +213,8 @@ const mydataConfigSchema = z.object({
 });
 
 /**
- * The code and text stored when a send throws, as `submit` stores them. After
- * the request left, a failure may still have been accepted: only an HTTP answer
- * below 500 is a clear refusal.
+ * After the request left, a failure may still have been accepted: only an HTTP
+ * answer below 500 is a clear refusal.
  */
 function failedSendCode(error: unknown): {
   errorCode: string;

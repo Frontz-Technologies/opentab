@@ -16,9 +16,8 @@ function warn(message: string, orgId: string, err: unknown): void {
 }
 
 /**
- * Call after a myDATA credential save committed: schedules the sync, and queues
- * a run at once when `runNow`. Never throws or awaits the queue; a lost
- * scheduler returns at the worker's 15 minute reconcile or boot.
+ * Call after the save committed. Never throws or awaits the queue: the worker's
+ * 15 minute reconcile restores a lost scheduler.
  */
 export async function onMydataCredentialsSaved(
   orgId: string,

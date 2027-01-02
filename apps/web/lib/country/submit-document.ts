@@ -229,9 +229,8 @@ interface Job {
 }
 
 /**
- * Sends one issued document to every integration of the organisation's country,
- * at most once. Reads and writes run in short `inOrg` scopes; the integration
- * call runs with no scope open.
+ * Sends to every integration of the country, at most once. The integration call
+ * runs with no DB scope open.
  */
 export async function submitDocument(
   args: { orgId: string; documentId: string; userId: string | null },

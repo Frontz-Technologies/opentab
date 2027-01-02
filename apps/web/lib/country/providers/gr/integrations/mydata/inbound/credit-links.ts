@@ -1,6 +1,5 @@
-// `linkStoredCredits` runs at the end of every sync run and links supplier
-// credits and the ones whose parent arrived later, or is our own and was never
-// read back. Nothing here sends anything to the tax authority.
+// Links credits whose parent arrived later, or is our own and was never read
+// back. Sends nothing to the tax authority.
 
 import { and, eq, ne, sql } from "drizzle-orm";
 import {

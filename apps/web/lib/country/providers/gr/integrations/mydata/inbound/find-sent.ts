@@ -32,10 +32,8 @@ const sameKind = (inv: RequestedDocPage["invoices"][number], e: ExpectedSent) =>
   plain(inv.invoiceSummary?.totalGrossValue) === plain(e.total);
 
 /**
- * Pure. found: a record matches series, number, date, type, issuer VAT and
- * total and is not cancelled (smallest MARK wins). not_found: no match and every
- * page read cleanly. Anything else, including the same number with another type
- * or total, or a cancelled record, is unknown.
+ * Found: everything matches and not cancelled. Not found: every page read
+ * cleanly. Anything else, also a near match, is unknown.
  */
 export function matchSent(
   pages: RequestedDocPage[],
@@ -123,9 +121,8 @@ export async function findSentInvoice(
 }
 
 /**
- * True when myDATA lists the invoice with this MARK as cancelled. A cancel that
- * was refused may mean an earlier try already got through, so a refusal asks
- * here before the copy goes back to confirmed. Any doubt is false.
+ * A refused cancel may mean an earlier try got through, so ask before the copy
+ * goes back to confirmed. Any doubt is false.
  */
 export async function isCancelledAt(
   config: MyDataConfig,

@@ -12,9 +12,8 @@ import { payloadAsInvoice, receivedRecordInput } from "./received-builder";
 import { BuildError } from "@/lib/inbox/client";
 
 /**
- * What a fill would write, prepared without a transaction. Null when the row is
- * not a tax office purchase the fill can serve, or the lines do not build.
- * Throws on anything else.
+ * Null when the row is no tax office purchase a fill can serve, or the lines do
+ * not build. Other errors throw.
  */
 function prepareFill(row: InboxItem): PreparedVatFill | null {
   // A transmitted purchase is built with the same per-type VAT rules.

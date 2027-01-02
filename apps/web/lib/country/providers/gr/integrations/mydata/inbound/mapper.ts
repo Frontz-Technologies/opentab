@@ -30,9 +30,8 @@ export interface MydataSourceRecord {
   /** ISO 3166-1 alpha-2 of the other party; null when it is not sent. */
   counterpartyCountry: string | null;
   /**
-   * Document cost: totalGrossValue plus withheld tax, never negative. Withheld
-   * tax goes to the tax office, so it does not lower the cost. With
-   * reviewReason set it is the source total, for display only.
+   * Withheld tax goes to the tax office, so it stays in the cost. With a
+   * `reviewReason` this is the source total, for display only.
    */
   amount: string;
   /** `totalGrossValue` as printed, whatever the direction. Unsigned. */
@@ -84,12 +83,8 @@ function cleanText(value: string, max: number): string {
 }
 
 /**
- * The tax ID of the other party. A foreign party carries its country's prefix,
- * the way older documents wrote it; a Greek party keeps the number as sent.
- * A sale differs: it is matched against `document` rows keyed by
- * `documentTaxIdKey`, which keeps the prefix of a party outside the EU too
- * ("US123456789"), so the sale stores that key; a purchase keeps the prefix
- * text, as booked expenses store it.
+ * A sale is matched on `documentTaxIdKey`, which prefixes non-EU IDs too; a
+ * purchase keeps the prefix text as booked expenses store it.
  */
 function partyTaxIdText(party: ParsedInvoice["issuer"], sale: boolean): string {
   const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
@@ -101,9 +96,8 @@ function partyTaxIdText(party: ParsedInvoice["issuer"], sale: boolean): string {
 }
 
 /**
- * Counterparty is the issuer when received, the counterpart when transmitted. A
- * transmitted purchase names its issuer, the supplier. The full breakdown (net,
- * VAT, withheld) stays in rawPayload.
+ * The counterparty is the issuer when received, else the counterpart. A
+ * transmitted purchase names its issuer, the supplier.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,

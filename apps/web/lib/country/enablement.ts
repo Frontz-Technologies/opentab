@@ -5,10 +5,8 @@ import { getCountryProvider } from "./provider";
 import type { Integration, IntegrationSync } from "@opentab/country-kit";
 
 /**
- * The integrations that are on for one organisation: its country provider
- * declares the kind and the org has an active credential row for it. Screens
- * and tools read this instead of querying credentials themselves. Per org only:
- * a sweep over many orgs needs its own lookup.
+ * On: the org's country declares the kind and an active credential row exists.
+ * Per org only: a sweep over many orgs needs its own lookup.
  */
 export async function enabledIntegrations(
   db: Db,
@@ -32,9 +30,8 @@ export async function enabledIntegrations(
 }
 
 /**
- * The integration that a credential row of this country and kind is for, when
- * it declares a sync; undefined for an unknown country or kind. For sweeps
- * that hold a credential row and no organisation.
+ * For sweeps that hold a credential row and no organisation. Undefined when the
+ * kind declares no sync.
  */
 export function syncIntegration(
   countryCode: string,

@@ -1,6 +1,5 @@
-// "Mark all as paid" for sales issued elsewhere that are stored in `document`:
-// one payment each over its open balance. Local payment state only: never
-// submits, cancels or issues anything, or calls the tax authority.
+// One payment per open balance. Local state only: never submits, cancels,
+// issues or calls the tax authority.
 
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq, isNull, lt, not, sql } from "drizzle-orm";
@@ -40,10 +39,8 @@ export type MarkPaidResult =
   | { status: "period_closed" };
 
 /**
- * The one rule for preview and change. An invoice whose cancellation waits is
- * left out: it is about to be voided. Only sales synced from the tax authority
- * (origin `integration` of `mydata`): CSV imports are also issuer `external`
- * but were never sent, so they stay out of this set.
+ * One rule for preview and change. Only sales synced from myDATA: CSV imports
+ * are `external` too but were never sent. Waiting cancellations are left out.
  */
 const scope = (db: Pick<Db, "select">, orgId: string, cutoff: string) =>
   and(
@@ -97,9 +94,7 @@ export function previewMarkPaid(
 }
 
 /**
- * Pays the previewed invoices in one transaction, dated `today` in the user's
- * time zone. The documents lock first (ids in order), so a second run waits and
- * finds nothing; the set is read again under the lock and must equal the
+ * Documents lock first, in id order; the set is re-read and must equal the
  * preview, else nothing is written.
  */
 export async function confirmMarkPaid(

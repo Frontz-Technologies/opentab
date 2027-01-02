@@ -1,6 +1,4 @@
-// Dispatches one invoice record: policy types it, documents stores and links
-// it, the builder drafts the expense. A throw fails this record; the caller
-// counts it.
+// A throw fails this record only; the caller counts it.
 
 import { and, eq } from "drizzle-orm";
 import { ZodError } from "zod";
@@ -233,9 +231,8 @@ function creatingAction(
 }
 
 /**
- * A stored MARK: refresh it. Re-settled rows count as fresh; others skipped.
- * Apply the cancellation after the link, to the new match; a crash in between
- * would lose it. Applying it twice changes nothing.
+ * The cancellation applies after the link, to the new match, else a crash
+ * between would lose it. Applying it twice changes nothing.
  */
 async function dispatchKnown(
   ctx: RecordContext,

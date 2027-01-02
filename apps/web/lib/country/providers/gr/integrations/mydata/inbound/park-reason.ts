@@ -7,11 +7,7 @@ import { buildableCreditTypes, purchaseCreditTypes } from "./document-policy";
 import { checkLineTotals } from "./vat-groups";
 import type { MydataDirection } from "./interpret";
 
-/**
- * Why a credit note cannot be built: currency (a sales credit note not in euro)
- * or totals (lines do not add up to the summary). null when the record does not
- * show the cause, e.g. a type left for the user.
- */
+/** Null when the record does not show the cause, e.g. a user-decided type. */
 export function creditParkReason(
   invoice: ParsedInvoice,
   direction: MydataDirection,

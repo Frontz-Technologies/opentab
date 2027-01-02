@@ -1,7 +1,5 @@
-// What the sync tells about our own sent documents. A record that carries the
-// MARK a person stated, and agrees on number, date and total, confirms it. An
-// own send that got no clear answer and is found by number is confirmed the
-// same way, so that nobody sends it again. Nothing is sent to the authority.
+// A record with the person's stated MARK, or matching an unclear send, confirms
+// it, so nobody sends it again. Nothing is sent to the authority.
 
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import {
@@ -132,10 +130,8 @@ async function sentTypeOf(
 }
 
 /**
- * The criteria of `matchSent` (the lookup a person's answer uses), run on the
- * record: series and number exactly as sent, issuer tax number and total as
- * sent, the type OpenTab sends for the document, plus the client's tax number
- * when both sides have one. A number that only looks alike does not pass.
+ * `matchSent`'s rule run on the record, plus the client's tax number when both
+ * have one. A number that only looks alike does not pass.
  */
 async function sentExactly(
   db: Db,
@@ -282,11 +278,7 @@ async function candidate(
   return sent.length === 1 ? sent[0] : null;
 }
 
-/**
- * What a record is to one of our documents: it agrees (`confirm`), is another
- * document (`differs`), or agrees and is cancelled at the source. Compared
- * first, so a cancelled record of another document touches nothing.
- */
+/** A cancelled record of another document touches nothing: compare first. */
 async function judgeSentCopy(
   db: Db,
   orgId: string,

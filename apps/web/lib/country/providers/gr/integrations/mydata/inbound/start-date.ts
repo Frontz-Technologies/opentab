@@ -24,11 +24,7 @@ export type SetStartDateResult =
   | { ok: true }
   | { ok: false; reason: "busy" | "invalid_start_date" | "no_credentials" };
 
-/**
- * Rewrites each direction's cursor with `change`, bumping the revision so a run
- * in progress stops without writing. Answers `no_credentials` when the
- * organisation has no myDATA login that can be read.
- */
+/** The revision bump stops a run in progress from writing. */
 async function updateCursors(
   db: Db,
   orgId: string,

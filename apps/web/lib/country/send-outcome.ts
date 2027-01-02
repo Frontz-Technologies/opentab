@@ -10,9 +10,8 @@ export type SendOutcome =
   | "settled";
 
 /**
- * Reads the latest submission row the way a retry does (`gateRetry` in
- * `retry-check.ts`): a failed send with no clear answer (`unclear` on the row),
- * and any send still pending, count as unclear.
+ * Reads the row as `gateRetry` does: an unclear failure and any pending send
+ * count as unclear.
  */
 export function sendOutcome(row: {
   status: number;
@@ -28,9 +27,8 @@ export function sendOutcome(row: {
 }
 
 /**
- * Per integration the one attempt that says what the authority holds: a
- * confirmed one, else the newest real one. A refusal before anything was sent
- * is no attempt. Pass every attempt of one document, newest first.
+ * The attempt that says what the authority holds: a confirmed one, else the
+ * newest real one. Pass all of a document's attempts, newest first.
  */
 export function currentCopies<
   T extends { kind: string; status: number; attemptCount: number },

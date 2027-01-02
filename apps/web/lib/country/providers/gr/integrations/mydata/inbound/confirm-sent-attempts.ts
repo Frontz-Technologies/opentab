@@ -1,8 +1,5 @@
-// The last step of a sync run: our own sent documents whose attempt is still
-// unclear (a failed send with no clear answer, a send that has been pending for
-// good, a MARK a person stated) against the source records already stored. A
-// record can be read before the attempt reaches one of these states, so the
-// per-record check alone would never see it again. Nothing is sent.
+// A record can be read before its attempt turns unclear, so the per-record
+// check never sees it again. Sends nothing.
 
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import {

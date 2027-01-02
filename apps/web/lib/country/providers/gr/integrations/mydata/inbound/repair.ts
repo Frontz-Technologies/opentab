@@ -59,11 +59,7 @@ function tallyRepair(
   else if (outcome.kind === "flagged") counts.flagged++;
 }
 
-/**
- * Settles the rows of one direction that no write has decided yet; a row
- * failing five times is left for the user. Returns the cursor with updated
- * attempt counters.
- */
+/** A row that fails five times is left for the user. */
 export async function completeUnfinished(
   records: SourceRecords,
   orgId: string,

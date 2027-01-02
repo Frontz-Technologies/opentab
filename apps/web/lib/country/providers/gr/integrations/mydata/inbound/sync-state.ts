@@ -1,6 +1,5 @@
-// Reads and writes connector_sync_state for the two myDATA directions. Every
-// query carries the org id; the revision-checked cursor save stops a late
-// worker overwriting newer progress.
+// The revision-checked cursor save stops a late worker overwriting newer
+// progress.
 
 import { and, eq, like, or, sql } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
@@ -90,11 +89,7 @@ export async function ensureSyncState(
     .onConflictDoNothing();
 }
 
-/**
- * Ensures the row and marks a run started. Clears the old error, since a row
- * with an error reads as a finished run; this tells a running run from a
- * failed one.
- */
+/** Clears the old error: a row with an error reads as a finished run. */
 export async function markRunStarted(
   db: Db,
   orgId: string,
@@ -233,9 +228,8 @@ function isAuthError(lastError: string | null): boolean {
 const AUTH_RETRY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * AADE can reject a valid key temporarily, so an auth error never blocks for
- * good. Manual runs always retry; others retry once per 24h from the last
- * write. Saving credentials or one success clears it.
+ * AADE can reject a valid key for a while, so an auth error never blocks for
+ * good: non-manual runs retry every 24h.
  */
 export function isAuthBlocked(
   state: Pick<SyncState, "lastError" | "updatedAt"> | null,

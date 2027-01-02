@@ -1,7 +1,5 @@
-// Reads one myDATA record by its document rule: cost, buyer-accounted VAT, and
-// whether a person must review it. readAmounts fills the source row's amount
-// columns; outside this file only the expense builder calls interpretPurchase,
-// for a purchase's lines.
+// Reads a record by its document rule: cost, buyer-accounted VAT, and whether a
+// person must review it.
 
 import {
   SOURCE_REVIEW_REASON,
@@ -62,9 +60,8 @@ const sumOf = (lines: readonly Line[], pick: (l: Line) => string) =>
   lines.reduce((s, l) => s + toCents(pick(l)), ZERO);
 
 /**
- * A line the buyer's own VAT calculation is booked on: any classification
- * naming a category, whatever its VAT. Such a line is information, never cost;
- * category-less classifications (VAT_3xx) are ignored.
+ * A buyer's own VAT calculation line: any classification with a category,
+ * whatever its VAT. It is information, never cost.
  */
 function isCalculationLine(line: Line): boolean {
   const categories = line.expensesClassification

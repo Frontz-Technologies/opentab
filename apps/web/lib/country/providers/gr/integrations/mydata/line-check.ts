@@ -47,9 +47,8 @@ export interface LineRefusal {
 }
 
 /**
- * Why the lines of an invoice or credit note cannot be sent, or null. AADE
- * refuses lines that miss the totals (errors 207 to 209), but has no
- * documented check for a VAT category that does not fit the rate.
+ * AADE refuses lines that miss the totals (errors 207 to 209) but documents no
+ * check of VAT category against rate.
  */
 export function lineRefusal(
   items: LineItem[],

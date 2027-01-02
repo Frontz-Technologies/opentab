@@ -12,11 +12,7 @@ const CONTROL = /[\u0000-\u001f\u007f]+/g;
 const asRecord = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === "object" ? (v as Record<string, unknown>) : null;
 
-/**
- * True for a transmitted record whose type the business records as buyer (13.x,
- * 14.1-14.4, 14.30, 16.1, 13.31, 14.31). Read from the stored payload, so older
- * rows qualify.
- */
+/** Read from the stored payload, so older rows qualify. */
 export function isPurchaseRecord(row: PurchaseRow): boolean {
   if (row.source !== INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED) return false;
   const type = asRecord(
@@ -34,9 +30,8 @@ function cleanText(value: unknown, max: number): string | null {
 }
 
 /**
- * Purchase supplier: its issuer, since the business is the counterpart. taxId
- * is null when the issuer has no VAT number, as a 13.x may. Null when the row
- * is not a purchase record.
+ * The business is the counterpart, so the supplier is the issuer. A 13.x issuer
+ * may have no VAT number.
  */
 export function purchaseSupplierOf(
   row: PurchaseRow,

@@ -1,6 +1,5 @@
-// Processes one fetched page; a bad record is counted and skipped. A record
-// failing before any row is stored keeps the baseline `partial`, so the next
-// run re-reads the window instead of losing it.
+// A record failing before any row is stored keeps the baseline `partial`, so
+// the next run re-reads the window instead of losing it.
 
 import { ZodError } from "zod";
 import {
@@ -119,9 +118,8 @@ async function noteRejected(
   }
   addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list, r.reasons[0]);
   noteEventMark(state, r.mark ?? undefined);
-  // Scheduled runs move past it; Sync now re-reads from just below the smallest
-  // such MARK (`replayFrom`). Only documents are stored, so only they can be
-  // lost.
+  // Scheduled runs move past it; Sync now re-reads from `replayFrom`. Only
+  // documents are stored, so only they can be lost.
   const isDocument = r.list === "invoices" || r.list === "cancelledInvoices";
   if (r.mark && isDocument) state.cursor = noteReplay(state.cursor, r.mark);
   if (r.mark && r.list === "invoices") {
@@ -148,10 +146,8 @@ export async function processPage(
     );
   };
 
-  // Page order must not change the result. A document cancelled here goes
-  // first, its cancellation right after, so a resend under the same number
-  // cannot match the cancelled invoice. An earlier run's cancellation applies
-  // before every document of the page.
+  // Page order must not change the result: a cancelled document goes first,
+  // then its cancellation, so a resend under its number cannot match it.
   const pageMarks = new Set(page.invoices.map((i) => i.mark));
   const cancelledHere = new Set(
     page.cancelledInvoices

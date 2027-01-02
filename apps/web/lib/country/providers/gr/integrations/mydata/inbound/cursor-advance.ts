@@ -21,9 +21,8 @@ export interface AdvanceResult {
 }
 
 /**
- * Cursor after a page is fully processed. The baseline stays fixed while a
- * continuation exists; it moves to the largest MARK seen only when the chain
- * ends and no record lacked a MARK.
+ * The baseline stays fixed while a continuation exists, and moves only when no
+ * record lacked a MARK.
  */
 export function nextCursorAfterPage(
   cursor: MydataCursor,
@@ -86,10 +85,8 @@ export function recordAttempt(
 }
 
 /**
- * Manual run: fresh attempts, and the baseline moves just below the smallest
- * given-up or unreadable MARK (replayFrom), unless that MARK is above it. The
- * baseline already passed such a record, which may have no stored row. Ingest
- * is idempotent, so re-reading is safe; the saved token is dropped.
+ * The baseline passed given-up records, which may have no row, so it moves
+ * back. Ingest is idempotent; the saved token is dropped.
  */
 export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   const gaveUp = Object.keys(cursor.attempts).filter((m) =>
