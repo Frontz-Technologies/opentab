@@ -48,12 +48,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  completeSourceRecord,
-  stageSourceFile,
-  type ReadRecord,
-} from "@/lib/inbox";
-import { ingestSourceRecord } from "./helpers/ingest";
+import { stageSourceFile, type ReadRecord } from "@/lib/inbox";
+import { completeSourceRecord, ingestSourceRecord } from "./helpers/ingest";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 import { orgScope } from "./helpers/org-scope";
 

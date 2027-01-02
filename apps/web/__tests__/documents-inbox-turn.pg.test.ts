@@ -47,7 +47,6 @@ vi.mock("@/lib/fx", () => ({
 
 import { db as appDb } from "@/lib/db";
 import {
-  completeSourceRecord,
   saveBillForInboxItem,
   setReadState,
   stageSourceFile,
@@ -58,6 +57,7 @@ import { lockDocument } from "@/lib/books";
 import { seedFile } from "./helpers/documents-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];

@@ -1591,7 +1591,7 @@
       "noExpenseAmount": "No expense was made. The source states {amount}.",
       "yourAmount": "Yours: {amount}",
       "decision": {
-        "source_differs": "The same document was already recorded with other values, so nothing was linked.",
+        "source_differs": "The same document was already recorded with other values.",
         "several": "Several documents fit, so nothing was linked.",
         "values_differ": "The matching document has other values, so nothing was linked.",
         "no_date": "The record has no date, so nothing was linked.",
@@ -1620,7 +1620,14 @@
         "currency": "Currency: yours {yours}, source {source}",
         "date": "Date: yours {yours}, source {source}",
         "number": "Number: yours {yours}, source {source}",
-        "party": "Contact: yours {yours}, source {source}"
+        "party": "Contact: yours {yours}, source {source}",
+        "kind": "Type: yours {yours}, source {source}"
+      },
+      "kindName": {
+        "bill": "bill",
+        "supplier_credit": "supplier credit",
+        "invoice": "invoice",
+        "credit_note": "credit note"
       },
       "recordMark": "MARK {mark}",
       "review": {

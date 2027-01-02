@@ -4,6 +4,7 @@ import { inOrg } from "@/lib/tenancy";
 import type {
   IntegrationSyncResult,
   IntegrationSyncTrigger,
+  SourceRecords,
 } from "@opentab/country-kit";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { runMydataSync } from "./sync";
@@ -37,9 +38,10 @@ function errorCode(err: MydataInboundError): string {
 export async function runMydataIntegrationSync(
   orgId: string,
   trigger: IntegrationSyncTrigger,
+  records: SourceRecords,
 ): Promise<IntegrationSyncResult> {
   try {
-    const result = await runMydataSync(orgId, { trigger });
+    const result = await runMydataSync(orgId, { trigger, records });
     return { status: result.status, more: result.more };
   } catch (err) {
     if (!(err instanceof MydataInboundError)) throw err;

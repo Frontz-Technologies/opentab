@@ -74,7 +74,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { documentTaxIdKey } = await import("@/lib/inbox");
@@ -297,6 +297,7 @@ describe("a cancellation reaching a parked credit note", () => {
         direction: "received",
         startDate: "2000-01-01",
         dryRun: false,
+        records: records(orgId),
         counts: emptyCounts(),
       },
       {
@@ -342,6 +343,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
           direction: "transmitted",
           startDate: "2000-01-01",
           dryRun: false,
+          records: records(orgId),
           counts: emptyCounts(),
         },
         {

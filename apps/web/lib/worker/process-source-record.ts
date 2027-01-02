@@ -14,7 +14,6 @@ import {
   ignoreStagedSource,
   releaseUnsettledTries,
   NOT_INVOICE_REASON,
-  resumeSourceRecord,
   saveIncompleteReading,
   setReadState,
   storedReadState,
@@ -33,6 +32,8 @@ import type { FileScope } from "@/lib/files";
 import { getFile } from "@/lib/storage";
 import { createLogger } from "@/lib/logging";
 import { isMailboxEnabled } from "@/lib/mailbox";
+import { QUEUE } from "@/lib/jobs";
+import { sourceRecords } from "./source-records";
 
 const log = createLogger("job:process-source-record");
 
@@ -106,10 +107,7 @@ export async function processSourceRecord(
   if (row.amount !== null) {
     // A crash after the reading was saved: finish linking or drafting.
     if (state === READ_STATE.DONE) {
-      try {
-        await resumeSourceRecord(orgId, id);
-      } catch (err) {
-        if (!(err instanceof OrgLockTimeoutError)) throw err;
+      if ((await book(orgId, id)) === "busy") {
         // A busy turn spends none of the sweep's tries.
         await inOrg((db) => releaseUnsettledTries(db, orgId, [id], new Date()));
         return { status: "busy" };
@@ -144,6 +142,13 @@ export async function processSourceRecord(
     }
     throw err;
   }
+}
+
+/** A refusal is noted on the row, which the person sees: the job is done. */
+async function book(orgId: string, id: string): Promise<"busy" | "done"> {
+  const records = await sourceRecords(orgId, QUEUE.PROCESS_SOURCE_RECORD);
+  const { kind } = await records.book(id);
+  return kind === "busy" ? "busy" : "done";
 }
 
 /** Sets read progress, on a row that is still waiting only. */
@@ -231,11 +236,10 @@ async function readAndSettle(
     );
     return { status: "incomplete" };
   }
-  let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
     const proof = paidProofOf(data, verdict, today, currency);
-    outcome = await saveInTurn(() =>
+    const { kind } = await saveInTurn(() =>
       completeSourceRecord(
         orgId,
         id,
@@ -244,6 +248,7 @@ async function readAndSettle(
         !proof && saysStillOwed(data),
       ),
     );
+    return { status: kind === "stored" ? await book(orgId, id) : "done" };
   } catch (err) {
     if (err instanceof OrgLockTimeoutError) throw err;
     // A reading the schema rejects never gets better: it becomes a to-do.
@@ -257,5 +262,4 @@ async function readAndSettle(
     });
     throw new Error("settle_failed");
   }
-  return { status: outcome.kind === "busy" ? "busy" : "done" };
 }

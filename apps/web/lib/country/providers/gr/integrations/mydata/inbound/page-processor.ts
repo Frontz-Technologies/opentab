@@ -19,6 +19,7 @@ import {
 import { IGNORE_REASON } from "./document-policy";
 import {
   applyCancellation,
+  CorrectionFailed,
   dispatchInvoice,
   failureCode,
   noteSourceFailure,
@@ -65,13 +66,17 @@ async function guarded(
       await onFail?.(err);
       return;
     }
-    if (!isWaiting(err)) state.cursor = recordAttempt(state.cursor, mark);
-    addFailed(ctx.counts, mark, failureCode(err));
+    // One that waits for a person is no failure: its row says why it is kept.
+    if (isWaiting(err)) ctx.counts.unmatched++;
+    else {
+      state.cursor = recordAttempt(state.cursor, mark);
+      addFailed(ctx.counts, mark, failureCode(err));
+    }
     await onFail?.(err);
     // Nothing stored and still worth another try: do not move past it.
     if (
       !isExhausted(state.cursor, mark) &&
-      !(await stored().catch(() => false))
+      (err instanceof CorrectionFailed || !(await stored().catch(() => false)))
     ) {
       state.partial = true;
     }
@@ -138,7 +143,7 @@ export async function processPage(
       ctx,
       state,
       event.cancellationMark,
-      () => applyCancellation(ctx, event, state.cursor),
+      () => applyCancellation(ctx, event, cursor),
       async () => false,
     );
   };

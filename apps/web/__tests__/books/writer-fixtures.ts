@@ -9,7 +9,7 @@ import {
 import type { Db } from "@opentab/db";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { eq, sql } from "drizzle-orm";
-import { updateBill, updateDocument } from "@/lib/books";
+import { updateBill, updateDocument, numberColumns } from "@/lib/books";
 import { testOrg } from "@opentab/db/test-utils";
 
 /** Runs `fn` in one transaction as opentab_app inside the organisation, like a request does. */
@@ -73,6 +73,7 @@ export async function createDraftInvoice(
       exchangeRate: "1",
       amountsMode: "computed",
       ...over,
+      ...(over.number !== undefined && numberColumns(over.number)),
     })
     .returning();
   return doc.id;
@@ -128,7 +129,7 @@ export async function createDocument(
       origin: "manual",
       issuer: purchase ? "external" : "opentab",
       status: purchase ? "booked" : kind === "quote" ? "draft" : "issued",
-      number: `N-${randomUUID().slice(0, 8)}`,
+      ...numberColumns(`N-${randomUUID().slice(0, 8)}`),
       contactId: await clientOf(db, orgId),
       reason: kind === "credit_note" ? "return" : null,
       validUntil: kind === "quote" ? "2026-12-31" : null,
@@ -141,6 +142,7 @@ export async function createDocument(
       taxInclusiveTotal: payable,
       payableTotal: payable,
       ...rest,
+      ...(rest.number !== undefined && numberColumns(rest.number)),
     })
     .returning();
   return doc.id;

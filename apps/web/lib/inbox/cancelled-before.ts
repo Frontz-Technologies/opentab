@@ -1,13 +1,12 @@
-import { and, eq, isNull, notInArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { Money, type NewDocument } from "@/lib/books";
+import { Money, normalizeDocumentNumber, type NewDocument } from "@/lib/books";
 import { owedBy } from "./bill-fill";
-import { normalizeDocumentNumber } from "@/lib/books";
 import { sameNumber } from "./normalize-number";
 import { billsOfSupplier } from "./same-bill";
 
@@ -26,6 +25,7 @@ export async function cancelledBefore(
   const { content, number, issueDate } = document;
   if (document.kind !== "bill" || content?.mode !== "recorded") return false;
   const total = owedBy(content);
+  const key = normalizeDocumentNumber(number ?? "");
   const voided = await billsOfSupplier(
     db,
     document.orgId,
@@ -36,13 +36,19 @@ export async function cancelledBefore(
         isNull(documents.voidReason),
         notInArray(documents.voidReason, NOT_BY_A_PERSON),
       ),
+      // Where either has no number, the date decides below.
+      key
+        ? or(
+            inArray(documents.numberKey, [key, ""]),
+            isNull(documents.numberKey),
+          )
+        : undefined,
     ),
   );
   return voided.some(
     (bill) =>
       total.eq(new Money(bill.payableTotal)) &&
-      (normalizeDocumentNumber(bill.number ?? "") &&
-      normalizeDocumentNumber(number ?? "")
+      (key && normalizeDocumentNumber(bill.number ?? "")
         ? sameNumber(bill.number!, number!)
         : bill.issueDate === issueDate),
   );

@@ -8,7 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { creditedAmount } from "@/lib/books";
+import { creditedAmount, numberColumns } from "@/lib/books";
 import { type OrgWork } from "@/lib/import/sales/run";
 import { importSalesFile } from "../helpers/import-sales";
 import type { RowResult } from "@/lib/import/core/types";
@@ -272,7 +272,7 @@ describe("a credit note import links the invoice it names", () => {
           origin: "manual",
           issuer: "opentab",
           status: "draft",
-          number: "INV-1",
+          ...numberColumns("INV-1"),
           contactId: client.id,
           issueDate: "2026-03-01",
           currencyCode: "EUR",
@@ -370,7 +370,7 @@ describe("a credit note import links the invoice it names", () => {
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: "INV-1",
+      ...numberColumns("INV-1"),
       contactId: client.id,
       issueDate: "2026-03-01",
       currencyCode: "EUR",
@@ -560,7 +560,7 @@ describe("a credit note import links the invoice it names", () => {
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: "Inv-5",
+      ...numberColumns("Inv-5"),
       contactId: client.id,
       issueDate: "2026-03-01",
       currencyCode: "EUR",

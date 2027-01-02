@@ -81,7 +81,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { ingestSourceRecord } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);

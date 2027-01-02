@@ -87,7 +87,7 @@ export async function linkCredit(
   credit: { id: string; payableTotal: string },
   parents: Parent[],
   named: number,
-): Promise<void> {
+): Promise<number> {
   const linked = await tx
     .select({ to: documentLinks.toDocumentId })
     .from(documentLinks)
@@ -98,6 +98,7 @@ export async function linkCredit(
         eq(documentLinks.type, "credits"),
       ),
     );
+  let added = 0;
   for (const parent of parents.filter(
     (p) => !linked.some((l) => l.to === p.id),
   )) {
@@ -116,8 +117,10 @@ export async function linkCredit(
                 await creditedAmount(tx, orgId, parent.id),
               ),
       });
+      added++;
     } catch (e) {
       if (!(e instanceof InvalidLinkError)) throw e;
     }
   }
+  return added;
 }

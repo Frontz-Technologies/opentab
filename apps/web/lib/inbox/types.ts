@@ -1,3 +1,4 @@
+import type { SourceOutcome } from "@opentab/country-kit";
 import { z } from "zod";
 import type { DateBasis } from "./source-date";
 import {
@@ -177,25 +178,7 @@ export const sourceRecordSchema = z.object({
 export type SourceRecordInput = z.input<typeof sourceRecordSchema>;
 export type SourceRecord = z.output<typeof sourceRecordSchema>;
 
-export type IngestOutcome =
-  | { kind: "created"; inboxItemId: string; expenseId: string }
-  | { kind: "created_invoice"; inboxItemId: string; invoiceId: string }
-  | {
-      kind: "created_credit_note";
-      inboxItemId: string;
-      creditNoteId: string;
-    }
-  | {
-      kind: "linked";
-      inboxItemId: string;
-      expenseId?: string;
-      invoiceId?: string;
-      creditNoteId?: string;
-    }
-  | { kind: "flagged"; inboxItemId: string; flagIds: string[] }
-  | { kind: "duplicate"; inboxItemId: string }
-  | { kind: "ignored"; inboxItemId: string }
-  | { kind: "unmatched"; inboxItemId: string };
+export type IngestOutcome = SourceOutcome;
 
 export type ExceptionKind =
   | "expense_missing_receipt"

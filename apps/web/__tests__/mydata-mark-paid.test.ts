@@ -21,7 +21,7 @@ import {
   payments,
   users,
 } from "@opentab/db/schema";
-import { recordPayment } from "@/lib/books";
+import { recordPayment, numberColumns } from "@/lib/books";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { credits } from "./reports/doc-put";
 
@@ -111,7 +111,7 @@ describe("mark imported invoices as paid", () => {
         integration: own ? "mydata" : null,
         issuer: own ? "external" : "opentab",
         status: STATUS[values.status ?? 2] ?? "issued",
-        number: `INV-${++n}`,
+        ...numberColumns(`INV-${++n}`),
         contactId: contact.id,
         issueDate: values.issueDate ?? "2026-02-10",
         dueDate: values.dueDate ?? null,
@@ -212,7 +212,7 @@ describe("mark imported invoices as paid", () => {
             integration: "mydata",
             issuer: "external",
             status: "issued",
-            number: `CN-${++n}`,
+            ...numberColumns(`CN-${++n}`),
             issueDate: "2026-02-20",
             currencyCode: "EUR",
             exchangeRate: "1",

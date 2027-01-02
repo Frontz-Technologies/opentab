@@ -7,19 +7,15 @@ import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  documentFlags,
-  DOCUMENT_FLAG_KIND,
   documentLines,
   documentLinks,
   documents,
-  inboxItems,
-  INBOX_ITEM_LINK_METHOD,
-  INBOX_ITEM_SOURCE,
-  INBOX_ITEM_STATUS,
   organisations,
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { SourceRecords } from "@opentab/country-kit";
+import { OrgLockTimeoutError, type IngestOutcome } from "@/lib/inbox";
 import {
   resolveDocumentType,
   type ParsedInvoice,
@@ -35,7 +31,11 @@ import {
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { currentCopies } from "@/lib/country/send-outcome";
-import { assertMarkFree, SubmissionRefusedError } from "@/lib/country/mark";
+import {
+  assertMarkFree,
+  SubmissionRefusedError,
+  UNCLEAR_AFTER_MINUTES,
+} from "@/lib/country/mark";
 import { resolveCounterpartCountry } from "../counterpart";
 import { sentNumber } from "../sent-number";
 import { matchSent } from "./find-sent";
@@ -200,8 +200,32 @@ export async function currentAttempt(
 }
 
 /** An own send with no clear answer and no MARK. */
-export const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
+const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
   s.externalId === null && s.unclear;
+
+/** An own send that may be answered by a record: unclear, or pending for good. */
+export const isOpenSend = (s: typeof submissions.$inferSelect): boolean =>
+  isUnclearSend(s) ||
+  (s.status === STATUS.PENDING &&
+    s.updatedAt < new Date(Date.now() - UNCLEAR_AFTER_MINUTES * 60_000));
+
+/** Whether the record may answer the document's current attempt: one rule for intake and answer. */
+async function pairOf(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  invoice: ParsedInvoice,
+): Promise<SentPair | null> {
+  const sub = await currentAttempt(db, orgId, doc.id);
+  if (!sub) return null;
+  if (sub.status === STATUS.STATED) {
+    return sub.externalId === invoice.mark ? { doc, sub, via: "stated" } : null;
+  }
+  const numbered =
+    carriesNumber(doc, invoice.invoiceHeader) &&
+    doc.issueDate === invoice.invoiceHeader.issueDate;
+  return numbered && isOpenSend(sub) ? { doc, sub, via: "number" } : null;
+}
 
 /** What the sync's record is, among our documents: a stated MARK, or an unclear send found by number. */
 async function candidate(
@@ -216,8 +240,8 @@ async function candidate(
     eq(documents.issuer, "opentab"),
     isNull(documents.deletedAt),
   );
-  const [stated] = await db
-    .select({ doc: documents, sub: submissions })
+  const stated = await db
+    .select({ doc: documents })
     .from(submissions)
     .innerJoin(
       documents,
@@ -234,9 +258,11 @@ async function candidate(
         eq(submissions.externalId, invoice.mark),
         eq(submissions.status, STATUS.STATED),
       ),
-    )
-    .limit(1);
-  if (stated) return { ...stated, via: "stated" as const };
+    );
+  for (const { doc } of stated) {
+    const pair = await pairOf(db, orgId, doc, invoice);
+    if (pair?.via === "stated") return pair;
+  }
   const found = await db
     .select()
     .from(documents)
@@ -250,10 +276,10 @@ async function candidate(
   const same = found.filter((d) => agrees(d, invoice));
   const sent = [];
   for (const doc of same) {
-    const sub = await currentAttempt(db, orgId, doc.id);
-    if (sub && isUnclearSend(sub)) sent.push({ doc, sub });
+    const pair = await pairOf(db, orgId, doc, invoice);
+    if (pair?.via === "number" && isUnclearSend(pair.sub)) sent.push(pair);
   }
-  return sent.length === 1 ? { ...sent[0], via: "number" as const } : null;
+  return sent.length === 1 ? sent[0] : null;
 }
 
 /**
@@ -261,7 +287,7 @@ async function candidate(
  * document (`differs`), or agrees and is cancelled at the source. Compared
  * first, so a cancelled record of another document touches nothing.
  */
-export async function judgeSentCopy(
+async function judgeSentCopy(
   db: Db,
   orgId: string,
   pair: SentPair,
@@ -276,10 +302,8 @@ export async function judgeSentCopy(
 }
 
 /**
- * Locks the document, then the attempt, the order `resolve-submission` takes,
- * and writes the answer where the attempt still has the state it was seen in:
- * CONFIRMED, or CANCELLED when the record is cancelled and our document is
- * void. The source row is linked to the document. A repeat finds nothing.
+ * Writes the answer under the document and attempt locks (`resolve-submission`'s order), only on the state seen.
+ * @public Exported for its test.
  */
 export async function settleSentCopy(
   db: Db,
@@ -338,23 +362,6 @@ export async function settleSentCopy(
             },
       )
       .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
-    await tx
-      .update(inboxItems)
-      .set({
-        documentId: doc.id,
-        status: INBOX_ITEM_STATUS.MATCHED,
-        linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
-        buildFailure: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
-          eq(inboxItems.externalRef, invoice.mark),
-          isNull(inboxItems.documentId),
-        ),
-      );
     await recordActivityInTx(tx, {
       orgId,
       entityType: ENTITY_TYPE.DOCUMENT,
@@ -375,12 +382,8 @@ export async function settleSentCopy(
   });
 }
 
-/**
- * The record of the sync against our own sent documents. `confirmed`: the
- * attempt is now CONFIRMED. `differs`: it carries a MARK a person stated for a
- * document that does not agree; the caller raises the card.
- */
-export async function confirmSentCopy(
+/** The record of the sync against our own sent documents. Reads only. */
+export async function findSentCopy(
   db: Db,
   orgId: string,
   invoice: ParsedInvoice,
@@ -399,25 +402,78 @@ export async function confirmSentCopy(
       voided: found.doc.status === "void",
     };
   }
-  const done = await settleSentCopy(db, orgId, found, invoice, "confirmed");
-  if (done === "conflict") return { kind: "differs", documentId };
-  return done === "done" ? { kind: "confirmed", documentId } : { kind: "none" };
+  return { kind: "confirmed", documentId };
 }
 
-/** The card for a stated MARK whose document does not agree with the record. */
-export async function raiseStatedDiffers(
+type SentAnswer =
+  "unchanged" | "confirmed" | "settled_cancelled" | "differs" | "cancelled";
+
+export async function answerSentCopy(
   db: Db,
   orgId: string,
-  inboxItemId: string,
+  invoice: ParsedInvoice,
   documentId: string,
+): Promise<SentAnswer> {
+  const [doc] = await db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.id, documentId),
+        eq(documents.issuer, "opentab"),
+        isNull(documents.deletedAt),
+      ),
+    );
+  const pair = doc && (await pairOf(db, orgId, doc, invoice));
+  return pair ? answerPair(db, orgId, pair, invoice) : "unchanged";
+}
+
+async function answerPair(
+  db: Db,
+  orgId: string,
+  pair: SentPair,
+  invoice: ParsedInvoice,
+): Promise<SentAnswer> {
+  const verdict = await judgeSentCopy(db, orgId, pair, invoice);
+  if (verdict === "differs") return verdict;
+  if (verdict === "cancelled" && pair.doc.status !== "void") return verdict;
+  const to = verdict === "confirm" ? "confirmed" : "cancelled";
+  const done = await settleSentCopy(db, orgId, pair, invoice, to);
+  if (done === "conflict") return "differs";
+  if (done === "skipped") return "unchanged";
+  return to === "confirmed" ? "confirmed" : "settled_cancelled";
+}
+
+/** Answers our sent copy in the booking's own write. True: the record is that copy, never drafted. */
+export async function answerOnBooking(
+  db: Db,
+  orgId: string,
+  invoice: ParsedInvoice,
+  kind: "invoice" | "credit_note",
+): Promise<boolean> {
+  const pair = await candidate(db, orgId, invoice, kind);
+  if (pair) await answerPair(db, orgId, pair, invoice);
+  return !!pair;
+}
+
+/** The card, or the link the booking could not make (it stops at an open card). A void copy waits for the run's end. */
+export async function confirmAfter(
+  records: SourceRecords,
+  sent: SentCopy,
+  inboxItemId: string,
+  booked: IngestOutcome | null,
 ): Promise<void> {
-  await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-      inboxItemId,
-      documentId,
-    })
-    .onConflictDoNothing();
+  if (sent.kind === "none" || (sent.kind === "cancelled" && sent.voided))
+    return;
+  // The booking already answered and linked it.
+  if (
+    sent.kind === "confirmed" &&
+    booked?.kind === "linked" &&
+    (booked.invoiceId ?? booked.creditNoteId) === sent.documentId
+  ) {
+    return;
+  }
+  const out = await records.confirmSent(inboxItemId, sent.documentId);
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
 }

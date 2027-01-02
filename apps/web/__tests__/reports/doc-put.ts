@@ -4,6 +4,7 @@ import {
   documentLineTaxes,
   documents,
 } from "@opentab/db/schema";
+import { numberColumns } from "@/lib/books";
 import type { TestDatabase } from "@opentab/db/test-utils";
 
 // One document written with amounts the test calculated by hand, in cents.
@@ -56,7 +57,7 @@ export async function put(
       origin: "manual",
       issuer: purchase || !p.contactId ? "external" : "opentab",
       status: p.status ?? (purchase ? "booked" : "issued"),
-      number: `T-${++seq}`,
+      ...numberColumns(`T-${++seq}`),
       contactId: p.contactId ?? null,
       counterpartyName: p.name ?? null,
       counterpartyTaxId: p.taxId ?? null,

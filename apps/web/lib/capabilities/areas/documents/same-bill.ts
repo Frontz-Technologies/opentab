@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -66,12 +66,10 @@ async function sameNameAndNumber(
   bill: { number?: string | null; name?: string | null; taxId: string | null },
 ): Promise<string[]> {
   if (!bill.number || !bill.name) return [];
-  const number = normalizeDocumentNumber(bill.number);
   const name = contactNameKey(bill.name);
   const rows = await db
     .select({
       id: documents.id,
-      number: documents.number,
       name: documents.counterpartyName,
       taxId: documents.counterpartyTaxId,
     })
@@ -80,17 +78,14 @@ async function sameNameAndNumber(
       and(
         eq(documents.orgId, orgId),
         eq(documents.kind, "bill"),
-        isNotNull(documents.number),
+        eq(documents.numberKey, normalizeDocumentNumber(bill.number)),
         isNull(documents.voidedAt),
         isNull(documents.deletedAt),
       ),
     );
   return rows
     .filter(
-      (r) =>
-        !(bill.taxId && r.taxId) &&
-        normalizeDocumentNumber(r.number!) === number &&
-        contactNameKey(r.name ?? "") === name,
+      (r) => !(bill.taxId && r.taxId) && contactNameKey(r.name ?? "") === name,
     )
     .map((r) => r.id);
 }

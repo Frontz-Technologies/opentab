@@ -42,6 +42,7 @@ import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { confirmMarkPaid, previewMarkPaid } = await import(
   `${mydata}/mark-paid`
 );
@@ -79,6 +80,7 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
             direction: "transmitted",
             startDate: "2000-01-01",
             dryRun: false,
+            records: records(org.id),
             counts: emptyCounts(),
           },
           parsedInvoice(

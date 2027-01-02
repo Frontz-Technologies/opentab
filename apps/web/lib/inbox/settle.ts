@@ -1,7 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   documentFlags,
+  DOCUMENT_FLAG_KIND,
   inboxItems,
+  organisations,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
@@ -13,11 +15,13 @@ import { inOrg } from "@/lib/tenancy";
 import { orgCurrencyOf } from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
-import { isCredit } from "./document-kind";
-import type { IngestOptions, StoredRow } from "./ingest";
+import { cancelRow } from "./cancel-source";
+import { cancelMarkOf } from "./stored-payload";
+import type { IngestOptions } from "./ingest";
+import { settlesAgain, type RefreshRecord } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
-import { findSubmittedInvoice } from "./match";
+import { findSubmittedSale } from "./match";
 import { reviewInScope, settlePurchaseIn } from "./settle-purchase";
 import { settleSaleIn } from "./settle-sale";
 import type { IngestOutcome } from "./types";
@@ -43,27 +47,28 @@ async function priceOf(orgId: string, row: InboxItem): Promise<Pricing | null> {
   return { ...known, rate };
 }
 
-/** Links a row to the invoice a submitted MARK names; null when there is none. */
+/** Links a row to the invoice or credit note a submitted MARK names; null when there is none. */
 async function linkSubmitted(
   db: Db,
   orgId: string,
   row: InboxItem,
 ): Promise<IngestOutcome | null> {
-  // The tax office returns an invoice OpenTab sent: link it, not a new document.
-  if (isCredit(row.kind)) return null;
-  const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
-  if (!invoiceId) return null;
+  // The tax office returns a document OpenTab sent: link it, not a new one.
+  if (row.kind === "supplier_credit") return null;
+  const kind = row.kind === "credit_note" ? "credit_note" : "invoice";
+  const id = await findSubmittedSale(db, orgId, row.externalRef, kind);
+  if (!id) return null;
   const linked = await db.transaction((tx) =>
     linkRowToSaleDocument(tx, orgId, {
-      kind: "invoice",
+      kind,
       rowId: row.id,
-      documentId: invoiceId,
+      documentId: id,
       method: INBOX_ITEM_LINK_METHOD.MARK,
     }),
   );
-  return linked === "linked"
-    ? { kind: "linked", inboxItemId: row.id, invoiceId }
-    : null;
+  if (linked !== "linked") return null;
+  const target = kind === "invoice" ? { invoiceId: id } : { creditNoteId: id };
+  return { kind: "linked", inboxItemId: row.id, ...target };
 }
 
 /** Null when nothing is decided and the row stays to be settled. */
@@ -78,11 +83,14 @@ async function decide(
   if (row.reviewReason !== null) {
     return reviewInScope(db, orgId, row, options);
   }
+  // Before the MARK is looked up: a person's MARK links only once answered.
+  const ownCopy = await options.answerSent?.(db);
   const submitted = await linkSubmitted(db, orgId, row);
   if (submitted) return submitted;
-  return pricing
-    ? settlePurchaseIn(db, orgId, row, pricing, options)
-    : settleSaleIn(db, orgId, row, options);
+  const kept = ownCopy ? { ...row, manualOnly: true } : row;
+  return row.direction === INBOX_ITEM_DIRECTION.PURCHASE
+    ? settlePurchaseIn(db, orgId, kept, pricing!, options)
+    : settleSaleIn(db, orgId, kept, options);
 }
 
 /** The row while a sync may still settle it: unlinked and undecided. */
@@ -102,6 +110,15 @@ async function rowToSettle(db: Db, orgId: string, id: string) {
   return row ?? null;
 }
 
+/** The card the booking itself answers: it neither waits for it nor keeps it once decided. */
+const cancelCard = (orgId: string, id: string) =>
+  and(
+    eq(documentFlags.orgId, orgId),
+    eq(documentFlags.inboxItemId, id),
+    eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+    eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+  );
+
 async function hasOpenCard(db: Db, orgId: string, id: string) {
   const [card] = await db
     .select({ id: documentFlags.id })
@@ -111,51 +128,96 @@ async function hasOpenCard(db: Db, orgId: string, id: string) {
         eq(documentFlags.orgId, orgId),
         eq(documentFlags.inboxItemId, id),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        ne(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
       ),
     )
     .limit(1);
   return !!card;
 }
 
-/** Links or drafts a stored row in one write under the organisation's turn; null when it is not to be settled. */
-export async function settleStoredRow(
+/** The rate a stored row needs: a network call, so it runs before the write. Null for a sale or a decided row. */
+export async function priceStoredRow(orgId: string, id: string) {
+  const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, id));
+  return row ? priceOf(orgId, row) : null;
+}
+
+/** The rate a re-read record needs: its direction, day and currency over the stored ones. */
+export async function priceCorrection(
   orgId: string,
-  given: StoredRow,
-  options: IngestOptions = {},
-  /** True for a later run: a row with an open card waits for the person. */
-  stopAtCard = false,
-): Promise<IngestOutcome | null> {
-  const pricing = await priceOf(orgId, given);
-  return inOrg({ orgId }, async (db) => {
-    await takeOrgTurn(db, orgId);
-    const row = await rowToSettle(db, orgId, given.id);
-    if (!row || (stopAtCard && (await hasOpenCard(db, orgId, row.id)))) {
-      return null;
-    }
-    if (
-      pricing &&
-      (row.currency !== pricing.currency ||
-        (row.issueDate ?? pricing.date) !== pricing.date ||
-        (await orgCurrencyOf(db, orgId)) !== pricing.base)
-    ) {
-      throw new RecordMovedError();
-    }
-    const outcome = await decide(db, orgId, row, pricing, options);
-    if (!outcome) return { kind: "unmatched", inboxItemId: row.id } as const;
-    await db
-      .update(inboxItems)
-      .set({ toBeSettled: false })
-      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, row.id)));
-    return outcome;
+  id: string,
+  record: RefreshRecord,
+  manualOnly?: boolean,
+) {
+  const [found] = await inOrg({ orgId }, (db) =>
+    db
+      .select({ row: inboxItems, country: organisations.countryCode })
+      .from(inboxItems)
+      .innerJoin(organisations, eq(organisations.id, inboxItems.orgId))
+      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
+  );
+  if (!found) return null;
+  const { row, country } = found;
+  // A read that settles nothing asks for no rate.
+  if (!settlesAgain(row, record, country, manualOnly)) return null;
+  const { direction, currency, issueDate } = record;
+  return priceOf(orgId, {
+    ...row,
+    direction,
+    ...(currency !== undefined && {
+      currency: currency?.toUpperCase() ?? null,
+    }),
+    ...(issueDate !== undefined && { issueDate }),
   });
 }
 
-/** Settles a row an earlier run left behind (a crash, a busy turn, no rate). */
-export async function resumeSourceRecord(
+/** The bill or sale an outcome names. */
+export function documentOf(out: object): string | undefined {
+  const ids = out as {
+    expenseId?: string;
+    invoiceId?: string;
+    creditNoteId?: string;
+  };
+  return ids.expenseId ?? ids.invoiceId ?? ids.creditNoteId;
+}
+
+/** What the write made of a row; `unchanged` is one that is not to be settled. */
+export type SettleResult = IngestOutcome | { kind: "unchanged" };
+
+/** Links or drafts a stored row in one write under the organisation's turn; a row with an open card waits for the person. */
+export async function settleInTurn(
+  db: Db,
   orgId: string,
-  rowId: string,
-  options: IngestOptions = {},
-): Promise<IngestOutcome | null> {
-  const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, rowId));
-  return row ? settleStoredRow(orgId, row, options, true) : null;
+  id: string,
+  pricing: Pricing | null,
+  optionsFor: (row: InboxItem) => IngestOptions,
+): Promise<SettleResult> {
+  await takeOrgTurn(db, orgId);
+  const row = await rowToSettle(db, orgId, id);
+  if (!row || (await hasOpenCard(db, orgId, id))) return { kind: "unchanged" };
+  const priced = row.direction === INBOX_ITEM_DIRECTION.PURCHASE;
+  if (
+    priced &&
+    (!pricing ||
+      row.currency !== pricing.currency ||
+      (row.issueDate ?? pricing.date) !== pricing.date ||
+      (await orgCurrencyOf(db, orgId)) !== pricing.base)
+  ) {
+    throw new RecordMovedError();
+  }
+  const outcome = await decide(db, orgId, row, pricing, optionsFor(row));
+  if (!outcome) return { kind: "unmatched", inboxItemId: id };
+  await db
+    .update(inboxItems)
+    .set({ toBeSettled: false })
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id)));
+  // A row left as it is keeps its card.
+  if (outcome.kind !== "unmatched" && outcome.kind !== "flagged") {
+    await db.delete(documentFlags).where(cancelCard(orgId, id));
+  }
+  // The booking of a cancelled record and its cancellation are one write.
+  if ("inboxItemId" in outcome && cancelMarkOf(row.rawPayloadJson)) {
+    const documentId = documentOf(outcome);
+    if (documentId) await cancelRow(db, orgId, id, documentId);
+  }
+  return outcome;
 }

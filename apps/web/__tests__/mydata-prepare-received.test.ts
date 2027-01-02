@@ -1,4 +1,8 @@
-import { leaveUnsettled } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  resumeSourceRecord,
+} from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { purchasesOf } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
@@ -50,8 +54,7 @@ const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
 );
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { ingestSourceRecord, resumeSourceRecord, draftKeyFor } =
-  await import("@/lib/inbox");
+const { draftKeyFor } = await import("@/lib/inbox");
 const { createBillFromRecord } = await import("./helpers/inbox-writers");
 
 describe("prepareReceived through the documents engine", () => {

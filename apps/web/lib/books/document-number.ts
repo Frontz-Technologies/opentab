@@ -52,3 +52,11 @@ export function normalizeDocumentNumber(raw: string): string {
       .replace(/[^\p{L}\p{M}\p{N}]/gu, "")
   );
 }
+
+/** The number columns of a document; every writer of `number` sets both. */
+export function numberColumns(number: string | null | undefined) {
+  return {
+    number: number ?? null,
+    numberKey: number == null ? null : normalizeDocumentNumber(number),
+  };
+}

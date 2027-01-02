@@ -49,7 +49,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  completeSourceRecord,
   countSourceFilesSince,
   getStagedSource,
   ignoreStagedSource,
@@ -60,6 +59,7 @@ import {
   type ReadRecord,
 } from "@/lib/inbox";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 let n = 0;
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);

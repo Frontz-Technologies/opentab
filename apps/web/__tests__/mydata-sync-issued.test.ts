@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 
+import { numberColumns } from "@/lib/books";
 import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -79,7 +80,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { ingestSourceRecord, leaveUnsettled } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation } = await import(`${base}/record-dispatch`);
@@ -416,6 +417,7 @@ describe("cancelled at the tax authority", () => {
         direction: "transmitted",
         startDate: "2000-01-01",
         dryRun: false,
+        records: records(orgId),
         counts: emptyCounts(),
       },
       cancelEvent(34),
@@ -519,7 +521,7 @@ describe("other issued documents", () => {
     });
   });
 
-  it("a credit note OpenTab submitted itself is ignored as issued here", async () => {
+  it("a credit note OpenTab submitted itself is linked to it", async () => {
     const note = await seedSaleDocument(db(), orgId, { kind: "credit_note" });
     await db()
       .insert(countryIntegrationSubmissions)
@@ -535,8 +537,8 @@ describe("other issued documents", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOX_ITEM_STATUS.IGNORED,
-      ignoreReason: "issued_here",
+      status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: note,
     });
   });
 
@@ -622,7 +624,7 @@ describe("organisations stay apart", () => {
         origin: "manual",
         issuer: "opentab",
         status: "issued",
-        number: "A 0050",
+        ...numberColumns("A 0050"),
         contactId: theirContact.id,
         counterpartyName: "Theirs",
         counterpartyTaxId: "987654321",

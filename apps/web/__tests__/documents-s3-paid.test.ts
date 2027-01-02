@@ -101,15 +101,11 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { processSourceRecord } =
   await import("@/lib/worker/process-source-record");
-const {
-  claimUnsettledSources,
-  completeSourceRecord,
-  stageSourceFile,
-  updateRecordsAfterAct,
-} = await import("@/lib/inbox");
+const { claimUnsettledSources, stageSourceFile, updateRecordsAfterAct } =
+  await import("@/lib/inbox");
 const { describeExceptions, listExceptions } =
   await import("./helpers/inbox-readers");
 const { resolveFlag } = await import("./helpers/inbox-writers");
@@ -118,6 +114,7 @@ const { recordAutomaticPayment, voidBill, voidPayment } =
 const { closeStaleDoubts } = await import("@/lib/inbox");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
+const { completeSourceRecord } = await import("./helpers/ingest");
 
 let teardown: () => Promise<void>;
 let orgId: string;

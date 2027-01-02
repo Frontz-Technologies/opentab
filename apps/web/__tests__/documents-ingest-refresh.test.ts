@@ -50,8 +50,11 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { refreshStoredRow } from "@/lib/inbox";
-import { ingestSourceRecord, leaveUnsettled } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  refreshStoredRow,
+} from "./helpers/ingest";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import { claimRow } from "@/lib/inbox/claim";

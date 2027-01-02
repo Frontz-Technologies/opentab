@@ -15,7 +15,13 @@ import {
   testOrg,
   type TestDatabase,
 } from "@opentab/db/test-utils";
-import { DIRECTION, KIND_STATUSES, KINDS, type Kind } from "@/lib/books";
+import {
+  DIRECTION,
+  KIND_STATUSES,
+  KINDS,
+  type Kind,
+  numberColumns,
+} from "@/lib/books";
 import {
   expenseBasis,
   OUTSTANDING_BASIS,
@@ -69,7 +75,7 @@ async function seed(kind: Kind, status: string) {
       origin: "integration",
       integration: "mydata",
       issuer: "external",
-      number: "N-1",
+      ...numberColumns("N-1"),
       reason: kind === "credit_note" ? "return" : null,
       validUntil: kind === "quote" ? "2026-05-10" : null,
       issueDate: "2026-03-10",

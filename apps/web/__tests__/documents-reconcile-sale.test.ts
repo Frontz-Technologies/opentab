@@ -7,6 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { numberColumns } from "@/lib/books";
 import { createTestDb } from "@opentab/db/test-utils";
 import { contacts, inboxItems, documents } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -169,7 +170,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
           currencyCode: "EUR",
           exchangeRate: "1",
           amountsMode: "recorded" as const,
-          number: `X ${1000 + n}`,
+          ...numberColumns(`X ${1000 + n}`),
           issueDate: "2026-03-10",
           counterpartyName: "Bulk client",
           counterpartyTaxId: "987654321",
