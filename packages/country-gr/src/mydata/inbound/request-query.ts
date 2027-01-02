@@ -72,9 +72,8 @@ function assertContinuation(c: Continuation | undefined): Continuation | null {
 }
 
 /**
- * Validates every value before any network call and returns the query string
- * (no leading ?). Continuation keys are sent percent-encoded, otherwise
- * unchanged.
+ * Validates every value before any network call. Continuation keys are only
+ * percent-encoded, otherwise unchanged.
  */
 export function buildRequestQuery(query: RequestDocsQuery): string {
   const parts: string[] = [`mark=${assertMark(query.mark)}`];

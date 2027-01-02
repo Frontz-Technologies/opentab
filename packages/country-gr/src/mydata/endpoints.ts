@@ -1,7 +1,6 @@
 /**
- * Only MYDATA_API_BASE_URL can replace these, and startup fails unless the
- * host:port is in OUTBOUND_ALLOWED_HOSTS. The development host has no /myDATA
- * path segment; production does.
+ * Only MYDATA_API_BASE_URL replaces these, and only for a host in
+ * OUTBOUND_ALLOWED_HOSTS. Only production has the /myDATA path.
  */
 export const MYDATA_BASE_URLS = {
   production: "https://mydatapi.aade.gr/myDATA",

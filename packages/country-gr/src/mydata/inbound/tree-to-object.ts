@@ -65,10 +65,8 @@ function convert(
 }
 
 /**
- * Converts an element tree to plain values: a leaf becomes its text, a parent
- * an object, repeated siblings arrays. Namespaces are checked by resolved URI,
- * never prefix. A lone child in a list position stays single; the schema layer
- * normalises it.
+ * Namespaces are checked by URI, never prefix. A lone list child stays single;
+ * the schema normalises it.
  */
 export function treeToObject(
   node: XmlNode,

@@ -82,10 +82,8 @@ export interface VatExemption {
 }
 
 /**
- * One code of the official myDATA exemption list. `listed`: carried by an
- * `exemptions` entry. `oss`: a One-Stop-Shop scheme, outside the Greek VAT.
- * `unconfirmed`: the meaning of its article is not sourced here, so a received
- * document keeps it as exempt (E) with the raw number.
+ * `oss`: outside Greek VAT. `unconfirmed`: its article is not sourced here, so
+ * it stays exempt (E) with the raw number.
  */
 export interface MyDataExemptionCode {
   code: number;

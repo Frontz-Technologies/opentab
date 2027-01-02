@@ -7,10 +7,8 @@ const fn = z.custom<(...args: never[]) => unknown>(
 );
 
 /**
- * The shape every registered country provider must have. Extra fields are
- * allowed; the provider itself is returned unchanged after a successful parse.
- * Registered codes are exactly two upper-case letters, as the database columns
- * store two. The INTL fallback is not registered, so it is not parsed here.
+ * Extra fields are allowed. Codes are two upper-case letters, as the database
+ * columns store two; the unregistered INTL fallback is not parsed.
  */
 export const countryProviderSchema = z.looseObject({
   code: z.string().regex(/^[A-Z]{2}$/, "must be two upper-case letters"),

@@ -141,10 +141,8 @@ function readList<S extends z.ZodType>(
 }
 
 /**
- * Parses one RequestedDoc page. Bad XML, namespace, root or continuation token
- * fails with MydataInboundError; a record that breaks the types goes to
- * rejected. Unexpected exceptions become invalid_document with no cause, so
- * body text cannot leak.
+ * Bad XML or envelope fails the page; a bad record goes to rejected. Unexpected
+ * errors carry no cause, so body text cannot leak.
  */
 export function parseRequestedDoc(body: Buffer): RequestedDocPage {
   try {

@@ -140,9 +140,8 @@ export const inboxItems = pgTable(
       precision: 15,
       scale: 2,
     }),
-    // Unsigned self-assessed VAT in `currency`; sign comes from `kind`. Null
-    // means not stated, not "no reverse charge": a zero-VAT 14.3/14.4 still
-    // self-assesses.
+    // Unsigned self-assessed VAT; `kind` gives the sign. Null is "not stated":
+    // a zero-VAT 14.3/14.4 still self-assesses.
 
     selfAssessedVat: numeric("self_assessed_vat", { precision: 15, scale: 2 }),
     // Unsigned booked VAT in `currency`; null means not stated, not zero. A

@@ -153,9 +153,8 @@ async function attemptOnce(
 }
 
 /**
- * Fetches one page via GET from one of the two read operations. Retries 429,
- * 500, 502, 503, 504, timeouts and network errors (3 attempts). Throws
- * `rate_limited` with `retryAfterMs` when Retry-After exceeds 60 s.
+ * GET only. Retries 429, 5xx, timeouts and network errors, 3 attempts. A
+ * Retry-After over 60 s throws `rate_limited` with `retryAfterMs`.
  */
 export async function requestPage(
   transport: MyDataTransport,
@@ -224,9 +223,8 @@ async function requestPageUnguarded(
 }
 
 /**
- * Yields one page at a time. Passes both continuation keys on; ends when none
- * is returned. Throws `pagination_loop` when a key pair repeats; stops after
- * `maxPages`.
+ * Passes both continuation keys on. A repeated key pair throws
+ * `pagination_loop`.
  */
 export async function* iteratePages(
   transport: MyDataTransport,

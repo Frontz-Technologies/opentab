@@ -99,11 +99,8 @@ function assertHistoryKept(
 }
 
 /**
- * Throws when the table is not fit to ship: a field is missing or malformed,
- * a review date lies after `today` (ISO date, rule skipped when omitted), or
- * the year ranges overlap or leave more than one entry open-ended. With
- * `previous` (the table as released, needs `today`), entries that start in or
- * before the current year may change only `toYear` and `reviewedOn`.
+ * With `previous` (the released table, needs `today`), entries starting in or
+ * before this year may change only `toYear` and `reviewedOn`.
  */
 export function validateTaxTable(
   table: TaxTable<unknown>,

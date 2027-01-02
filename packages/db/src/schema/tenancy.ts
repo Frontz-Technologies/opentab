@@ -1,12 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 import { pgPolicy, type AnyPgColumn } from "drizzle-orm/pg-core";
 
-// The only home of the row-level security expressions. The app sets the org and
-// user per transaction (`set_config(..., true)`). Outside a scope the setting is
-// unset or '': a table with an `org_id` column then raises an error (42704 or
-// 22P02) instead of answering with no rows. `organisation` and `org_membership`
-// also serve `inUser`, where only the user is set, so they raise only when
-// neither is set.
+// Outside a scope an `org_id` table raises (42704 or 22P02), not returns no
+// rows. Org and membership also serve `inUser`, so raise only with neither set.
 const strictOrg = sql`current_setting('app.org_id')::uuid`;
 const currentOrg = sql`coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid`;
 const currentUser = sql`nullif(current_setting('app.user_id', true), '')`;
@@ -24,9 +20,8 @@ export const orgIsolation = (orgId: AnyPgColumn) =>
 const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
 
 /**
- * An organisation is read, written and deleted only in a transaction that names it.
- * A second, read-only policy lets a user context find the organisation it belongs to
- * (session and role lookups run before the org is known).
+ * Only a transaction naming the org reads or writes it; a second, read-only
+ * policy lets a user find their own before the org is known.
  */
 export const organisationPolicies = (id: AnyPgColumn) => [
   pgPolicy("org_isolation", {

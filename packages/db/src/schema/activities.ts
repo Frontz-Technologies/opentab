@@ -11,9 +11,8 @@ import { organisations } from "./organisations";
 import { users } from "./users";
 import { orgIsolation } from "./tenancy";
 
-// Polymorphic audit log: one row per state-changing event on any entity.
-// entityId has no FK because the target table varies by entityType; orphans are
-// removed in the parent's deleteX action.
+// No FK on entityId as the table varies by entityType; the parent's delete
+// removes the rows.
 export const activities = pgTable(
   "activities",
   {

@@ -16,9 +16,8 @@ const MIGRATE_LOCK = 924000;
 const LOCK_WAIT_MS = 60_000;
 
 /**
- * Runs `fn(conn)` in one transaction on a connection of its own. Not `client.begin`: postgres.js
- * remembers the first failed query of a `begin` and rethrows it at the end, also when the caller
- * handled it (a refused statement inside a savepoint), which would fail a run that only warns.
+ * Not `client.begin`: postgres.js rethrows a handled query error at the end,
+ * which would fail a run that only warns.
  */
 async function inTransaction(client, fn) {
   const conn = await client.reserve();
@@ -85,9 +84,9 @@ export async function runMigrations(
       await syncAccess(client, warn);
       return 0;
     }
-    // The lock holder is one connection, in one transaction, from lock to commit. The migrations
-    // use the other connection of the pool, so the holder never blocks them. It sits idle during
-    // a long migration, so no idle-in-transaction timeout may cut it off.
+    // The lock stays on one connection and transaction; migrations use the
+    // other. It idles during long ones, so no idle-in-transaction timeout may
+    // cut it.
     await inTransaction(client, async (conn) => {
       await conn.unsafe("SET LOCAL idle_in_transaction_session_timeout = 0");
       await conn.unsafe(`SET LOCAL lock_timeout = ${Number(lockWaitMs)}`);

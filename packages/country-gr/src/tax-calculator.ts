@@ -48,9 +48,8 @@ function getBracketRate(bracket: IncomeTaxBand, age: number | null): number {
   if (age === null) return bracket.rate;
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
   if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
-  // 26 to 30: second bracket at 9% instead of 20%.
-  // Age 25: art. 15 par. 1 case e (L. 5246/2025) says "up to 25" for 0%, but
-  // age counting is unconfirmed; no discount only overstates tax.
+  // 26 to 30: 9% instead of 20%. Age 25 (art. 15 par. 1e, L. 5246/2025, "up to
+  // 25"): the age count is unconfirmed, and no discount only overstates tax.
   if (age >= 26 && age <= 30 && bracket.min === 10001) return 0.09;
   return bracket.rate;
 }
@@ -143,12 +142,9 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
       bands,
     ));
   } else {
-    // Legal entities (IKE, EPE, AE and partnerships OE, EE): flat 22% under
-    // art. 58 par. 1(a) ν. 4172/2013, simple or double-entry books alike
-    // (ν. 4646/2019 art. 22, ν. 4799/2021 art. 120). Advance (art. 71 par. 1,
-    // 3): 80% of the tax, halved for a new entity's first 3 years unless it
-    // came from a conversion or merger. The 5% distribution tax depends on
-    // books and payout for OE and EE, so their dividendTax is null.
+    // Flat 22% (art. 58 par. 1a, L. 4172/2013). Advance 80%, halved 3 years for
+    // a new entity, not a conversion or merger. OE, EE dividend tax depends on
+    // books: null.
     incomeTax = Math.round(taxableIncome * corporate.corporateRate * 100) / 100;
     if (input.entityType !== "oe" && input.entityType !== "ee") {
       dividendTax =
@@ -165,9 +161,8 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     ];
   }
 
-  // A new business pays a share of the advance (AADE handbook May 2026, p. 47: half of
-  // the applicable advance, not a separate rate) from its start year on, for
-  // the table's number of years; a company from a conversion or merger never.
+  // A new business pays half the advance (AADE handbook May 2026, p. 47) for
+  // the table's years; a company from a conversion or merger never.
   const baseRate =
     input.entityType === "freelancer"
       ? taxTableFor(advanceTable, taxYear).values.freelancerRate

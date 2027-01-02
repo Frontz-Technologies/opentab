@@ -16,8 +16,7 @@ export default defineConfig({
       "**/packages/db/drizzle.config.ts",
     ],
     include: ["src/**/*.test.ts"],
-    // Off by default; the merge queue and main run `pnpm test -- --coverage`.
-    // Functions stay low because Drizzle `relations()` callbacks only run when
+    // Functions stay low: Drizzle `relations()` callbacks run only when
     // queried.
     coverage: {
       provider: "v8",

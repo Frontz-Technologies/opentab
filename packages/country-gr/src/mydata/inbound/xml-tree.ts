@@ -38,10 +38,8 @@ function decodeUtf8(body: Buffer): string {
 }
 
 /**
- * Parses a UTF-8 XML body into an element tree; throws MydataInboundError.
- * Strict: no DOCTYPE, no processing instructions, no entities beyond the five
- * predefined ones, bounded depth, element count and text length. Errors never
- * carry parser messages or any part of the body.
+ * No DOCTYPE, processing instructions or custom entities; depth, count and
+ * length are bounded. Errors never carry parser messages or body text.
  */
 export function parseXmlTree(body: Buffer): XmlNode {
   if (body.length > XML_LIMITS.maxBytes) {

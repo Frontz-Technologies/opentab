@@ -12,11 +12,11 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 
 /**
- * Work to queue after a database change commits. Row id is the queue job id, so
- * a duplicate send runs once. Ten failed attempts sets failed_at and keeps the
- * row for inspection. Payloads hold ids and storage keys only.
- * Retry: UPDATE job_outbox SET failed_at = NULL, attempts = 0, next_attempt_at =
- * now() WHERE id = '<id>';
+ * The row id is the queue job id, so a duplicate send runs once. Ten failures
+ * set failed_at. Payloads hold ids and storage keys only.
+ *
+ * Retry: UPDATE job_outbox SET failed_at = NULL, attempts = 0,
+ * next_attempt_at = now() WHERE id = '<id>';
  */
 export const jobOutbox = pgTable(
   "job_outbox",

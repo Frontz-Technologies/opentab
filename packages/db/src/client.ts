@@ -4,9 +4,8 @@ import postgres from "postgres";
 import * as schema from "./schema/index";
 
 /**
- * JIT is off: once a table has statistics, the reports' subqueries per document
- * put their estimated cost far over jit_above_cost, and PostgreSQL then spends
- * seconds compiling a query that runs in milliseconds.
+ * JIT is off: per-document subqueries push estimated cost over jit_above_cost,
+ * and compiling takes seconds for a query of milliseconds.
  */
 export function createDb(connectionString: string, options?: { max?: number }) {
   const client = postgres(connectionString, {
@@ -20,12 +19,8 @@ export function createDb(connectionString: string, options?: { max?: number }) {
 export type Database = ReturnType<typeof createDb>;
 
 /**
- * Separate pool for advisory locks: waiters hold a connection while waiting,
- * and the lock holder needs the shared pool to do its work. queue_timeout is
- * seconds, lock_timeout is milliseconds: a waiter gives up after ~1 min queued
- * plus ~1 min at the lock. One process runs at most 10 ingests; if one org
- * fills them, others queue. idle_in_transaction_session_timeout ends a turn
- * holding the lock for over five minutes.
+ * Own pool: waiters hold a connection while the lock holder needs the shared
+ * one. Timeouts: ~1 min queued, ~1 min at the lock, 5 min idle holding it.
  */
 export function createLockClient(connectionString: string) {
   return postgres(connectionString, {

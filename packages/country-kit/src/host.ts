@@ -40,9 +40,8 @@ export interface HostLogger {
 }
 
 /**
- * What core gives a country package. One instance per package, limited to the
- * outbound hosts that package declares. The port grows with its callers; a
- * package never reaches the database or core modules.
+ * One per package, limited to the hosts it declares. A package never reaches
+ * the database or core modules.
  */
 export interface CountryHost {
   /** HTTPS to a declared host only. Throws HostError, never returns a body for another host. */
