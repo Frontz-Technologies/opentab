@@ -36,7 +36,9 @@ const { getProviderMock, activity } = vi.hoisted(() => ({
   getProviderMock: vi.fn(),
   activity: { failNext: false },
 }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 vi.mock("@/lib/db", () => ({
   get db(): never {
     throw new Error("the shared db must not be used by submitDocument");

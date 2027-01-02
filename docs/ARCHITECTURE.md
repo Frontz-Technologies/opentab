@@ -341,7 +341,8 @@ OpenTab is an EU-wide bookkeeping tool. The core platform is country-agnostic; e
 
 ```
 apps/web/lib/country/
-├── index.ts                       # getCountryProvider(code), registry built from countries.ts
+├── index.ts                       # Public surface of the module
+├── provider.ts                    # getCountryProvider(code), registry built from countries.ts
 ├── countries.ts                   # registration (COUNTRIES)
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/

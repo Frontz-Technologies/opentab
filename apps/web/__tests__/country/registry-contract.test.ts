@@ -74,9 +74,7 @@ describe("createCountryRegistry contract", () => {
   });
 
   it("accepts every registered country, Greece included", () => {
-    expect(() =>
-      createCountryRegistry(COUNTRIES.map((load) => load())),
-    ).not.toThrow();
+    expect(() => createCountryRegistry(COUNTRIES)).not.toThrow();
   });
 });
 

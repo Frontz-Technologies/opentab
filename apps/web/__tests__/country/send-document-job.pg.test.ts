@@ -24,7 +24,9 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 vi.stubGlobal(
   "fetch",

@@ -4,7 +4,6 @@ import {
   lockVoidInvoice,
   prepareResolution,
   SubmissionRefusedError,
-  getCountryProvider,
 } from "@/lib/country";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import { inOrg } from "@/lib/tenancy";
@@ -66,7 +65,7 @@ function resolveCap(kind: SubmissionKind, surfaces: Capability["surfaces"]) {
     prepare: (input, orgId) =>
       prepareResolution(
         { orgId, documentId: input.id, integration: input.integration },
-        { inOrg, providerOf: getCountryProvider },
+        { inOrg },
       ).catch((e) => {
         throw translateSubmission(e);
       }),

@@ -8,7 +8,7 @@ import {
   documents,
   organisations,
 } from "@opentab/db/schema";
-import { getCountryProvider } from "@/lib/country";
+import { getCountryProvider } from "./provider";
 import {
   CANCEL_FAILED_CODE,
   CANCEL_IN_PROGRESS_CODE,

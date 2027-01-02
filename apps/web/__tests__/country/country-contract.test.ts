@@ -14,7 +14,7 @@ const CAPABILITY_KEYS = [
 ] as const;
 
 const providers: CountryProvider[] = [
-  ...COUNTRIES.map((load) => load()),
+  ...COUNTRIES,
   fixtureCountry,
   internationalProvider,
 ];
@@ -85,7 +85,7 @@ describe("fixture country", () => {
 });
 
 describe("createCountryRegistry", () => {
-  const loaded = COUNTRIES.map((load) => load());
+  const loaded = COUNTRIES;
 
   it("registers the fixture beside Greece with no core change", () => {
     const registry = createCountryRegistry([...loaded, fixtureCountry]);

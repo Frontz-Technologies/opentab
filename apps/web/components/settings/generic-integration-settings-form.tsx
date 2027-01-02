@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { IntrospectedField } from "@/lib/country/schema-introspect";
+import type { IntrospectedField } from "@/lib/country";
 import {
   saveIntegrationCredentials,
   testIntegrationConnection,
