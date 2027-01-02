@@ -19,6 +19,7 @@ import {
   inboxItems,
   organisations,
 } from "@opentab/db/schema";
+import { numberColumns } from "@/lib/books";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
@@ -115,7 +116,7 @@ async function own(o: Own = {}) {
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: o.number ?? "A 40",
+      ...numberColumns(o.number ?? "A 40"),
       contactId: contact.id,
       counterpartyName: "Client SA",
       counterpartyTaxId: o.taxId === undefined ? "987654321" : o.taxId,
