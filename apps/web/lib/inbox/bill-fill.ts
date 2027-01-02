@@ -22,10 +22,8 @@ import type { PreparedVatFill } from "./missing-vat";
 import { amountsEditedByPerson } from "./person-edit";
 
 /**
- * A bill that may still take the VAT its record states: booked as recorded at
- * no VAT, its amounts never edited by a person, and nobody confirmed there is
- * none. A payment or a category is no such edit. `withheld` is what the record
- * says is withheld: a row of that amount was stated already and stays.
+ * Booked as recorded at no VAT, which nobody confirmed, and amounts never
+ * edited by a person. Withheld tax already stated must equal `withheld`.
  */
 export async function canFillBillVat(
   db: Pick<Db, "select">,
@@ -102,10 +100,8 @@ export async function writeBillContent(
 }
 
 /**
- * Splits a bill into net and VAT from its record, in the link's transaction.
- * The amount owed stays: false, and nothing written, when the record's lines
- * less what it withholds do not add up to it, the currency differs, or the bill
- * may not be filled.
+ * Splits a bill into net and VAT from its record. False and no write when the
+ * amount owed would change or the currency differs.
  */
 export async function fillBillVat(
   tx: Tx,

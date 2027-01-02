@@ -30,11 +30,6 @@ function errorCode(err: MydataInboundError): string {
     : err.code;
 }
 
-/**
- * One myDATA sync for an organisation, as the integration's `sync.run`. The
- * job around it checks the integration is on, stops the schedule when the
- * credentials are gone and queues the follow-up when `more` is set.
- */
 export async function runMydataIntegrationSync(
   orgId: string,
   trigger: IntegrationSyncTrigger,

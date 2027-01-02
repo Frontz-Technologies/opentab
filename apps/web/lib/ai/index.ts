@@ -19,9 +19,8 @@ export { resolveTestTarget, runAiConnectionTest } from "./connection-test";
 /** Maps a failed connection test to a message code, never the raw message. */
 
 /**
- * Server-only readers; they can return the decrypted API key. Never import from
- * a client component: server-only fails the build. They stay out of the "use
- * server" actions file.
+ * These can return the decrypted API key: never import from a client component,
+ * and keep them out of the "use server" actions file.
  */
 export {
   getAiSettings,

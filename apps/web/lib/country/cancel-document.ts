@@ -160,11 +160,8 @@ async function storedIssuer(db: Db, id: string) {
 const NOTHING_TO_CANCEL = "NOTHING_TO_CANCEL";
 
 /**
- * A send of a now void invoice got no clear answer: claim the row with a token
- * (as a resend does), ask the authority, and write only where the claim still
- * holds. Found: stored as confirmed (null, so the cancel goes on). Not found:
- * nothing to cancel. Unknown: the send stays unclear, the caller tries later.
- * A row somebody else holds answers "in progress".
+ * Settles an unclear send of a void invoice: claim as a resend does, ask, write
+ * only under the claim. Found: confirmed. Unknown: stays unclear.
  */
 async function settleUnclear(
   run: Run,
@@ -254,9 +251,8 @@ const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
 ];
 
 /**
- * Cancels a void invoice at every integration that holds a confirmed copy, one
- * cancel per copy at a time and none while a send runs. Reads and writes run in
- * short `inOrg` scopes; the integration call runs with no scope open.
+ * One cancel per confirmed copy at a time, none while a send runs. The
+ * integration call runs with no DB scope open.
  */
 export async function cancelDocument(
   args: { orgId: string; documentId: string; userId: string | null },

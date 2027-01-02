@@ -21,10 +21,8 @@ export type UnlockOutcome =
   | { kind: "unlocked"; tokenHash: string };
 
 /**
- * Checks a posted password against the link in the URL. A malformed or unknown
- * token costs no check; a locked link refuses even the right password. At most
- * five checks per link per lock, even under concurrent requests (see
- * claimAttempt).
+ * A malformed or unknown token costs no check; a locked link refuses even the
+ * right password. See `claimAttempt`.
  */
 export async function attemptUnlock(
   token: string,

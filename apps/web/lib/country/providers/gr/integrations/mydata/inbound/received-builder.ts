@@ -48,11 +48,8 @@ function supplierLabel(row: InboxItem): string {
 }
 
 /**
- * The lines, amounts and note of a stored record: the one reading that a sync,
- * the button and a fill all book. Throws BuildError ("totals_mismatch") when
- * line sums differ by over a cent, ("kept_back_exceeds_total") when more is
- * withheld than the document is worth, and ("vat_without_rate") for VAT on a
- * line with no rate.
+ * The one reading that sync, button and fill all book. Throws BuildError when
+ * the amounts cannot be booked as stated.
  */
 export function receivedRecordInput(row: InboxItem, invoice: ParsedInvoice) {
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {

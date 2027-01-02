@@ -148,10 +148,8 @@ async function survivorOf(db: Db, orgId: string, documentId: string) {
 }
 
 /**
- * The bill or supplier credit an earlier write made under this key; `gone`
- * when a person voided or deleted it, so the record is not booked again. A bill
- * merged away as a duplicate is not gone: the key names the one that stayed
- * (`merged`).
+ * The document an earlier write made under this key. `gone` if a person voided
+ * or deleted it, so it is not booked again; a merged one is `merged`, not gone.
  */
 export async function billHeldBy(
   db: Db,

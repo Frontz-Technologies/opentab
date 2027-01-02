@@ -1,9 +1,9 @@
 /**
- * Provision a closed-beta user: signUpEmail, then requestPasswordReset. The
- * reset URL is emailed, not returned by the API; printed if SMTP is unset.
+ * Provisions a closed-beta user and mails the reset URL (printed without SMTP).
+ * From apps/web, with DATABASE_URL and APP_URL set:
  *
- * Usage from apps/web (DATABASE_URL and APP_URL set):
- *   pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" <country code> <currency> ["<org name>"]
+ * pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts
+ *   <email> "<full name>" <country code> <currency> ["<org name>"]
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });

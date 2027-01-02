@@ -158,9 +158,8 @@ async function readBuildInput(orgId: string, packageId: string) {
 }
 
 /**
- * Builds the ZIP for a package row and marks it ready. Documents stream one at
- * a time to keep memory flat for large months. Render failure throws for retry;
- * a vanished file goes to MISSING.txt.
+ * Documents stream one at a time to keep memory flat. A render failure throws
+ * for retry; a vanished file goes to MISSING.txt.
  */
 export async function buildPackage(
   orgId: string,

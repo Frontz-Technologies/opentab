@@ -1,7 +1,6 @@
 /**
- * Provider presets for the AI settings page. Keys are `settingsAi` message
- * keys; `custom` leaves baseUrl empty. `kind` picks the SDK package: only an
- * exact preset address is native, everything else is `compatible`.
+ * Keys are `settingsAi` message keys. Only an exact preset address is native;
+ * all else is `compatible`.
  */
 export type AiKind =
   "openrouter" | "openai" | "anthropic" | "google" | "compatible";
@@ -125,9 +124,8 @@ export function aiKindForUrl(url: string | null | undefined): AiKind {
 }
 
 /**
- * The right address when `url` is a native maker's host with another path
- * (for example `https://api.anthropic.com` without `/v1`): it would silently
- * become `compatible` and fail. Null when the URL is fine.
+ * A maker's host with another path (Anthropic without `/v1`) would silently be
+ * `compatible` and fail. Null: the URL is fine.
  */
 export function nativeAddressFor(url: string): string | null {
   const parsed = parse(normalise(url));

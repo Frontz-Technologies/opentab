@@ -18,9 +18,8 @@ import type { inOrg } from "@/lib/tenancy";
 import type { OrgJobContext } from "@/lib/jobs";
 
 /**
- * These cancel answers may succeed later: the copy was busy or in doubt, or the
- * call failed. Repeating is safe: a copy that is already cancelled counts as
- * done.
+ * These cancel answers may succeed later. Repeating is safe: an already
+ * cancelled copy counts as done.
  */
 const WAIT_CODES = new Set([
   CANCEL_FAILED_CODE,
@@ -61,9 +60,8 @@ function logRefusals(
 }
 
 /**
- * Never repeats a send: a refusal, an unclear answer or an error after the
- * attempt row was written is the result. Only an error from before that row may
- * be thrown for a retry.
+ * Never repeats a send: only an error from before the attempt row was written
+ * may be thrown for a retry.
  */
 export async function processSendDocument(
   data: SendDocumentPayload,

@@ -30,11 +30,7 @@ export function reasonKey(e: CapabilityErrorDto) {
   return { key: capabilityReason(e) ?? "generic" };
 }
 
-/**
- * The one way to word a refused capability: the text of `namespace` that
- * `keyOf` names (an expense passes `purchaseErrorKey`), else the general
- * capability text.
- */
+/** `keyOf` picks the text in `namespace`, else the general capability text. */
 export function useRefusal(
   keyOf: (
     e: CapabilityErrorDto,

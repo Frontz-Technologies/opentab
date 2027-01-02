@@ -63,10 +63,7 @@ module.exports = {
         const tableName = arg.name;
         if (!ORG_OWNED_TABLES.has(tableName)) return;
 
-        // Walk up the chain looking for a `.where(...)` call. If there's
-        // no `.where`, the query may legitimately fetch all rows (e.g.,
-        // a count for the org via inner-join of session) — skip rather
-        // than false-positive.
+        // No `.where` may be a legitimate fetch of all rows, so skip it.
         let current = node;
         let whereArg = null;
         while (current && current.parent) {
@@ -89,15 +86,12 @@ module.exports = {
           break;
         }
 
-        // No .where() in the chain → likely a list/scan that's already
-        // scoped via the calling-site's session check. Skip to avoid
-        // noisy false positives.
+        // No where argument: likely a list already scoped by the caller, so
+        // skip.
         if (!whereArg) return;
 
-        // Tighten heuristic: only fire when the WHERE clause looks like
-        // a row-lookup (contains `eq(<table>.id, ...)`) — that's the
-        // exact bug pattern the audit closed. Broad scans without an
-        // id-equality are typically legitimate org-scoped lists.
+        // Fire only on an id lookup, the audited bug pattern; broad scans are
+        // usually org-scoped lists.
         let hasIdEquality = false;
         let hasOrgIdRef = false;
 

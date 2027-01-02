@@ -50,9 +50,8 @@ function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
 }
 
 /**
- * Wrapper around AI SDK tool() for Zod v4 type incompatibility. zodSchema()
- * works at runtime, but TS overload resolution fails. A refused input becomes
- * an error text that names the line and the field, so the model asks the user.
+ * Works around a TypeScript overload failure of `tool()` with Zod v4. A refused
+ * input names the field, so the model asks the user.
  */
 export function defineTool<T extends z.ZodType>(options: {
   description: string;

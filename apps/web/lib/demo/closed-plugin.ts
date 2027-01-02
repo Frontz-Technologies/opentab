@@ -16,9 +16,8 @@ const closedAnswer = () =>
   });
 
 /**
- * Every auth endpoint that carries a session is refused for a closed demo
- * account, so the check of an unmarked demo address has run before anything
- * can change the account. Requests without a session cookie cost nothing.
+ * Refuses a closed demo account everywhere, so the address check runs before
+ * anything can change the account. No session cookie costs nothing.
  */
 export function demoClosedPlugin(): BetterAuthPlugin {
   return {

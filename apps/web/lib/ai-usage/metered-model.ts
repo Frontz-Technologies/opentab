@@ -33,11 +33,8 @@ const wasAborted = (error: unknown, signal?: AbortSignal) =>
   (error instanceof Error && /^(Abort|Timeout)Error$/.test(error.name));
 
 /**
- * Wraps a model so every call is checked against the monthly budget first and
- * written to `ai_usage` after it ends. Only the deployment key is budgeted.
- * The check is a read before the call: calls already running when the budget
- * is reached still finish. A demo organisation has no deployment key without
- * a budget.
+ * Only the deployment key is budgeted. The check is a read before the call, so
+ * calls already running still finish. A demo org needs a budget for the key.
  */
 export function meteredModel(
   model: Model,

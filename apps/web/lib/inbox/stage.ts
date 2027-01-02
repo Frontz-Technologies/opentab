@@ -78,10 +78,8 @@ async function holdsFile(db: Db, orgId: string, sha: string): Promise<boolean> {
 }
 
 /**
- * Stages an unread mailbox file as UNMATCHED row with no amount, `pending`.
- * Bytes the org already holds are `duplicate`. The caller has already checked
- * type, size and name. The bytes are stored outside any transaction and before
- * the organisation's turn; a file that then gets no row is left to the sweep.
+ * Bytes are stored before the org's turn and outside any transaction; the sweep
+ * takes a file that gets no row. Held bytes are `duplicate`.
  */
 export async function stageSourceFile(
   inOrg: FileScope,

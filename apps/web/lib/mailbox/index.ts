@@ -1,8 +1,6 @@
 /**
- * Read-only IMAP account per organisation, for invoices and receipts. Mail host
- * is user input: resolved once, must be a public address unless
- * ALLOW_PRIVATE_MAILBOX_HOSTS=true; connect by that address, cert checks on.
- * Private CA: trust via NODE_EXTRA_CA_CERTS.
+ * The mail host is user input: it must resolve to a public address unless
+ * ALLOW_PRIVATE_MAILBOX_HOSTS=true. Private CA: NODE_EXTRA_CA_CERTS.
  *
  * @example
  *   import { testMailboxConnection, pollMailbox } from "@/lib/mailbox";

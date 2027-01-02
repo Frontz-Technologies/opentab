@@ -4,9 +4,8 @@ import { Money } from "@/lib/books";
 type BillTotals = Pick<Document, "kind" | "payableTotal" | "withholdingTotal">;
 
 /**
- * What the supplier's paper states: the payable amount plus what the buyer
- * withholds. A record and an expense carry this figure, so a bill is compared
- * and shown by it. Unsigned, two decimals.
+ * The figure on the supplier's paper, which records carry: payable plus what
+ * the buyer withholds. Unsigned, two decimals.
  */
 export const billGross = (
   d: Pick<BillTotals, "payableTotal" | "withholdingTotal">,

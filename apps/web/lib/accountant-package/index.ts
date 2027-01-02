@@ -1,6 +1,5 @@
 /**
- * Month checklist and ZIP build of issued and received documents for an
- * accountant. Collects existing documents only; never issues invoices.
+ * Collects existing documents for an accountant; never issues invoices.
  *
  * @example
  *   import { getMonthChecklist, buildPackage } from "@/lib/accountant-package";

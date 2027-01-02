@@ -1,6 +1,5 @@
 /**
- * Public base URL for share links, from the environment only. Never read the
- * request Host header: a visitor could set it to make the app mail links to
+ * From the environment only: a Host header could make the app mail links to
  * another site.
  */
 export function getShareBaseUrl(): string | null {

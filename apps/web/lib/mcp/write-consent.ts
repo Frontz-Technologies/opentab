@@ -18,10 +18,8 @@ function refuse(description: string): APIError {
 }
 
 /**
- * Runs before the consent answer. The library reads a missing `scope` as every
- * scope the app asked for, so an answer that leaves it out would grant write
- * nobody saw. When write was asked, the answer must list what it grants, and
- * write in that list needs read, a role that may write and a real person.
+ * The library reads a missing `scope` as all asked scopes, granting write
+ * unseen. So the answer must list its scopes.
  */
 export function refuseUnseenWrite(
   ctx: HookContext,

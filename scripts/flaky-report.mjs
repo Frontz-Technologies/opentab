@@ -1,6 +1,5 @@
-// Flaky test report: lists tests that passed only on retry in Playwright's
-// JSON reporter output and prints a markdown summary. Report-only: the CLI
-// never exits non-zero. Usage: node scripts/flaky-report.mjs <report.json>
+// Usage: node scripts/flaky-report.mjs <report.json>. Lists tests that passed
+// only on retry; never exits non-zero.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 

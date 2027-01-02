@@ -2,10 +2,8 @@ import { sql } from "drizzle-orm";
 import { accountantPackages as t } from "@opentab/db/schema";
 
 /**
- * True when the link can still open its package: not revoked, neither it nor
- * the package expired, package ready with a file, downloads left. One
- * definition, evaluated by the database clock, shared by the attempt claim, page
- * and download claim.
+ * The one definition, by the database clock, for the attempt claim, the page
+ * and the download claim.
  */
 export const shareIsActive = sql`(
   ${t.shareRevokedAt} IS NULL

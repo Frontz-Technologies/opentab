@@ -37,9 +37,8 @@ export function forgetDemoFlags(): void {
   demoFlags.clear();
 }
 
-// One store at a time per organisation in this process, so two uploads at the
-// same moment do not both pass the check. Several server processes can still
-// pass together: the total can then exceed the limit by one file each.
+// One store per org at a time in this process, so two uploads cannot both pass.
+// Several processes can still exceed the limit by one file each.
 const queues = new Map<string, Promise<unknown>>();
 
 async function inTurn<T>(orgId: string, fn: () => Promise<T>): Promise<T> {
@@ -60,11 +59,8 @@ function orgOfKey(key: string): string {
 }
 
 /**
- * Runs `store` for a file of `incomingBytes` into the organisation's folder.
- * Only a demo organisation (`organisations.is_demo`) is measured: the stored
- * total plus the file must stay within the limit, else `StorageLimitError`.
- * `store` is told how many bytes may still be written (null: no limit), for a
- * stream whose size is not known up front.
+ * Only demo organisations are limited. `store` gets the bytes left (null: no
+ * limit), for streams of unknown size.
  */
 export async function withUploadRoom<T>(
   key: string,

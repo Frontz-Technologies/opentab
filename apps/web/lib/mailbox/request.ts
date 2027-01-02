@@ -7,10 +7,8 @@ import { readSyncState } from "./sync-state";
 const MIN_GAP_MS = 60 * 1000;
 
 /**
- * Decides whether "Read now" may start a run, and for which account. Reads
- * only: the caller queues the job (the queue is outside the database).
- * More than one run per minute is refused. Caller has already checked the
- * user's right.
+ * Reads only: the caller queues the job and has checked the user's right. One
+ * run per minute.
  */
 export async function planMailboxPoll(
   db: Db,

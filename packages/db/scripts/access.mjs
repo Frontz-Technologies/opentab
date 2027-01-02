@@ -1,18 +1,10 @@
-// The database roles, their rights and their memberships: the one place that sets them.
-// Runs at every db-sync start, after the migrations, so a table added by any migration gets
-// its rights here and a restored or hand-edited database is repaired. No GRANT, REVOKE or
-// ROLE statement belongs in a migration.
-//
-// opentab_app: what the web app and the worker run as. Row-level security applies.
-// opentab_system: cross-org sweeps only, with the narrow grants listed below.
-// opentab_backup: reads every table and sequence for pg_dump, writes nothing. Nobody logs in as it
-// by default; opentab_system reaches it with SET ROLE only (it does not inherit its rights).
-//
-// Scope: our two schemas (public and drizzle) and the database itself, and the drift or mistakes
-// that can happen there. Another application's schema, an extension's schema or objects, and a
-// superuser who hands out rights on purpose are not looked at, changed or warned about; only
-// opentab_backup is also given read rights there, so that a dump covers them.
-// Needs PostgreSQL 16 (pg_auth_members.inherit_option and set_option).
+// The one place for roles and rights, run after migrations at every db-sync, so
+// a new table gets its rights and a restored database is repaired. No migration
+// holds GRANT, REVOKE or ROLE. app: web and worker, under RLS. system:
+// cross-org sweeps, narrow grants. backup: reads everything, no login; system
+// reaches it by SET ROLE only. Only our schemas and database are touched,
+// except that backup also gets read rights in other schemas, so a dump covers
+// them. Needs PostgreSQL 16.
 const ROLES = {
   opentab_app: { bypassrls: false },
   opentab_system: { bypassrls: true },
@@ -109,9 +101,8 @@ const DEFAULT_KINDS = {
   n: "SCHEMAS",
 };
 
-// Every object of ours that can hold a right (relations, columns, routines, schemas, the
-// database), with its owner and ACL. A NULL ACL is the built-in default (acldefault): the owner
-// everything, and PUBLIC EXECUTE on routines and CONNECT, TEMPORARY on the database.
+// A NULL ACL is the built-in default (acldefault): owner everything, PUBLIC
+// EXECUTE on routines and CONNECT, TEMPORARY on the database.
 const notExtension = (cls, alias) =>
   `NOT EXISTS (SELECT 1 FROM pg_depend x WHERE x.classid = '${cls}'::regclass AND x.objid = ${alias}.oid AND x.deptype = 'e')`;
 const inRelations = `pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace`;
@@ -170,12 +161,9 @@ export async function unreadableRelations(run) {
 }
 
 /**
- * Brings the roles, memberships and rights to the target above. `run(sql)` runs one
- * statement in the caller's transaction and resolves to its rows. Repairs what this user may
- * repair, warns about a role it may not create, and throws, with the SQL that fixes it and the
- * user who runs it, when something wrong or missing is left.
- * `backupLogin` is the login backups switch roles from: undefined for this user, a name for the
- * user of SYSTEM_DATABASE_URL, null when BACKUP_DATABASE_URL is set (nothing to switch).
+ * Runs in the caller's transaction; warns about a role it may not create, and
+ * throws with the fixing SQL if something is wrong. `backupLogin`, the login
+ * that switches to backup: undefined is this user, null is no switch needed.
  */
 export async function applyAccess(run, { warn, backupLogin }) {
   const [{ v, n }] = await run(
@@ -260,18 +248,16 @@ export async function applyAccess(run, { warn, backupLogin }) {
   }
   const roles = present.map((r) => r.rolname);
 
-  // 2. Memberships. Our roles are members of nothing, except opentab_system in opentab_backup
-  // (SET only). Nobody gets rights through them except operator logins, which are left alone
-  // (docs/self-hosting.md), and nobody but opentab_system may switch to opentab_backup.
+  // Our roles are members of nothing but system in backup (SET only), and no
+  // one else may switch to backup. Operator logins are left alone.
   const [{ self, superuser }] = await run(
     "SELECT current_user AS self, rolsuper AS superuser FROM pg_roles WHERE rolname = current_user",
   );
   const isBackupSet = (m) =>
     m.role === "opentab_backup" && m.member === "opentab_system";
   const wanted = (m) => isBackupSet(m) && m.set && !m.inherit && !m.admin;
-  // The web app and the worker switch to opentab_app from their login, which is this user on a
-  // standard install: it keeps exactly this one self-grant, SET only (it does not inherit the
-  // rights). A superuser needs none.
+  // The app switches to opentab_app from its login: exactly this one
+  // self-grant, SET only, so rights are not inherited. A superuser needs none.
   const isAppSwitch = (m) =>
     m.role === "opentab_app" &&
     m.member === self &&
@@ -332,9 +318,8 @@ export async function applyAccess(run, { warn, backupLogin }) {
     }
   }
 
-  // Backups switch to opentab_backup from one login: BACKUP_DATABASE_URL needs no switch,
-  // otherwise SYSTEM_DATABASE_URL, otherwise this user. A login that may not switch gets a
-  // success here and a failed backup later, so say it now, with every statement that is needed.
+  // A login that may not switch succeeds here and fails at backup time, so
+  // report it now with every statement needed.
   if (backupLogin !== null) {
     const [{ me }] = await run("SELECT current_user AS me");
     const login = backupLogin ?? me;

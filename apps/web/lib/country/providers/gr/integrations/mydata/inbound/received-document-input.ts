@@ -1,6 +1,4 @@
-// What a parsed received (or transmitted purchase) myDATA record says about a
-// bill: one line per VAT rate with the source's VAT, what is added or kept back
-// as tax rows, and a note. Pure; nothing here reads or writes the database.
+// Pure: nothing here reads or writes the database.
 
 import type { NewDocument } from "@/lib/books";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -61,10 +59,8 @@ function lines(
 const cents = (value: string | undefined) => toCents(value || "0");
 
 /**
- * The tax rows beside VAT, for the first line: fees, stamp duty and other
- * charges as the supplier states them when its own sum holds, and what the
- * buyer withholds, which lowers what is owed. With deductions only the
- * difference of the charges is booked.
+ * Charges count as stated only when the supplier's sum holds; with deductions
+ * only their difference is booked. Withholding lowers what is owed.
  */
 function extraRows(s: Summary, base: string): Line["taxes"] {
   const row = (
@@ -97,9 +93,8 @@ function extraRows(s: Summary, base: string): Line["taxes"] {
 }
 
 /**
- * The lines, amounts and note of the bill. `mismatch` when the booked amounts
- * cannot be the printed total: a person checks. A code when the record cannot
- * be booked at all.
+ * `mismatch`: the booked amounts cannot be the printed total, so a person
+ * checks. A code: the record cannot be booked at all.
  */
 export function receivedDocumentInput(
   invoice: ParsedInvoice,

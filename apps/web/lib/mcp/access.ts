@@ -18,12 +18,9 @@ export type AccessResult =
   | { ok: false; status: 401 | 403; reason: string };
 
 /**
- * Tokens cannot be revoked, so each call re-checks: a consent holding mcp:read,
- * client not disabled, membership with role owner/admin/accountant. Missing:
- * 401 (client asks again). Role: 403. Only verified sub, azp and scope are
- * trusted. `canWrite` is the token's scope and every consent row of the client
- * together, for a role that may write: a consent narrowed after the token, or a
- * refresh token older than the consent, never gives more than the person saw.
+ * Tokens cannot be revoked, so each call re-checks consent, client and role. On
+ * 401 the client asks again, so a wrong role is 403. `canWrite` needs the token
+ * and every consent row: a narrowed consent is never exceeded.
  */
 export async function checkAccess(
   claims: Record<string, unknown>,

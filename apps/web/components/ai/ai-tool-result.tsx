@@ -26,10 +26,8 @@ function proposalOf(part: AiToolResultProps["part"]): string | null {
 }
 
 /**
- * One tool call. A failed or read-only lookup shows no tool name and none of
- * its output: the answer text carries the figures, and error text stays off
- * the screen. A shared tool reports its failure as a result (`failureCode`):
- * it is a failure here too.
+ * A failed or read-only lookup shows no tool name or output, so error text
+ * stays off screen. A `failureCode` result is a failure too.
  */
 export function AiToolResult({ part }: AiToolResultProps) {
   const t = useTranslations("ai.tool");

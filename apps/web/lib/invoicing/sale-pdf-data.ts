@@ -127,11 +127,8 @@ function addressOf(
 }
 
 /**
- * The data of the PDF of an invoice or credit note, read from `document`.
- * Null for a document that is missing, belongs to another organisation, is
- * deleted or was issued elsewhere and not imported from a file. An issued
- * document prints the counterparty it froze at issue; a draft follows the
- * contact.
+ * Null if missing, foreign, deleted or issued elsewhere and not from a file. An
+ * issued one prints the frozen counterparty, a draft the contact.
  */
 export async function salePdfData(
   db: Db,

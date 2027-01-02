@@ -15,9 +15,8 @@ export interface AuthStorageOptions {
 }
 
 /**
- * Read-only paths that keep an existing session working. They are allowed
- * when the store is down; every other path, including ones a plugin adds
- * later, is refused. Exact match on the path Better Auth puts in the key.
+ * Allowed when the store is down; every other path, later plugins' too, is
+ * refused. Exact match on the path in Better Auth's key.
  */
 const FAIL_OPEN_PATHS = new Set(["/get-session", "/list-sessions"]);
 
@@ -27,10 +26,8 @@ function pathOf(key: string): string {
 }
 
 /**
- * Better Auth `rateLimit.customStorage` on Redis, one fixed window per rule.
- * The Redis key is an HMAC of Better Auth's key: it holds neither the client
- * IP nor reset tokens that appear in paths, and every instance derives the
- * same key. When the store is down, only the session reads above are allowed.
+ * The Redis key is an HMAC, so it holds no client IP or reset token and every
+ * instance derives the same one.
  */
 export function createAuthRateLimitStorage(options: AuthStorageOptions) {
   const limits = new Map<string, RateLimit>();

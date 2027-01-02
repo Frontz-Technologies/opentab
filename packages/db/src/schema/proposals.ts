@@ -16,10 +16,8 @@ import { orgIsolation } from "./tenancy";
 import { users } from "./users";
 
 /**
- * A write an agent or MCP client asked for, waiting for the user or already run.
- * `status` is pending, done, rejected or withdrawn; "expired" is computed from
- * `expires_at`. The run claims the row in the command's own transaction, so a
- * proposal runs once. Rows are deleted 30 days after the decision or expiry.
+ * "expired" comes from `expires_at`, not `status`. The run claims the row in
+ * the command's transaction, so a proposal runs once.
  */
 export const proposals = pgTable(
   "proposal",

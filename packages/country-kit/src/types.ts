@@ -244,10 +244,8 @@ export interface IntegrationSync {
   /** Time between scheduled runs, at least one minute. */
   everyMs: number;
   /**
-   * One run. A failure that a retry cannot fix throws BullMQ's
-   * UnrecoverableError; any other throw is retried. Returns
-   * `credentials_removed` when the credential is gone, so core stops the
-   * schedule.
+   * An UnrecoverableError is not retried. `credentials_removed` makes core stop
+   * the schedule.
    */
   run(
     orgId: string,
@@ -288,9 +286,8 @@ export interface Integration {
   /** The shape of an id this authority hands out (myDATA: a MARK). A person's answer about a send is refused when it does not fit. */
   externalIdPattern?: RegExp;
   /**
-   * A non-secret identity of the account these credentials send as (the
-   * environment and a keyed hash of the user), stored with an attempt. A lookup
-   * under another account cannot say "not found". Null when it cannot tell.
+   * Non-secret account identity (environment, keyed hash of user): a lookup
+   * under another account cannot say "not found".
    */
   accountOf?(credentials: unknown): string | null;
 

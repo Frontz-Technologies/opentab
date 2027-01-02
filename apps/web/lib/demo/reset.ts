@@ -65,10 +65,8 @@ export async function resetDemoOrg(tx: Db, orgId: string): Promise<void> {
 }
 
 /**
- * Deletes every stored object of the organisation that is older than `before`
- * (the start of the reset): files without a row, temp uploads and import files
- * go too. Runs after the reset commits; a storage outage is logged, never
- * raised, and the next reset removes what was missed.
+ * `before` is the reset's start. Runs after commit; a storage outage is only
+ * logged and the next reset removes the rest.
  */
 export async function removeFilesBefore(
   orgId: string,

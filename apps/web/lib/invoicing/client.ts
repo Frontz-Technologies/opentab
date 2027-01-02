@@ -1,7 +1,6 @@
 /**
- * The pure part of invoicing: what a form sends and the text key of a refusal,
- * safe in a client component. The index renders PDF files on the server, so a
- * browser bundle imports this instead.
+ * The pure part of invoicing: the index renders PDFs on the server, so a
+ * browser bundle imports this.
  *
  * @example
  *   import { saleErrorKey, toSaleInput } from "@/lib/invoicing/client";

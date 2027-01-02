@@ -72,10 +72,8 @@ const refuseMerge = (why: string): never => {
 };
 
 /**
- * The bill that stays takes the newer one's lines for VAT or withheld tax that
- * only the newer one states, over the same total on the supplier's paper. One
- * that may not take them refuses the merge, as do different totals: nothing
- * stated is lost by voiding the bill that states it.
+ * The kept bill takes VAT or withholding that only the newer one states. If it
+ * may not, or the totals differ, the merge is refused: voiding would lose them.
  */
 async function keepStated(
   tx: Tx,
@@ -149,9 +147,8 @@ async function recordMerge(
 }
 
 /**
- * "Same document" on two bills: the older one stays and takes the newer one's
- * files, records, credits and payment, and the VAT or withheld tax it lacks.
- * All or nothing, in one transaction.
+ * "Same document" on two bills: the older one stays and takes all the newer one
+ * has. In one transaction.
  */
 export async function mergeSuggestedBills(
   db: Db,

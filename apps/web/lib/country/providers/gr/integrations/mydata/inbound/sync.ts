@@ -1,8 +1,5 @@
-// Inbound myDATA sync for one organisation: fetch a page, process every record
-// idempotently, then save the cursor in one revision-checked write. A crash
-// before the save refetches the page; a crash after it moves on. Either way
-// each MARK lands once. Read-only: GETs of the two RequestDocs operations,
-// never submits, cancels or issues.
+// A crash before the cursor save refetches the page, and each MARK still lands
+// once. Read-only: never submits, cancels or issues.
 
 import { companyToday } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
@@ -122,9 +119,8 @@ interface PageLoop {
 }
 
 /**
- * Fetches the next page with the saved token. When AADE refuses it, the token
- * is dropped once per run and null is returned: the caller retries from the
- * same baseline.
+ * A refused token is dropped once per run; null tells the caller to retry from
+ * the same baseline.
  */
 async function fetchPage(
   run: RunState,
@@ -244,9 +240,8 @@ async function runDirection(
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
   // Sync now retries given-up records.
   let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
-  // Resuming a saved continuation adds to the chain's stored counts; otherwise
-  // the run that ends the chain would hide a record an earlier run set aside. A
-  // new chain starts from zero.
+  // A resumed chain adds to its stored counts, else the last run would hide a
+  // record an earlier run set aside.
   const earlierInChain = usableContinuation(cursor, Date.now())
     ? await inOrg(scope, (tx) => readLastCounts(tx, orgId, dir.connector))
     : null;
@@ -299,9 +294,8 @@ async function runDirection(
 }
 
 /**
- * Runs the inbound sync for one organisation, scoped to its own active
- * credentials. AADE errors are thrown as `MydataInboundError` for the job to
- * classify; nothing from a response body is kept.
+ * AADE errors are thrown as `MydataInboundError`, which keeps nothing of the
+ * response body.
  */
 export async function runMydataSync(
   orgId: string,

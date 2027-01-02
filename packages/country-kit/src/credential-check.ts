@@ -1,7 +1,6 @@
 /**
- * The only words a login check passes on: a wrong key, an outage, a service
- * error and a stored login that cannot be read. The screen swaps each for its
- * own sentence; the service's own text never leaves the check.
+ * The only words a login check passes on: the service's own text never leaves
+ * the check.
  */
 export const CREDENTIAL_CHECK_CODES = [
   "invalid_credentials",

@@ -86,16 +86,13 @@ export function localizeSeparators(
 export const NUMBER_FORMATS: readonly NumberFormat[] = ["us", "eu", "fr"];
 
 /**
- * What a field holds. In an "amount" (money, prices, at any scale) a lone
- * foreign sign may mark thousands; in a "number" (quantity, rate) it is the
- * decimal sign.
+ * In an "amount" a lone foreign sign may mark thousands; in a "number"
+ * (quantity, rate) it is the decimal sign.
  */
 export type TextReading = "amount" | "number";
 
-// Reads typed money text to digits, the format's decimal sign, and "-". The
-// last "." or "," is the decimal sign unless it repeats. In an amount a
-// lone foreign sign is thousands if 3 digits follow and 1-3 precede ("1.000"
-// in eu). A number has no exception: "1.500" is 1.5.
+// The last "." or "," is the decimal sign unless it repeats. In amounts a lone
+// foreign sign with 3 digits after is thousands: "1.000" in eu.
 export function readMoneyText(
   text: string,
   format: NumberFormat,

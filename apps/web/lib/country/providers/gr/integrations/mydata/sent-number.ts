@@ -1,7 +1,6 @@
 /**
- * How OpenTab writes a document number to myDATA: the series is the number
- * without its digits at the end, `aa` is the whole number. Trimmed, because the
- * reader of the answer trims too.
+ * The series is the number without its trailing digits, `aa` the whole number.
+ * Trimmed because the answer's reader trims too.
  */
 export function sentNumber(
   kind: string,

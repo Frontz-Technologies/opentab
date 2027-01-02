@@ -380,9 +380,8 @@ export type ConfirmedPayments = { staysId: string; goesId: string };
 export type MovedPayment = { from: string; to: string };
 
 /**
- * Runs in the caller's transaction: everything moves or nothing. `between` runs
- * after the checks and before the newer bill is voided, for what lives outside
- * the books.
+ * Everything moves or nothing. `between` runs before the newer bill is voided,
+ * for what lives outside the books.
  */
 export async function mergeBills(
   db: Db,

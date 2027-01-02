@@ -1,7 +1,6 @@
 /**
- * The shape of the number after the country prefix of a VAT number, by ISO
- * country code (Greece is GR here, written EL in VIES). Used to tell a prefix
- * from the first letters of another country's number.
+ * By ISO code (GR here, EL in VIES). Tells a prefix from the first letters of
+ * another country's number.
  */
 const VAT_FORMAT: Record<string, RegExp> = {
   AT: /^U\d{8}$/,

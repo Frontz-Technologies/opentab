@@ -7,9 +7,8 @@ import {
 import type { Db } from "@opentab/db";
 
 /**
- * The open card of a kind on a record. A unique index allows one open card per
- * kind and record, so insert with onConflictDoNothing() and read back the
- * winner.
+ * A unique index allows one open card per kind and record, so insert with
+ * onConflictDoNothing() and read back the winner.
  */
 export async function openFlagId(
   db: Db,

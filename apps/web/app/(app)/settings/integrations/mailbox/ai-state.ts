@@ -22,9 +22,8 @@ function hostOf(url: string | null | undefined): string | null {
 }
 
 /**
- * Mirrors the reading job's rules: the org's own "off" beats a deployment key,
- * and a file is sent only when a key and an extraction model are both set. The
- * key itself is not used here.
+ * As the reading job does: the org's "off" beats a deployment key, and a file
+ * is sent only with a key and an extraction model.
  */
 export async function getMailboxAiState(
   orgId: string,

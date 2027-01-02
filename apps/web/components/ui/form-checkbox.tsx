@@ -18,9 +18,8 @@ export interface FormCheckboxProps {
 }
 
 /**
- * Wraps `<Checkbox>` with a hidden `<input>` mirror so server actions reading
- * `FormData` continue to work. Centralises the boilerplate that previously had
- * to be repeated at every call site.
+ * The hidden input mirrors the checkbox so server actions reading `FormData`
+ * work.
  */
 export function FormCheckbox({
   id,

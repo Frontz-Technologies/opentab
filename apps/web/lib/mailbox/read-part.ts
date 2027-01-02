@@ -5,10 +5,8 @@ export type ReadCappedResult =
   { kind: "ok"; buffer: Buffer; sha256: string } | { kind: "too_large" };
 
 /**
- * Reads a download stream to the end, hashing as it goes, and stops at the
- * first byte past `limit`. Always finishes or destroys the stream: the
- * connection serves one download at a time and hangs otherwise. Request it with
- * `maxBytes: limit + 1`, as the server drops bytes past that silently.
+ * Always finishes or destroys the stream, else the connection hangs. Request
+ * with `maxBytes: limit + 1`: the server drops bytes past it silently.
  */
 export async function readCapped(
   stream: Readable,

@@ -12,9 +12,6 @@ import { el, es, enUS } from "react-day-picker/locale";
 
 import { cn } from "@/lib/utils";
 
-// Map app-locale ids (next-intl) to the matching date-fns locale used by
-// react-day-picker for weekday/month rendering. Module-scope so the lookup
-// isn't reallocated per render.
 const DATE_FNS_LOCALES = { en: enUS, el, es } as const;
 import { Button, buttonVariants } from "@/components/ui/button";
 import {

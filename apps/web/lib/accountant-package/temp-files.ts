@@ -14,10 +14,8 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const TEMP_NAME = new RegExp(`^${UUID}\\.zip\\.${UUID}\\.tmp$`);
 
 /**
- * Removes temp files left by killed package builds in one org's packages folder.
- * Only the builder's temp name, directly in `<orgId>/packages/`, older than
- * TEMP_FILE_MIN_AGE_HOURS, and never a key a row points at. Local disk only: a
- * dead S3 upload leaves no object behind.
+ * Only the builder's temp names, old enough, and never a key a row points at.
+ * Local disk only: a dead S3 upload leaves nothing.
  */
 export async function sweepOrgPackageTempFiles(
   inOrg: FileScope,

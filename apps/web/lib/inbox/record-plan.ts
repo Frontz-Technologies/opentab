@@ -19,9 +19,8 @@ export type RecordPlan = (
 ) & { plannedAt: Date };
 
 /**
- * What the bill of a stored record will hold. It may ask for a rate over the
- * network, so it runs before the write, outside any transaction. Null when
- * `wanted` says the record does not need one.
+ * May ask for a rate over the network, so it runs before the write, outside any
+ * transaction. Null when `wanted` says the record needs no plan.
  */
 export async function planRecord(
   orgId: string,

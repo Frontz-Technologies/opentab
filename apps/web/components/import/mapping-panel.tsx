@@ -140,9 +140,8 @@ export function MappingPanel({
             <ul className="space-y-2">
               {headers.map((h) => {
                 const suggestion = suggestionByHeader.get(h);
-                // Default to SKIP_VALUE so the Select is controlled from the
-                // first render; undefined makes base-ui uncontrolled, then it
-                // warns on first interaction.
+                // Controlled from the first render: base-ui warns when
+                // `undefined` turns controlled.
                 const value = mapping[h] ?? SKIP_VALUE;
                 const labelId = `map-label-${h}`;
                 return (

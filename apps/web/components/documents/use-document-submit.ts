@@ -24,9 +24,8 @@ export type DocumentOutcome =
   | null;
 
 /**
- * Sends a form and opens the saved document. The same open form sends the same
- * attempt id, so a second send, also after a lost answer, never makes a second
- * document. `check` runs before the call and `handled` reads its answer.
+ * One attempt id per open form, so a second send, also after a lost answer,
+ * never makes a second document.
  */
 export function useDocumentSubmit<R extends SavedDocument = SavedDocument>(
   path: string,

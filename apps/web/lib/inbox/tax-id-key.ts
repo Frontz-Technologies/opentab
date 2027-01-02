@@ -4,14 +4,9 @@ import { EU_COUNTRY_CODES } from "@/lib/geo";
 import { readableTaxSql } from "./tax-id-sql";
 
 /**
- * The one key a tax ID has when documents are compared, for purchases and
- * sales alike: the bare number with its country's prefix (EL for GR), except
- * for the organisation's own country, where it stays bare. A number without a
- * stated country is read as the organisation's own. The prefix is read from
- * the text first, so ATU12345678 with AT and U12345678 with AT give one key
- * and a prefix is never put twice, so a key keyed again stays the same. Text that cannot be read stays as written
- * (a person sees it on the card) and never matches: see `hasTaxId`.
- * `documentTaxIdKeySql` applies the same steps in SQL; keep the two in step.
+ * One key per tax ID, own country bare; keying twice changes nothing.
+ * Unreadable text stays as written and never matches: check `hasTaxId`. Keep in
+ * step with its SQL, `documentTaxIdKeySql`.
  */
 export function documentTaxIdKey(
   raw: string,

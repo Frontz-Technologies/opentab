@@ -22,9 +22,8 @@ function cut(value: string, max: number): string {
 }
 
 /**
- * ZIP entry name YYYY-MM-DD_<counterparty>_<number>.<ext>. Strips path
- * separators, reserved characters, .. and control chars. Counterparty capped at
- * 40 code points, whole name at 120.
+ * Strips path separators, reserved and control characters and "..": names come
+ * from outside and must not leave the ZIP folder.
  */
 export function buildEntryName(input: {
   date: string;

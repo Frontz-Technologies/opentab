@@ -14,9 +14,8 @@ import { billsOfSupplier } from "./same-bill";
 const NOT_BY_A_PERSON = ["duplicate", "cancelled_in_source"];
 
 /**
- * Whether a person cancelled a bill like this one: same supplier, number and
- * total; where either has no number, same supplier, date and total. Such a
- * bill is booked, but nothing pays it by itself.
+ * Whether a person cancelled a bill like this one (supplier, total, and number
+ * or date). The new one is booked, but nothing pays it by itself.
  */
 export async function cancelledBefore(
   db: Db,

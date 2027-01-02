@@ -25,11 +25,7 @@ async function walk(dirKey: string, found: StoredObject[]): Promise<void> {
   }
 }
 
-/**
- * Every stored object under the organisation's folder, with its size: local
- * disk or S3, whichever is configured. Attachments, temp uploads, import
- * files and packages all live there.
- */
+/** Local disk or S3, whichever is configured. */
 export async function listOrgObjects(orgId: string): Promise<StoredObject[]> {
   const found: StoredObject[] = [];
   if (!process.env.S3_ENDPOINT) {

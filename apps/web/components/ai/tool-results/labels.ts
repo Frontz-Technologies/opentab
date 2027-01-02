@@ -20,9 +20,8 @@ const PREFIX: Record<string, string> = {
 };
 
 /**
- * Link for a single record; null for aggregate sources (`issued:2026-01-01..`),
- * unknown types and non-UUID ids. The path comes from a fixed prefix, never from
- * tool text.
+ * The path comes from a fixed prefix, never from tool text. Null for aggregate
+ * sources, unknown types and non-UUID ids.
  */
 export function safeHref(source: { type: string; id: string }): string | null {
   if (!Object.hasOwn(PREFIX, source.type) || !UUID.test(source.id)) return null;

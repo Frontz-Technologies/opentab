@@ -69,9 +69,8 @@ export const auth = betterAuth({
   ...mcpOptions,
   plugins: [...mcpPlugins, demoClosedPlugin(), demoLimitsPlugin()],
   trustedOrigins: deriveTrustedOrigins,
-  // Disables the HTTP endpoint while keeping auth.api.signUpEmail for the
-  // in-process owner provisioning command. Extends the paths MCP turns off
-  // (`/token`) instead of replacing them.
+  // No HTTP sign-up; `auth.api.signUpEmail` stays for owner provisioning.
+  // Extends the paths MCP turns off instead of replacing them.
   disabledPaths: [
     ...mcpDisabledPaths,
     ...(process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : []),
@@ -199,10 +198,9 @@ If you didn't request this, you can safely ignore this email.`,
               ...companyChoiceSchema.parse(ctx?.body),
             });
           } catch (error) {
-            // This hook runs after the user row is committed. Without an
-            // organisation the account is unusable and a retry would be told
-            // the user exists, so remove the user (its account and sessions
-            // go with it) and let the sign-up fail.
+            // Runs after the user row commits. Without an organisation the
+            // account is unusable and a retry says the user exists, so remove
+            // the user.
             await db.delete(schema.users).where(eq(schema.users.id, user.id));
             throw error;
           }

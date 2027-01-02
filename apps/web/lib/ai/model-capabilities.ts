@@ -84,9 +84,8 @@ async function fromOpenRouter(
 }
 
 /**
- * What a model takes, from the maker's own catalogue (native kinds) or
- * OpenRouter's list. A model that the source does not list is `unknown`, never
- * `no`: a catalogue is older than the newest model. Test connection is the truth.
+ * An unlisted model is `unknown`, never `no`: a catalogue is older than the
+ * newest model. Test connection is the truth.
  */
 export async function modelCapabilities(
   model: string,

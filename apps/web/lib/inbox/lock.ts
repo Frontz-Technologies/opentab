@@ -22,10 +22,8 @@ const lockKey = (orgId: string) =>
   sql`hashtextextended(${"documents:" + orgId}::text, 0)`;
 
 /**
- * The organisation's turn, taken in the caller's own transaction and held
- * until it ends, so one org's document writes take turns. Take it before any
- * row lock.
- * `OrgLockTimeoutError` after 10 s, with the transaction still usable.
+ * One org's document writes take turns. Take it before any row lock. After 10
+ * s: `OrgLockTimeoutError`, with the transaction still usable.
  */
 export async function takeOrgTurn(tx: Db, orgId: string): Promise<void> {
   try {

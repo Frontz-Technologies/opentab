@@ -1,18 +1,5 @@
-// Runs once at Next.js server boot. Used to fail fast on misconfigured
-// secrets before any request can hit a decrypt path, and to wire up
-// Sentry SDK pointing at our self-hosted GlitchTip instance.
-//
-// Inlines the ENCRYPTION_KEY check rather than importing from
-// lib/security/crypto — that module imports node:crypto, which webpack
-// won't resolve under the edge-runtime bundle. Validation logic is
-// trivial, duplicating it here keeps the boot path zero-cost.
-//
-// OpenTelemetry is registered for trace context only: Next opens one root
-// span per request and the logger reads its trace id. No exporter is set, so
-// nothing leaves the process. Sentry must not set up its own provider on top
-// (see lib/sentry/trace-options.ts), or two providers would fight.
-//
-// Sentry init is skipped if SENTRY_DSN is unset.
+// Fails at boot on bad secrets. The key check is copied: node:crypto breaks the
+// edge bundle. OTel exports nothing, and Sentry must not add a second provider.
 
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
@@ -51,9 +38,8 @@ export async function register() {
       );
     }
 
-    // Dynamic import keeps the OpenTelemetry SDK out of the edge bundle.
-    // `spanProcessors: []` also drops the default Vercel and env-driven
-    // OTLP exporters.
+    // Dynamic import keeps OTel out of the edge bundle. `spanProcessors: []`
+    // also drops the default exporters, so nothing leaves the process.
     const { registerOTel } = await import("@vercel/otel");
     registerOTel({ serviceName: "opentab-web", spanProcessors: [] });
 

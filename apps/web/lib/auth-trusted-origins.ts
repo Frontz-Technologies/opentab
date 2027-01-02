@@ -1,7 +1,6 @@
-// Better Auth 403s a redirectTo/callbackURL whose origin is not listed here.
-// Trusts the request origin (single-tenant cloud) plus any set env URL, trailing
-// slash stripped. Outside production only, also an Origin of exactly
-// http://localhost:<port> or http://127.0.0.1:<port>.
+// Better Auth 403s an unlisted redirect origin. The request's own origin is
+// trusted (single-tenant cloud). Localhost with any port only outside
+// production.
 const ENV_KEYS = ["NEXT_PUBLIC_APP_URL", "APP_URL", "BETTER_AUTH_URL"] as const;
 
 // Anchored and exact: no userinfo, path or extra labels can slip through

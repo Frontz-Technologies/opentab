@@ -51,11 +51,7 @@ function linesOf(form: BillFormValues) {
   });
 }
 
-/**
- * What a computed bill's taxes beside VAT do to its total: the tax withheld,
- * the fees added and what is left to pay. Null when it has none, or while a
- * line cannot be computed.
- */
+/** Null with no taxes beside VAT, or while a line cannot be computed. */
 export function otherTaxFigures(form: BillFormValues) {
   const lines = linesOf(form);
   if (!lines.some((l) => l.taxes.some((t) => t.taxType !== "vat"))) return null;
@@ -209,9 +205,8 @@ export function toBillInput(form: BillFormValues, baseCurrency: string) {
 }
 
 /**
- * The fields `update_bill` is sent: only those the person changed since the
- * form was `opened`, so stored cents and the payment stay as they are. Lines go
- * when a line or the tax mode changed. Null when nothing changed.
+ * Only changed fields are sent, so stored cents and the payment stay. Lines go
+ * on a line or tax mode change. Null: no change.
  */
 export function toBillChanges(
   form: BillFormValues,

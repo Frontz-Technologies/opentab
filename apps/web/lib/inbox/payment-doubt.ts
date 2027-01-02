@@ -68,9 +68,8 @@ async function speaksAgainstPaid(
 }
 
 /**
- * Asks a person about a bill whose only payment a file's words made, when the
- * copy just linked speaks against it. The payment stays. Asked once per bill;
- * in the caller's transaction, with the bill locked.
+ * Asks about a bill paid only by a file's words when the new copy speaks
+ * against it. The payment stays. Once per bill, with the bill locked.
  */
 export async function raisePaymentDoubt(
   db: Db,
@@ -138,10 +137,8 @@ export async function raiseDoubtsAfterMerge(
 type Pair = { newerId: string; olderId: string };
 
 /**
- * What the "Same document?" pairs' payments say, in one read. `quotes`, keyed
- * by the newer bill: the words that paid it, when the merge would move that
- * payment (the older bill never had one). `bothTyped`: the pairs where each
- * bill has a live payment a person typed, so a merge would void one.
+ * `quotes`: by newer bill, the words that paid it, when a merge would move that
+ * payment. `bothTyped`: a merge would void a payment a person typed.
  */
 export async function mergePayments(
   db: Db,

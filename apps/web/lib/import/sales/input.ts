@@ -15,9 +15,8 @@ function num(value: unknown): string {
   return Number(value).toString();
 }
 /**
- * Every field of the row is in the key: without one, two different rows become
- * one and `nth` shifts between two files. DE and EL with the same digits share
- * a key on purpose.
+ * Every field is in the key: without one, two different rows become one. DE and
+ * EL with the same digits share a key on purpose.
  */
 export function saleImportKey(
   orgId: string,

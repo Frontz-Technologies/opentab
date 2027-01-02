@@ -32,9 +32,8 @@ export function factsOf({ bytes, ...rest }: NewUpload): FileFacts {
 }
 
 /**
- * Step 1 of an upload, to be committed before a byte moves: the one row of
- * these bytes in the organisation. A new row has its id in its key, so a key is
- * never used twice. A row that is there keeps its key and name.
+ * Commit this before any byte moves. A new row's id is in its key, so no key is
+ * used twice; an existing row keeps its key and name.
  */
 export async function claimFile(db: Db, orgId: string, facts: FileFacts) {
   const id = randomUUID();

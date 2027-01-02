@@ -12,16 +12,12 @@ import type { FxRate, FxResult } from "./types";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 
 /**
- * Returns the FX rate for `date` from `from` to `to`. Order: direct cache, EUR
- * cross-rate, live provider. Stale fallback (FX_FALLBACK_WINDOW_DAYS) only
- * fires on provider error. Returns a discriminated outcome; never throws on a
- * missing rate.
+ * Stale fallback applies only on a provider error. Never throws on a missing
+ * rate.
  *
  * @example
  *   const r = await getFxRate(new Date("2026-01-15T00:00:00Z"), "EUR", "USD");
  *   if (r.kind === "Hit") use(r.value.rate);
- *   else if (r.kind === "StaleFallbackUsed") use(r.value.rate, { warnDays: r.daysStale });
- *   else displayError(r);
  */
 export async function getFxRate(
   date: Date,

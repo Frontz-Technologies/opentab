@@ -11,12 +11,8 @@ export type Usage = {
 };
 
 /**
- * A call whose usage was not reported (a stopped or broken stream, or an
- * endpoint that sends no totals) is still billed by the provider. Its row
- * stores an estimate instead of zero: UTF-8 bytes, rounded up, divided by 2 for
- * the input and by 3 for the output. Both are deliberately a little high,
- * because Greek and other non-Latin text takes more tokens per byte than English. A file or image part adds the fixed `FILE_PART_TOKENS`;
- * its base64 is never read or measured.
+ * A call with no reported usage is still billed, so estimate a little high:
+ * Greek takes more tokens per byte, and bytes/3 fell 16-25% short on tool JSON.
  */
 // Measured: bytes / 3 came out 16 to 25% below the billed input, because tool definitions are dense JSON.
 const INPUT_BYTES_PER_TOKEN = 2;
@@ -24,13 +20,8 @@ const INPUT_BYTES_PER_TOKEN = 2;
 const OUTPUT_BYTES_PER_TOKEN = 3;
 
 /**
- * Tokens charged per file or image part, whatever its size, so that a budget errs
- * high. Claude: an image costs up to 1,568 visual tokens, up to 4,784 on 4.7 and
- * later; a PDF page 1,500-3,000 text tokens plus up to 1,568 image tokens, so a
- * two-page invoice is about 6,100-9,100 (platform.claude.com/docs/en/build-with-claude/vision
- * and .../pdf-support). OpenAI gpt-4o: 85 + 170 per 512px tile, 765 for
- * 1024x1024 (developers.openai.com/api/docs/guides/images-vision). Known
- * exception: gpt-4o-mini counts 1024x1024 as 2833 + 4 x 5667 = 25,501 tokens.
+ * Per file or image, high on purpose: a two-page PDF on Claude is up to ~9,100
+ * tokens. Known exception: gpt-4o-mini counts about 25,500.
  */
 export const FILE_PART_TOKENS = 10_000;
 

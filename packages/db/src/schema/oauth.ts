@@ -11,9 +11,8 @@ import { users } from "./users";
 import { session } from "./auth";
 
 /**
- * OAuth server tables for Better Auth's mcp, cimd and jwt plugins. Mirrors
- * `auth generate` output; user-scoped, so not in ORG_OWNED_TABLES. Deleting a
- * user deletes their consents and tokens.
+ * Mirrors `auth generate`. User-scoped, so not in ORG_OWNED_TABLES; deleting a
+ * user deletes consents and tokens.
  */
 
 export const jwks = pgTable("jwks", {

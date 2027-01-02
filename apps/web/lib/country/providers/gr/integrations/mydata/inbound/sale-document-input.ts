@@ -66,10 +66,8 @@ function saleHeaderTotals(s: SaleAmounts): SaleHeaderTotals | null {
 }
 
 /**
- * The document's VAT category of an AADE group: a rate above zero is standard
- * (S), the exempt category 7 is E, any other code is O. E and O need an
- * exemption reason, which this base cannot store without one (it is not
- * invented here); the refusal reaches the sync as `exemption_reason_required`.
+ * E and O need an exemption reason, which is not invented here: the refusal
+ * reaches the sync as `exemption_reason_required`.
  */
 function vatCodeOf(g: ReturnType<typeof groupDetailsByVat>[number]): string {
   if (g.rateKnown && toCents(g.taxRate) > ZERO) return "S";

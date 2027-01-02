@@ -76,9 +76,8 @@ export async function findRecentFallback(
 }
 
 /**
- * Stores an fx rate; ON CONFLICT DO NOTHING keeps the existing row. Safe
- * because every writer uses the same upstream provider for the same (date,
- * from, to), so duplicates are identical; a manual seed wins.
+ * ON CONFLICT DO NOTHING is safe: all writers use one upstream, so duplicates
+ * are identical, and a manual seed wins.
  */
 export async function writeCache(
   db: Db,

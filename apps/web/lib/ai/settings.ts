@@ -80,9 +80,8 @@ export async function getAiSettings(
   };
 }
 
-// A deployment key or base URL overrides the org's stored base URL, which is
-// then neither used nor editable, so an org admin cannot aim the deployment key
-// at a host of their choice.
+// With a deployment key or URL the org's URL is unused and locked, so an admin
+// cannot aim the deployment key at another host.
 export function isBaseUrlDeploymentControlled(): boolean {
   return Boolean(getEnvAiBaseUrl() || getEnvAiApiKey());
 }
@@ -227,10 +226,8 @@ export async function isReceiptExtractionEnabled(
 }
 
 /**
- * Whether the chat can answer, from one row and the environment (no decrypting,
- * no lookups), so the layout and the route use one rule. A deployment key
- * bypasses the organisation's switch, as in extraction. A refused base URL is
- * not a setup state.
+ * One rule for layout and route, with no decrypting or lookups. A deployment
+ * key bypasses the org's switch, as in extraction.
  */
 export async function getAiSetupState(orgId: string): Promise<AiSetupState> {
   if (!isFeatureEnabled("chat")) return "off";

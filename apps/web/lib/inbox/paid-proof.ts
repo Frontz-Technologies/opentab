@@ -38,15 +38,6 @@ function cleanQuote(quote: string): string {
   );
 }
 
-/**
- * The words of a file that show its money was paid, fit to store and show, or
- * null. Two things must agree: the reader answers that the document says paid
- * in full, and its copied words pass the grammar (`quoteShowsPayment`). A
- * demand left out is not one that says there is none. `total` is the file's
- * total when it could be read; `orgCurrency` stands in for one not read.
- * This alone never pays anything: see
- * `paidProofOf`.
- */
 /** A balance of nothing: every figure is zero, written as money. */
 const isZeroBalance = (words: string): boolean => {
   const figures = words.match(/\d+(?:[.,]\d+)*/g) ?? [];
@@ -66,6 +57,10 @@ export function saysStillOwed(data: ExtractedExpenseData): boolean {
   return !!demand && !isZeroBalance(demand);
 }
 
+/**
+ * The file's words that show payment, or null: the reader says paid in full and
+ * the quote passes the grammar. This alone pays nothing: see `paidProofOf`.
+ */
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,

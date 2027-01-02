@@ -32,11 +32,8 @@ export function getBudgetMicros(): number | null {
 }
 
 /**
- * Fails at start-up, not on the first call: the price list and the budget must
- * parse, and with a budget set every env-configured model (AI_MODEL_CHAT and
- * AI_MODEL_EXTRACTION) needs a price. A model an organisation picks in its
- * settings is not known here: an unpriced one fails per call with AiConfigError.
- * Messages name the variable, never its value.
+ * With a budget every env model needs a price, so start-up fails, not a call.
+ * Org models fail per call. Messages name the variable, never its value.
  */
 export function assertAiUsageConfig(deploymentModels: readonly string[]): void {
   let prices: Record<string, ModelPrice>;

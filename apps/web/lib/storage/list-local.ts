@@ -10,9 +10,8 @@ export interface LocalFileInfo {
 }
 
 /**
- * Local-only listing; returns [] when S3 is configured, and a missing folder is
- * empty. Only caller sweeps temp files putFileStream leaves on disk if the
- * process is killed.
+ * Returns [] on S3. Its caller sweeps temp files that a killed `putFileStream`
+ * leaves.
  */
 export async function listLocalFiles(dirKey: string): Promise<LocalFileInfo[]> {
   if (process.env.S3_ENDPOINT) return [];

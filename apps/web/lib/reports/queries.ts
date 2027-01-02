@@ -24,9 +24,8 @@ export async function getRevenue(
   return doc.docTotal("sale", { orgId, start, end, db: dbInstance }, docNet);
 }
 
-// A client with only a credit note in the period still appears (negative
-// total), so all rows add up to getRevenue's total. The limit is applied after
-// the sort.
+// A client with only a credit note still shows (negative), so rows add up to
+// getRevenue's total. The limit applies after the sort.
 export async function getRevenueByClient(
   orgId: string,
   start: Date,

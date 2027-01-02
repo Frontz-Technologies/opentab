@@ -1,7 +1,6 @@
 /**
- * Edge middleware trace headers; no Node imports. A client's trace id is never
- * used: inbound headers are dropped and a fresh id goes to Next as traceparent
- * and back as x-trace-id.
+ * Edge-safe. A client's trace id is never used: inbound headers are dropped and
+ * a fresh id is set.
  */
 
 export const TRACE_RESPONSE_HEADER = "x-trace-id";

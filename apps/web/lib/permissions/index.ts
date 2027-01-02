@@ -1,6 +1,6 @@
 /**
- * Role permissions. `PERMISSIONS` is the single map; `can` answers for a
- * screen. An action is guarded by `authorize` of `@/lib/authorize`.
+ * `can` answers for a screen only; an action is guarded by `authorize` of
+ * `@/lib/authorize`.
  *
  * @example
  *   if (!can(role, "books.write")) return { success: false, error: FORBIDDEN };

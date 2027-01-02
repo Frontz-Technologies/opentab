@@ -75,10 +75,8 @@ async function ensureRoom(
 }
 
 /**
- * Takes one mail through the checks and into storage. Never reads, opens or
- * trusts the body, subject or sender. Safe to re-run: held bytes come back as
- * `duplicate`. Throws when storing fails, so the mail retries next run.
- * Downloads run one at a time; each stream is read to its end or destroyed.
+ * Never trusts body, subject or sender. Safe to re-run; throws when storing
+ * fails, so the mail retries. Streams are read out or destroyed.
  */
 export function createMessageHandler(
   orgId: string,
@@ -159,9 +157,8 @@ export function createMessageHandler(
             mailDate: day,
           })
           .catch((err: unknown) => {
-            // Refusals from the store or database are the mail's fault and
-            // count against it; storage and connection faults are ours and
-            // count for nothing. A busy turn is no fault at all.
+            // A refused value counts against the mail; our storage and network
+            // faults and a busy turn do not.
             if (err instanceof OrgLockTimeoutError) stopRun(local, tally);
             if (err instanceof ZodError || isDatabaseDataFault(err)) {
               // Kept, so a mail given up later can be listed by this name.

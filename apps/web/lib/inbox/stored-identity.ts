@@ -14,9 +14,8 @@ type IdentityRecord = Pick<
 >;
 
 /**
- * Identity columns a record stores, for the insert and for a re-read.
- * The tax ID is normalised with the record's country, else the organisation's,
- * so a re-read of the same record stores what the insert stored.
+ * The tax ID is normalised with the record's country, else the org's, so a
+ * re-read stores what the insert stored.
  */
 export function storedIdentityOf(record: IdentityRecord, orgCountry: string) {
   return {

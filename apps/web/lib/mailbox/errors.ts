@@ -41,11 +41,7 @@ const TLS_CODES = new Set([
   "HOSTNAME_MISMATCH",
 ]);
 
-/**
- * Maps any thrown value to one of our codes. Reads only `code` and the
- * `authenticationFailed` / `tlsFailed` flags, never `message` or
- * `responseText`, so server text cannot leak.
- */
+/** Never reads `message` or `responseText`, so server text cannot leak. */
 export function mapImapError(err: unknown): MailboxErrorCode {
   if (err instanceof UnsafeAddressError) {
     return err.reason === "unresolved" ? "connect_failed" : "unsafe_host";
@@ -105,9 +101,8 @@ export class OwnSideFault extends Error {
 const MAIL_FAULT_STATE = /^2[23][0-9A-Z]{3}$/;
 
 /**
- * True when the database refused the mail's own data (a value it cannot hold, a
- * broken constraint). Drizzle wraps the driver error, so read the `cause`
- * chain.
+ * True when the database refused the mail's own data. Drizzle wraps the driver
+ * error, so read the `cause` chain.
  */
 export function isDatabaseDataFault(err: unknown): boolean {
   let current: unknown = err;

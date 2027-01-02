@@ -66,9 +66,7 @@ async function loadStoredLogin(db: Db, orgId: string) {
 }
 
 /**
- * Loads and decrypts the org's active myDATA credentials for its own country.
- * Every failure (no row, inactive, bad shape, key that does not decrypt,
- * non-ASCII user id) is no_credentials, so nothing about another org or the key
+ * Every failure is `no_credentials`, so nothing about another org or the key
  * leaks.
  */
 export async function loadMydataConfig(

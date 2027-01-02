@@ -1,6 +1,5 @@
-// Maps connector_sync_state.last_error codes to groups the settings page can
-// translate. The page never shows raw codes or response text; an unknown code
-// that is a plain identifier is echoed in a details line.
+// The page never shows raw codes or response text; an unknown code that is a
+// plain identifier is echoed.
 
 type SyncErrorGroup =
   | "auth"

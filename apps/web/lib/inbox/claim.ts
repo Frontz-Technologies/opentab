@@ -74,10 +74,8 @@ export async function inOneTransaction<T>(
 }
 
 /**
- * The step before linking a stored row to a bill: takes the row while it
- * is still unmatched (and unflagged, unless this closes the flag) and closes
- * the flag. False means another caller won or the flag settled elsewhere; the
- * caller must change nothing more.
+ * Takes a still unmatched row before linking it, so two callers cannot both
+ * link. False: someone else won, and the caller must change nothing more.
  */
 export async function claimRow(
   tx: Tx,
@@ -221,10 +219,8 @@ async function insertKeyedBill(
 }
 
 /**
- * Claims the row, inserts the planned bill under key and links them in tx.
- * Locks the document the key holds before claiming; on failure the caller
- * rolls back. amount_differs when the key belongs to another record of the same
- * document whose total, currency or VAT differs from the plan.
+ * Locks the document holding the key before claiming; the caller rolls back on
+ * failure. `amount_differs`: the key's record states other amounts.
  */
 export async function insertKeyedDraft(
   tx: Tx,

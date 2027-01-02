@@ -1,8 +1,6 @@
 /**
- * The one way bytes get into the `file` table: a row is claimed and committed,
- * the bytes are stored, the row is confirmed. No object exists without a row,
- * and a storage key is never used twice. A daily sweep removes what nothing
- * uses any more.
+ * The one way bytes get into `file`: claim, commit, store, confirm. No object
+ * without a row, and a storage key is never used twice.
  *
  * @example
  *   import { uploadFile } from "@/lib/files";

@@ -1,9 +1,8 @@
 "use strict";
 
 /**
- * A file that starts with the "use server" directive may only export async
- * functions. Anything else (constants, Zod schemas, sync functions) fails at
- * runtime or build. Type-only exports are allowed.
+ * A "use server" file may export only async functions (and types), else it
+ * fails at build or run.
  */
 
 /** @type {import("eslint").Rule.RuleModule} */

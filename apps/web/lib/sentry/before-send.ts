@@ -1,6 +1,5 @@
-// Drops noise: /api/healthz polling, Next.js static and image requests, and
-// Better Auth's deliberate invalid redirectURL/origin/callbackURL responses.
-// Pure function with no direct SDK dependency, so it stays testable.
+// Drops health checks, static requests and Better Auth's deliberate URL
+// refusals. No SDK dependency, so it stays testable.
 
 import type { Breadcrumb, ErrorEvent, EventHint } from "@sentry/nextjs";
 import { scrubText } from "@/lib/logging";

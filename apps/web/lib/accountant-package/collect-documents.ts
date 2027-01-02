@@ -114,9 +114,8 @@ function sourceWithoutFile(doc: Document): PackageSource {
 }
 
 /**
- * Issued (sales) or booked (purchases) documents of the month, not deleted and
- * not void: stored date, frozen name and number. Files come from
- * `document_attachment`, joined to `file` inside the organisation on both sides.
+ * Neither deleted nor void, with the stored date and frozen name and number.
+ * Files are joined inside the organisation on both sides.
  */
 async function documentEntries(
   db: Db,
@@ -188,9 +187,8 @@ const stem = (name: string | null) =>
   name ? name.replace(/\.[^./\\]{1,8}$/, "") : null;
 
 /**
- * Source records for the month that became no invoice or expense, not ignored.
- * Day is the document date, else the mail date. Records linked to an expense or
- * invoice are already in the package as that document.
+ * Records linked to a document are already in the package as that document. The
+ * day is the document date, else the mail date.
  */
 async function unmatchedEntries(
   db: Db,
@@ -248,9 +246,8 @@ async function unmatchedEntries(
 }
 
 /**
- * Package for one month: issued invoices and credit notes (drafts and cancelled
- * excluded), received bills, unmatched source records. Queries are
- * scoped by orgId; attachments join via their org-scoped parent.
+ * Drafts and cancelled invoices are left out. Attachments are scoped through
+ * their org-scoped parent.
  */
 export async function collectPackageDocuments(
   orgId: string,

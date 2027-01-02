@@ -77,10 +77,8 @@ async function countryOf(db: Db, orgId: string): Promise<string> {
 }
 
 /**
- * Links the row to the invoice or credit note the decision named, re-reading
- * it under its lock: one edited or cancelled since takes no record and gets a
- * card with what differs now. Null when the document is gone or the row was
- * settled meanwhile.
+ * Re-reads under its lock: a document edited or cancelled since takes no record
+ * and gets a card. Null: it is gone, or the row was settled meanwhile.
  */
 async function linkSaleRow(
   db: Db,
@@ -137,10 +135,8 @@ async function linkSaleRow(
 }
 
 /**
- * Settles a sale row with no review reason: ignored with its UID sibling,
- * flagged for review, linked to its invoice or credit note, or, when no document
- * is the record, written as an external invoice (euro only) or credit note.
- * Nothing numbers, sends, or submits.
+ * Ignores, flags, links, or writes the external sale (invoices in euro only).
+ * Nothing numbers, sends or submits.
  */
 export async function settleSaleIn(
   db: Db,

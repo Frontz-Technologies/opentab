@@ -3,9 +3,8 @@ import type { MessageStructureObject } from "imapflow";
 import type { RunCounts } from "./tally";
 
 /**
- * Only error values that leave the module. Server reply text, banners and
- * library messages are never returned or logged: they can echo the user name or
- * internals.
+ * Server replies and library messages are never returned or logged: they can
+ * echo the user name or internals.
  */
 export type MailboxErrorCode =
   | "unsafe_host"
@@ -53,12 +52,8 @@ export interface MailboxMessage {
   /** Null when the server sent none, or one too large or deep to trust. */
   bodyStructure: MessageStructureObject | null;
   /**
-   * Streams one body part, decoded. `maxBytes` goes straight to the server
-   * connection and bytes past it are dropped silently, so a caller that needs
-   * a size limit asks for `limit + 1` and treats "more than limit" as too big.
-   * Resolves to null when the part is not found. `maxBytes` must be a positive
-   * integer. Read each stream to the end (or destroy it) before the next
-   * download: the connection serves one at a time.
+   * Past `maxBytes`, bytes drop silently: ask `limit + 1`. End each stream
+   * before the next download. Null: no such part.
    */
   download(
     partId: string,
@@ -78,11 +73,8 @@ export interface PollOptions {
    */
   shouldStop?: () => boolean | Promise<boolean>;
   /**
-   * Called when a message is given up after repeated failures, before the
-   * cursor moves past it. If it throws, the message is not skipped yet and the
-   * next run calls it again. Two runs at once can both call the handler and
-   * this for one message before one of them loses the cursor, so both must
-   * be safe to repeat. Pass no subject or sender onwards.
+   * If it throws, the next run calls it again. Two runs can both call it and
+   * the handler, so both must be safe to repeat. Pass no subject or sender on.
    */
   onSkipped?: (info: {
     uid: number;

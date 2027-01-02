@@ -9,9 +9,8 @@ const DEFAULT_COUNTRY = "GR";
 const FULL_LENGTH: Record<string, number> = { FR: 11 };
 
 /**
- * Strips the country prefix from a VAT number; myDATA carries the country
- * separately. Greece appears as both "EL" and "GR". The letters are cut only
- * when a full number follows them.
+ * Greece appears as both "EL" and "GR". The letters are cut only when a full
+ * number follows them.
  */
 export function stripVatPrefix(vatNumber: string, countryCode: string): string {
   const cleaned = vatNumber.trim().replace(/\s/g, "").toUpperCase();
@@ -57,9 +56,8 @@ interface CounterpartSource {
 }
 
 /**
- * myDATA counterpart for a client; undefined for a consumer without a VAT
- * number. myDATA rejects a name for a Greek counterpart (error 220), so name
- * and address are sent for foreign clients only.
+ * myDATA rejects a name for a Greek counterpart (error 220), so name and
+ * address go for foreign ones only. Undefined: a consumer, no VAT number.
  */
 export function buildCounterpart(
   source: CounterpartSource,

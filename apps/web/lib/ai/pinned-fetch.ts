@@ -81,11 +81,7 @@ const STREAM_FLAG = /"stream"\s*:\s*true/;
 // Google asks for a stream in the address, not in the body.
 const STREAM_PATH = /:streamGenerateContent(\?|$)/;
 
-/**
- * Scans the first and last few KB for "stream": true, or the address for
- * Google's stream call; a miss only applies the smaller caps, so the failure
- * direction is safe.
- */
+/** A miss only applies the smaller caps, so it fails safe. */
 function wantsStream(url: string, body: string | Buffer | undefined): boolean {
   if (STREAM_PATH.test(url)) return true;
   if (body === undefined) return false;
@@ -116,9 +112,8 @@ interface BodyLimits {
 }
 
 /**
- * Enforces idle timeout, byte cap and total time; any limit destroys the
- * socket. The deadline is checked only while awaiting a chunk, counting paused
- * time.
+ * Any limit destroys the socket. The deadline is checked only while awaiting a
+ * chunk, and counts paused time.
  */
 async function* guardBody(
   source: Readable,
@@ -151,9 +146,8 @@ async function* guardBody(
 }
 
 /**
- * A fetch for the AI SDK: checks the host per call, connects to the checked
- * address so DNS rebinding cannot reach an internal host; refuses redirects.
- * Private addresses and http: need AI_ALLOW_PRIVATE_BASE_URL.
+ * Connects to the checked address so DNS rebinding cannot reach an internal
+ * host. Private addresses and http need AI_ALLOW_PRIVATE_BASE_URL.
  */
 export function createPinnedFetch(
   /** The organisation the calls are for: the key for its name lookups. */

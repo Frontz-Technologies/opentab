@@ -9,11 +9,7 @@ export class QueueUnavailableError extends Error {
   }
 }
 
-/**
- * Races promise against a timer that rejects with QueueUnavailableError after
- * ms; the timer is always cleared. A no-op catch keeps a late rejection from
- * being unhandled.
- */
+/** The no-op catch keeps a late rejection from being unhandled. */
 export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {

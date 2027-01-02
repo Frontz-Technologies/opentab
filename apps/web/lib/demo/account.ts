@@ -50,11 +50,8 @@ async function demoAddressIsRealPerson(): Promise<boolean> {
 }
 
 /**
- * The demo account works only while the demo is on. It is the user the server
- * marked `isDemo`: an organisation holding sample data (`isDemo`) says nothing
- * about its users, and a changed address does not unmark the user. An unmarked
- * user at the demo address is trusted only after a check found a real person,
- * and is refused until then. Nobody else costs a query.
+ * The server's user mark decides, not the org's `isDemo` or the address. An
+ * unmarked user at the demo address is refused until found to be a real person.
  */
 export async function isDemoAccountClosed(
   user: { isDemo?: boolean | null; email?: string | null } | null | undefined,
@@ -129,9 +126,8 @@ type AddressContext = {
 };
 
 /**
- * What the demo address holds: nobody, the demo account (marked, or a
- * leftover one that still has the public password: it gets marked), or a real
- * person, who is left alone.
+ * A leftover demo account that still has the public password gets marked; a
+ * real person is left alone.
  */
 export async function checkDemoAddress(
   ctx: AddressContext,

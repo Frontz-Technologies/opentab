@@ -39,19 +39,15 @@ export interface ReceivedExtras {
   /** Amounts left out of the bill, for its notes. Empty when none. */
   note: string;
   /**
-   * True when deductions exceed fees, or amounts miss gross by over a cent. The
-   * caller opens an amount-mismatch flag for a person to check. Withholding
-   * alone never sets it.
+   * Deductions exceed fees, or the amounts miss gross by over a cent: a person
+   * checks. Withholding alone never sets it.
    */
   mismatch: boolean;
 }
 
 /**
- * What a received document charges beyond net and VAT. Expense total = net +
- * VAT + fees + stamp duty + other taxes - deductions. Withheld is paid to the
- * tax office and never lowers the expense cost. Extras appear only when
- * positive and the formula matches gross to a cent; otherwise nothing is guessed
- * and the amounts go to the notes.
+ * Withheld tax never lowers the expense cost. Extras are booked only when the
+ * formula matches gross to a cent; else nothing is guessed.
  */
 export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
   const fees = toCents(s.totalFeesAmount);

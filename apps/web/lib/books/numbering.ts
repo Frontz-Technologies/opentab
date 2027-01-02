@@ -94,9 +94,8 @@ async function takenNumbers(
 }
 
 /**
- * Past a number issued elsewhere it jumps to after the highest of those; past
- * one typed by hand here it moves on by one, so a single high number leaves no
- * hole.
+ * Jumps past numbers issued elsewhere, but only by one past a hand-typed one,
+ * so a single high number leaves no hole.
  */
 async function firstFreeCounter(
   db: Db,
@@ -218,9 +217,8 @@ export async function nextNumber(
 }
 
 /**
- * Runs in the caller's transaction, so a rollback returns the number. Year and
- * month come from `date`, not the server clock. Lock the document first, then
- * call this (series last).
+ * In the caller's transaction, so a rollback returns the number. Year and month
+ * come from `date`. Lock the document first: the series is locked last.
  */
 export async function allocateNumber(
   db: Db,

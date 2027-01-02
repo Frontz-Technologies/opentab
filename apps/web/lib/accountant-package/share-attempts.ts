@@ -17,9 +17,8 @@ export interface ClaimedAttempt {
 }
 
 /**
- * Counts one attempt atomically; the fifth locks the link for 15 minutes, so
- * parallel requests cannot exceed five checks. Returns null when the token is
- * unknown or the link is locked.
+ * Counted atomically and the fifth locks for 15 minutes, so parallel requests
+ * cannot exceed five checks. Null: unknown token or locked.
  */
 export async function claimAttempt(
   tokenHash: string,

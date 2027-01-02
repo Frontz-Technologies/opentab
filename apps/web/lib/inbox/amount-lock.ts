@@ -17,11 +17,8 @@ import { isUuid } from "./ids";
 type Reader = Pick<Db, "select">;
 
 /**
- * True when amounts come from a source and must not be edited in the app: a
- * sale locks when issued elsewhere, a purchase when a tax authority's record is
- * linked to it. What was declared is a fact, while a mailed or uploaded file
- * was only read and a person may correct what was read.
- * Every query is scoped to orgId.
+ * True when a source fixes the amounts: a sale issued elsewhere, or a bill with
+ * a tax authority's record. A mailed or uploaded file was only read.
  */
 export async function isAmountLocked(
   orgId: string,
@@ -47,9 +44,8 @@ const TAX_RECORD_SOURCES = [
 ];
 
 /**
- * The tax authority's record that locks a purchase's total: its source, or null.
- * A record only read from a mail or an upload locks nothing, nor does one typed
- * by hand or ignored.
+ * Source of the tax authority's record that locks a bill's total, or null.
+ * Mail, uploads, typed and ignored records lock nothing.
  */
 export async function lockingSource(
   orgId: string,

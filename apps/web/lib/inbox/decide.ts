@@ -105,9 +105,8 @@ const bareIs = (a: DocumentIdentity, b: DocumentIdentity) =>
   !!a.bareNumber && a.number !== b.number && a.bareNumber === b.number;
 
 /**
- * True when one number is the other with a series prefix: "12" against
- * "TPY12" is the same document, "112" is not. A stored bare number decides
- * first, so a series ending in a digit still works.
+ * "12" and "TPY12" are one document, "112" is not. The stored bare number
+ * decides first, so a series ending in a digit still works.
  */
 function isSeriesOf(a: DocumentIdentity, b: DocumentIdentity): boolean {
   if (bareIs(a, b) || bareIs(b, a)) return true;
@@ -256,9 +255,8 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 }
 
 /**
- * The nearest expense of the same supplier within a week, when a number is
- * missing. In one currency the amounts must agree; across currencies the
- * suggestion stays.
+ * With a number missing: the nearest bill of the supplier within a week. In one
+ * currency the amounts must agree.
  */
 function suggestionFor(
   ctx: Ctx,
@@ -324,10 +322,8 @@ const isSaleNumber = (id: DocumentIdentity, number: string) =>
   (number === id.number || (!!id.bareNumber && number === id.bareNumber));
 
 /**
- * An existing invoice or credit note (`ours`) is the arriving sale (`theirs`):
- * same number, client tax ID (two blank ones are equal; text that cannot be
- * read never is), currency and VAT, an
- * amount before or after withholding, and not cancelled.
+ * Same number, client tax ID, currency, VAT and amount, and not cancelled.
+ * Blank tax IDs are equal; unreadable text never is.
  */
 export function saleAgrees(
   ours: DocumentIdentity,

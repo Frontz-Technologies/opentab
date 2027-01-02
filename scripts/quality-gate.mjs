@@ -44,9 +44,7 @@ function countByRule(findings) {
   return counts;
 }
 
-// files: [{ path, base: Finding[] | null (null = new file), head: Finding[] }]
-// Returns one failure per file whose finding count went up, with the head
-// findings of the rules that got worse.
+// `base` null means a new file. Fails each file whose finding count went up.
 export function decide(files) {
   const failures = [];
   for (const { path, base, head } of files) {

@@ -24,9 +24,8 @@ export const orgPayloadSchema = z.looseObject({ orgId: z.uuid() });
 export type OrgJobContext = { orgId: string; inOrg: BoundInOrg; job: Job };
 
 /**
- * A job for one organisation. A payload without a valid `orgId` fails at once
- * and never retries, before any query runs. The handler gets `inOrg` bound to
- * the job's organisation.
+ * A payload without a valid `orgId` fails at once, before any query, and never
+ * retries.
  */
 export function defineOrgJob<S extends z.ZodType<{ orgId: string }>, R>(
   queue: string,

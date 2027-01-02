@@ -6,9 +6,8 @@ import { reconcileDocument } from "./reconcile";
 import { raiseSuggestion } from "./suggest";
 
 /**
- * A typed bill that may be one the user already has gets the card that mail and
- * sync give: "Possibly the same as". Call after its insert, in the
- * organisation's scope. An exact match raises none: the form asks first.
+ * A typed bill gets the card mail and sync give. An exact match raises none:
+ * the form asks first. Call after the insert, in the org's scope.
  */
 export async function raiseTypedSuggestion(
   db: Db,

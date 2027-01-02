@@ -39,9 +39,8 @@ function targetOf(byId: Map<string, Document>, id: string): Document {
 }
 
 /**
- * Locks all the documents in ONE statement ordered by id, so two credit notes
- * over the same invoices take turns. Several links go in one call, never one
- * call per link.
+ * Locks all documents in one statement ordered by id, so two credit notes
+ * cannot deadlock: pass all links in one call.
  */
 export async function createDocumentLinks(
   db: Db,
@@ -281,9 +280,8 @@ export async function storeCreditLinks(
 }
 
 /**
- * Locks old and new targets in ONE statement ordered by id. The link amounts
- * may add up to less than the credit total: the rest is a credit without an
- * invoice.
+ * Locks old and new targets in one statement ordered by id. Links may total
+ * less than the credit: the rest has no invoice.
  */
 export async function setCreditLinks(
   db: Db,

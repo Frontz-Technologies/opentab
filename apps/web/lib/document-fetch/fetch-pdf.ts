@@ -114,10 +114,8 @@ export interface PageHint {
 }
 
 /**
- * Downloads the PDF behind one provider link through the guarded client. A web
- * page reply is searched one level deep for a same-site PDF link; a second page
- * is not followed. Stores nothing; links are never logged (they can act as
- * bearer tokens).
+ * A web page is searched one level deep for a same-site PDF. Links are never
+ * logged: they can act as bearer tokens.
  */
 export async function fetchPdf(
   link: string,

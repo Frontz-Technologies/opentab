@@ -1,6 +1,5 @@
 /**
- * Dev script: run one catalogue tool for an org and print its JSON. Runs as the
- * org's first owner; read-only.
+ * Dev script: runs one catalogue tool as the org's first owner, read-only.
  *
  * Usage from apps/web (DATABASE_URL in .env.local):
  *   pnpm tsx scripts/run-tool.ts <tool_name> <org-slug> ['<json input>']

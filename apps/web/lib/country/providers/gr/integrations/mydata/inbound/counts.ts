@@ -1,6 +1,5 @@
-// Counters for one chain, stored in connector_sync_state.last_counts_json;
-// follow-up runs add to them. Lists are capped so a bad feed cannot grow the
-// row; totals stay exact.
+// Stored in `connector_sync_state.last_counts_json`. Lists are capped so a bad
+// feed cannot grow the row; totals stay exact.
 
 import type { AmountReason } from "@opentab/country-gr/mydata";
 

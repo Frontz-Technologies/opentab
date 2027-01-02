@@ -1,9 +1,8 @@
 import { isIP } from "node:net";
 
 /**
- * Which client document URLs we may fetch: any https host with a real name, no
- * user-info, default port; narrowed to the list when one is configured. The
- * transport enforces public-only, pinned, no redirects.
+ * Any https host with a real name, narrowed by a configured list. The transport
+ * enforces public-only, pinned, no redirects.
  */
 export function isClientDocumentUrlAllowed(
   clientIdUrl: string,

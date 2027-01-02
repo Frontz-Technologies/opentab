@@ -23,10 +23,8 @@ export function targetEntity(target: SubmissionTarget) {
 }
 
 /**
- * Locks the document row and says whether it can still be sent. A cancel waits
- * for the lock, so after this returns true inside a transaction no cancel can
- * land before the attempt row is written. A document is sendable while issued
- * by OpenTab and not deleted.
+ * Locks the row, which a cancel waits for: after true, no cancel can land
+ * before the attempt row is written.
  */
 export async function lockSendable(
   db: Db,

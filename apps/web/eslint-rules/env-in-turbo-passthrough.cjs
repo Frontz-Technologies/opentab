@@ -4,9 +4,8 @@ const path = require("path");
 const fs = require("fs");
 
 /**
- * Turbo runs in strict env mode: an env var that is not allow-listed in the
- * repo-root turbo.json is silently dropped under `pnpm dev` / turbo tasks.
- * This rule flags `process.env.X` reads whose name is not allow-listed.
+ * Turbo's strict env mode silently drops a variable not listed in turbo.json,
+ * so flag such `process.env.X` reads.
  */
 const BUILTIN_ALLOWED = new Set([
   "NODE_ENV",

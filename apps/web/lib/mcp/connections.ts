@@ -77,10 +77,8 @@ export async function listConnections(
 }
 
 /**
- * Revokes access tokens, refresh tokens and consent, and withdraws the app's
- * open proposals, in one transaction: a failure leaves all in place, and a
- * rerun changes nothing. Tokens already issued stop at the per-call consent
- * check.
+ * One transaction, so a failure revokes nothing halfway. Issued access tokens
+ * stop at the per-call consent check.
  */
 export async function revokeConnection(
   db: Db,

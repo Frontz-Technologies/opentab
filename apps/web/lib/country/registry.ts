@@ -10,8 +10,7 @@ export interface CountryRegistry {
 }
 
 /**
- * Builds the registry from a list of providers. Each provider is checked
- * against the kit's contract first (CountryContractError). Throws on a
+ * Each provider is checked against the kit's contract first. Throws on a
  * repeated country code or integration kind.
  */
 export function createCountryRegistry(

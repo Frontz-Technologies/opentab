@@ -52,9 +52,7 @@ const BLOCKED_ROUTE_PREFIXES = [
 const ROUTE_FILES = new Set(["page.tsx", "route.ts", "route.js", "page.js"]);
 
 const ENV_TOKEN = "[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+";
-// In a fenced block a variable is set (`VAR=`, `-e VAR=`, `export VAR=`,
-// `# VAR=`) or is a YAML key (`VAR: x`). `$VAR` and `${VAR}` are reads of a
-// shell variable, not settings.
+// In a fenced block these set a variable; `$VAR` and `${VAR}` are only reads.
 const ENV_LINE_RE = new RegExp(
   `(?:^|[\\s"'#;(])(${ENV_TOKEN})(?==|:\\s|:$)`,
   "g",
@@ -161,9 +159,8 @@ function fileSegments(file) {
   return parts.slice(0, -1).filter((s) => !/^\(.*\)$/.test(s));
 }
 
-// Endpoints of the Better Auth handler at apps/web/app/api/auth/[...all] that
-// the docs name. A catch-all folder matches any path, so these are listed by
-// hand, checked against the Better Auth docs, not derived from the code.
+// A catch-all folder matches any path, so the Better Auth endpoints the docs
+// name are listed by hand.
 const KNOWN_CATCH_ALL_ROUTES = new Set([
   "/api/auth/get-session",
   "/api/auth/list-sessions",
@@ -192,10 +189,8 @@ function segMatches(fileSegs, routeSegs, fi, ri, catchAll) {
 }
 
 /**
- * Pnpm scripts, env var names and routes a markdown file mentions. `envVars`
- * are variables the doc sets or reads (`VAR=`, `-e VAR=`, YAML key,
- * `process.env.VAR`); `envNames` are bare `NAME` spans, which may be any
- * constant.
+ * `envVars` are variables the doc sets or reads; `envNames` are bare spans,
+ * which may be any constant.
  */
 export function extractNames(markdown) {
   const { inline, fenced } = splitSpans(markdown);

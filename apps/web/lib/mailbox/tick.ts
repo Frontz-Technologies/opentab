@@ -46,10 +46,8 @@ export type MailboxTickContext = Pick<
 >;
 
 /**
- * Queues a poll for every enabled mailbox that is due. The system role only
- * names the mailboxes; each organisation's sync state is read in its own
- * scope. A failed queue never stops the others; also prunes old non-invoice
- * files.
+ * The system role only names the mailboxes; state is read in each org's scope.
+ * A failed queue never stops the others.
  */
 export async function processMailboxTick(
   { system, forEachOrg }: MailboxTickContext,

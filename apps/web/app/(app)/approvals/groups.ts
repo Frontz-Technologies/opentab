@@ -9,11 +9,7 @@ export interface AppGroup {
   cards: CardModel[];
 }
 
-/**
- * One group per connected app, in the order of its newest suggestion; the
- * `focus` suggestion (from `?id=`) is first, and so is its app. Items come
- * newest first.
- */
+/** Newest app first; the `focus` suggestion (`?id=`) and its app lead. */
 export function groupByApp(
   items: { id: string; clientId: string }[],
   cards: Map<string, CardModel>,

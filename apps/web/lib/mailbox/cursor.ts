@@ -61,9 +61,8 @@ export function parseCursor(json: unknown): MailboxCursor | null {
 }
 
 /**
- * Decides where a run starts. A changed `uidValidity` (server renumbered the
- * folder) or folder change drops `lastUid` and re-reads the age window; ingest
- * dedupe catches duplicates.
+ * A changed `uidValidity` or folder drops `lastUid` and re-reads the age
+ * window; ingest dedupe catches duplicates.
  */
 export function decideCursor(
   stored: MailboxCursor | null,

@@ -26,9 +26,8 @@ export type WithClientOutcome<T> =
   { kind: "ok"; value: T } | { kind: "error"; code: MailboxErrorCode };
 
 /**
- * Resolves the host once and connects to that address so a later DNS answer
- * cannot swap in a private target; servername keeps SNI and cert checks.
- * Verification is never disabled; trust a private CA via NODE_EXTRA_CA_CERTS.
+ * Connects to the resolved address, so a later DNS answer cannot swap in a
+ * private one; servername keeps SNI and cert checks, which are never off.
  */
 async function openClient(
   conn: MailboxConnection,
@@ -93,9 +92,8 @@ async function openClient(
 }
 
 /**
- * Opens one connection, runs fn, and always closes it. IMAP failures return a
- * code; other errors from fn map to a code too, so no server or library text
- * leaves here.
+ * IMAP and other errors map to a code, so no server or library text leaves
+ * here.
  */
 export async function withMailboxClient<T>(
   conn: MailboxConnection,
@@ -106,9 +104,8 @@ export async function withMailboxClient<T>(
   let connected = false;
   let expired = false;
   const stopLookup = new AbortController();
-  // The socket timeout only catches silence; imapflow restarts it per byte.
-  // This deadline starts first and closes the socket, stopping a server that
-  // trickles bytes, never ends login, or a handler that never returns.
+  // The socket timeout restarts per byte, so a deadline closes the socket: a
+  // server may trickle bytes, never end login, or a handler never return.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<WithClientOutcome<T>>((resolve) => {
     timer = setTimeout(() => {

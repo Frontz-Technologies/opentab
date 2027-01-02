@@ -1,6 +1,4 @@
-// Worker entrypoint — run as a separate Node process via
-// `pnpm --filter @opentab/web worker` (dev) or in the docker-compose
-// worker service (prod).
+// Worker entrypoint, run as its own process.
 
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -204,9 +202,8 @@ async function main() {
           ),
           { connection: getRedisConnection() },
         ),
-        // Three mailboxes at once, so one slow or broken mailbox does not
-        // hold up the others. A mailbox is never polled twice at once: the
-        // queue drops a second add, and the cursor save refuses a rival run.
+        // So one slow mailbox does not hold up others. None is polled twice:
+        // the queue drops a second add and the cursor save refuses a rival.
         new Worker(
           QUEUE.MAILBOX_POLL,
           defineOrgJob(
@@ -255,9 +252,8 @@ async function main() {
         ),
       ];
   if (!backupOnly) {
-    // One sync at a time across all worker processes, then make the
-    // schedulers match the credentials. Redis trouble here must not keep the
-    // other queues from starting.
+    // One sync at a time across all processes. Redis trouble here must not stop
+    // the other queues starting.
     try {
       await limitIntegrationSyncConcurrency();
       await limitDocumentFetchConcurrency();

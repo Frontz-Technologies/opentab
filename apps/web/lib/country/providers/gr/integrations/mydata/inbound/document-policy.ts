@@ -1,6 +1,5 @@
-// Maps myDATA document types to policy actions. Types come from the spec's
-// invoice type table (section 8.1, v2.0.2). Unknown codes are stored as ignored,
-// never thrown.
+// Types from the spec's table (8.1, v2.0.2). Unknown codes are stored as
+// ignored, never thrown.
 
 import { toCents, ZERO } from "./money-cents";
 
@@ -104,9 +103,8 @@ set(["16.1"], { kind: "invoice", group: "purchase", vat: "as_received" });
 // 14.5 (insurance funds) and 15.1 need a person: the tax set-aside already
 // adds the insurance contribution, so expensing 14.5 would count it twice.
 set(["14.5", "15.1"], { kind: "invoice", group: "manual" });
-// Acquisition titles (3.x), contract income (7.1), rents income (8.1) and the
-// accommodation tax receipt (8.2): money may be involved but the treatment
-// needs a person.
+// 3.x acquisition titles, 7.1 contracts, 8.1 rents, 8.2 accommodation tax:
+// money may be involved, but a person decides.
 set(["3.1", "3.2", "7.1", "8.1", "8.2"], { kind: "invoice", group: "manual" });
 // Self-delivery, POS collection records, purchase orders, delivery and
 // dispatch documents, type 12, accounting entries 17.x.
@@ -242,10 +240,8 @@ interface StatedPayment {
 }
 
 /**
- * Whether a stored record says its money changed hands on the spot: every way
- * of paying it names is cash or card, and their amounts add up to what is owed,
- * with or without what is withheld. Never in part. Null when it names no way
- * of paying, which says nothing.
+ * Every way of paying is cash or card and they add to what is owed, with or
+ * without withholding. Null: none named, which says nothing.
  */
 export function recordPaidOnSpot(payload: unknown): boolean | null {
   const record = (payload ?? {}) as StatedPayment;

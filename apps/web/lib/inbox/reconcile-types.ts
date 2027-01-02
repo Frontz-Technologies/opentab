@@ -65,12 +65,8 @@ export type Target = {
 };
 
 /**
- * Why a decision is a review: source_differs (same UID or MARK booked with
- * other values), several (several documents fit), values_differ (same number,
- * other amount, currency or VAT), no_date (arriving document has no date),
- * series (bare number vs one with a series), number_differs (read alike, written
- * in other parts), no_tax_id / number_missing
- * (missing on one side). cancelled and needs_person never take a record.
+ * Why a decision is a review. `series` is a bare number against one with a
+ * series. `cancelled` and `needs_person` never take a record.
  */
 export const REVIEW_REASONS = [
   "source_differs",
@@ -88,9 +84,8 @@ export const REVIEW_REASONS = [
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
 
 /**
- * Why a write raised an amount_mismatch: lines_differ (a draft's record lines
- * add up to another total), draft_vat_differs (a fresh draft would book other
- * VAT, so none was made).
+ * Why a write raised amount_mismatch. `draft_vat_differs`: a fresh draft would
+ * book other VAT, so none was made.
  */
 export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;
 

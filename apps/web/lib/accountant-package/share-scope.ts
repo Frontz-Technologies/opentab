@@ -3,10 +3,8 @@ import { isDemoOrgClosed } from "@/lib/demo";
 import { inOrg, resolveSharePackage } from "@/lib/tenancy";
 
 /**
- * Runs `fn` in a tenant scope for the organisation that owns the link, with
- * the id of its package. Null when the token matches no package. The visitor
- * has no account: the token hash is the only key, and it only leads to the
- * organisation whose package it opens.
+ * The visitor has no account: the token hash is the only key, and leads only to
+ * the organisation whose package it opens. Null: unknown token.
  */
 export async function inShare<T>(
   tokenHash: string,

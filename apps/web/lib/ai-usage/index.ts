@@ -1,7 +1,6 @@
 /**
- * AI usage metering: one `ai_usage` row per model call and the monthly
- * deployment-key budget. Models are wrapped in `lib/ai/provider.ts`, which
- * every call site uses.
+ * One `ai_usage` row per model call and the monthly deployment-key budget.
+ * Models are wrapped in `lib/ai/provider.ts`.
  */
 import "server-only";
 

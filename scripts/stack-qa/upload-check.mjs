@@ -1,9 +1,5 @@
-// Uploads a receipt of exactly 10 MiB through the new-expense form of a running
-// production image, in a real browser, and expects it to be taken. One byte more
-// must be refused with the form's own message.
-// A server that did not read next.config.ts cuts server action bodies at 1 MB,
-// so the first upload fails there. Used by scripts/backup-qa/stack.sh.
-// Usage: node scripts/stack-qa/upload-check.mjs <base url>
+// Usage: node scripts/stack-qa/upload-check.mjs <base url>. A server without
+// next.config.ts cuts bodies at 1 MB, so upload 10 MiB.
 import { randomUUID } from "node:crypto";
 import { chromium } from "@playwright/test";
 

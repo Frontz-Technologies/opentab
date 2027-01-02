@@ -381,11 +381,7 @@ type ProposalCardProps = {
   dateFormat?: DateFormat;
 };
 
-/**
- * One proposed change: what will change, old and new, and the way to
- * reject or approve it. It reads the stored proposal by id and never the
- * chat, so any page can show it.
- */
+/** Reads the stored proposal by id, never the chat, so any page can show it. */
 export function ProposalCard(props: ProposalCardProps) {
   // Keyed by id: a card shown for another proposal starts with no state of the last.
   return <Card key={props.proposalId} {...props} />;

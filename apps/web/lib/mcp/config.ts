@@ -51,9 +51,8 @@ export function parseAllowedClientHosts(raw: string | undefined): string[] {
 }
 
 /**
- * MCP endpoint settings; audience and issuer derive from the public app URL,
- * never from a request. Throws if the URL is missing, has a path, or is plain
- * http on a non-loopback host.
+ * Audience and issuer come from the public app URL, never from a request.
+ * Throws on a missing, pathed or non-loopback http URL.
  */
 export function getMcpConfig(env: Env = process.env): McpConfig {
   const raw = env.NEXT_PUBLIC_APP_URL || env.APP_URL;

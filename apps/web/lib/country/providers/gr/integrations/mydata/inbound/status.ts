@@ -111,9 +111,8 @@ interface StateRow {
 }
 
 /**
- * The error to show. A failed run writes its error on every direction, but a
- * direction that never ran cannot clear it: once another direction has run,
- * its stored error is not shown.
+ * A failed run writes its error on every direction, but one that never ran
+ * cannot clear it: once another ran, its error is hidden.
  */
 function currentError(rows: StateRow[]): string | null {
   const ran = rows.filter((r) => r.lastStartedAt);
@@ -163,11 +162,8 @@ export async function isSyncRunning(
 }
 
 /**
- * A document was set aside and is still unread, when either:
- * - the cursor holds replayFrom (scheduled runs reset the counts, so only the
- *   cursor remembers it);
- * - the last chain's counts show a record with no usable MARK, which holds the
- *   baseline; follow-up runs keep it counted until the next new chain.
+ * Unread: the cursor holds `replayFrom` (runs reset counts), or the chain
+ * counted a record with no usable MARK, which holds the baseline.
  */
 function hasUnreadDocuments(row: {
   cursorJson: unknown;

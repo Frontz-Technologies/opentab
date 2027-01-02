@@ -93,9 +93,8 @@ const ofOrg = (orgId: string, id: string) =>
   and(eq(files.orgId, orgId), eq(files.id, id));
 
 /**
- * Locks the row, or says that someone else holds it: an upload, or a writer
- * that points at the file (its foreign key locks the row). The conditions are
- * asked in a later statement, which sees what was committed before the lock.
+ * A writer pointing at the file locks the row (foreign key). Check conditions
+ * in a later statement, which sees what committed before the lock.
  */
 async function lockFile(db: Db, orgId: string, id: string): Promise<boolean> {
   const rows = await db
@@ -141,9 +140,8 @@ async function removeUnused(
 }
 
 /**
- * Gives up the bytes of a mailed file that is no invoice. The row stays: the
- * item points at it and its hash stops a second import. It gets a new key, so
- * that a later upload is not hit by the delete of the old one.
+ * The row stays: its hash stops a second import. It gets a new key, so deleting
+ * the old object cannot hit a later upload.
  */
 async function expireMail(
   db: Db,
@@ -204,11 +202,7 @@ async function sweep(
   return done;
 }
 
-/**
- * Removes the files of an organisation that nothing uses any more, and the
- * bytes of mailed files that are no invoice. A file that is in use right now is
- * left for the next run.
- */
+/** A file in use right now is left for the next run. */
 export async function sweepOrgFiles(
   inOrg: FileScope,
   orgId: string,

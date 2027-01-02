@@ -15,9 +15,8 @@ export function flatFields(input: object, prefix = ""): Record<string, Prim> {
 }
 
 /**
- * The stored input with the card's fields put back by their paths. What the
- * card never held (an empty list) stays. Null for a path the input does not
- * have: an edit changes values and adds none.
+ * An edit changes values and adds none: null for a path the input does not
+ * have. What the card never held stays.
  */
 export function withFields(
   input: object,
