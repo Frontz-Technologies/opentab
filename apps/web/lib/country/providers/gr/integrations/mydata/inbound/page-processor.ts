@@ -146,8 +146,9 @@ export async function processPage(
     );
   };
 
-  // Page order must not change the result: a cancelled document goes first,
-  // then its cancellation, so a resend under its number cannot match it.
+  // Page order must not change the result: cancellations of earlier documents
+  // run first, then each document cancelled here with its cancellation, so a
+  // resend under the same number cannot match the cancelled invoice.
   const pageMarks = new Set(page.invoices.map((i) => i.mark));
   const cancelledHere = new Set(
     page.cancelledInvoices

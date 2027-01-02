@@ -168,8 +168,9 @@ export async function checkMailboxHost(
 }
 
 /**
- * A blank password is kept only for the same server and user, so it never
- * reaches another. Call `checkMailboxHost` before the transaction.
+ * A blank password keeps the stored one only if host, port, security and user
+ * are unchanged, so it never reaches another server or a weaker connection.
+ * Call `checkMailboxHost` before the transaction.
  */
 export async function saveMailboxAccount(
   orgId: string,

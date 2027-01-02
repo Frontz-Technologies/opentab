@@ -29,7 +29,10 @@ export interface ContactTaxFields {
   arGemi: string | null;
 }
 
-/** The org's country is read once by the caller, not joined per row. */
+/**
+ * Not scoped: the caller adds `.where(eq(contacts.orgId, ...))`. The org's
+ * country is read once by the caller, not joined per row.
+ */
 export function selectContactsWithVat<
   C extends SelectedFields = typeof ALL_COLUMNS,
 >(db: Db, orgCountry: string, columns: C = ALL_COLUMNS as unknown as C) {

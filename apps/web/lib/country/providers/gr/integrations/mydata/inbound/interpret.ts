@@ -60,7 +60,7 @@ const sumOf = (lines: readonly Line[], pick: (l: Line) => string) =>
   lines.reduce((s, l) => s + toCents(pick(l)), ZERO);
 
 /**
- * A buyer's own VAT calculation line: any classification with a category,
+ * A line of the buyer's own VAT calculation: every category on it is 2_95,
  * whatever its VAT. It is information, never cost.
  */
 function isCalculationLine(line: Line): boolean {

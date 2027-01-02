@@ -135,8 +135,8 @@ export function taxIdDisplay(
 }
 
 /**
- * So "811111111" of a German party and "DE811111111" are one party. Unreadable
- * text stays as written.
+ * Prefixed unless it is the org's own country, so "811111111" of a German party
+ * and "DE811111111" are one party. Unreadable text stays as written.
  */
 export function taxIdText(
   raw: string,

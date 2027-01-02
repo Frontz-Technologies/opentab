@@ -66,8 +66,8 @@ function resolveConnection(
 }
 
 /**
- * A blank password uses the stored one only for the same server and user. One
- * test per 15 s per org; no transaction is open while the server is called.
+ * A blank password uses the stored one only if host, port, security and user
+ * are unchanged. One test per 15 s per org; no transaction during the call.
  */
 export async function testMailboxConnection(
   orgId: string,
