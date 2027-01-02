@@ -62,7 +62,6 @@ export const attachSourceDocument = defineCapability({
       ? { entityId: out.documentId, entity: out.documentKind }
       : null,
   handler: async (ctx, { inboxItemId, fileId }) => {
-    const notFound = () => new CapabilityError("not_found", "Not found");
     try {
       const { orgId } = ctx.principal;
       const out = await attachSourceFile(ctx.db, orgId, inboxItemId, fileId);
@@ -321,7 +320,7 @@ export const applySourceCancellation = defineCapability({
   action: "cancel_source",
   title: "Apply a cancellation of a received record",
   description:
-    "Voids the sale a source cancelled, or asks a person about the record.",
+    "Voids the sale a source cancelled, or asks a person about the record. The cancellation of an ignored record is only stored, with no audit row.",
   input: z.object({
     inboxItemId: id,
     cancellationMark: z.string().min(1).max(255).optional(),
@@ -335,7 +334,14 @@ export const applySourceCancellation = defineCapability({
       documentKind: z.enum(KINDS),
     }),
     z.object({
-      kind: z.enum(["waiting", "carded", "unchanged", "failed", "busy"]),
+      kind: z.enum([
+        "waiting",
+        "carded",
+        "answered",
+        "unchanged",
+        "failed",
+        "busy",
+      ]),
     }),
   ]),
   cause: ({ inboxItemId }) => inboxItemId,

@@ -99,6 +99,7 @@ const { recordAttempt } = await import(`${base}/cursor-advance`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
 const { describeExceptions } = await import("./helpers/inbox-readers");
+const { retryWaitingCancels } = await import(`${base}/retry-waiting-cancels`);
 const { cardLines } = await import("@/app/(app)/documents/todo-list");
 const { getPdfStateForExpense } = await import("@/lib/document-fetch");
 
@@ -1017,4 +1018,163 @@ describe("a corrected read of a booked record", () => {
     ).toEqual({ kind: "unsupported", reason: "build_period_closed" });
     expect(await bills()).toEqual(before);
   });
+});
+
+describe("a sale cancelled and issued again under the same number", () => {
+  const AGAIN = "400000000000002";
+  const again = () => ({ ...invoice(AGAIN, { aa: "1" }) });
+  const dead = () => ({ ...record(), cancelledByMark: CANCEL_MARK });
+  const sale = async (...docs: ReturnType<typeof record>[]) => {
+    m.transmitted.mockResolvedValueOnce(page(docs));
+    await sync();
+  };
+  const sales = () => ({ ...context(), direction: "transmitted" as const });
+  const live = async () => {
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+    expect(await cards()).toEqual([]);
+  };
+
+  it("keeps the live sale when the cancelled copy is read after it", async () => {
+    await sale(again());
+    await sale(dead());
+    await live();
+    await sync();
+    await live();
+  });
+
+  it("keeps it when the cancelled copy waited for a busy turn", async () => {
+    const busy = { book: async () => ({ kind: "busy" as const }) };
+    await expect(
+      dispatchInvoice(
+        { ...sales(), records: { ...records(orgId), ...busy } },
+        dead(),
+      ),
+    ).rejects.toThrow();
+    await sale(again());
+    await sync();
+    await live();
+  });
+
+  it("keeps it when one of two live copies is cancelled, and voids on both", async () => {
+    await sale(record());
+    await sale(again());
+    await cancel("transmitted");
+    await live();
+
+    m.transmitted.mockResolvedValueOnce(
+      page([], {
+        cancelledInvoices: [
+          {
+            invoiceMark: AGAIN,
+            cancellationMark: "400000000000098",
+            cancellationDate: "2026-04-01",
+          },
+        ],
+      }),
+    );
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+});
+
+describe("a cancellation next to a write that fails", () => {
+  const dead = (spec: InvoiceSpec = {}) => ({
+    ...record(spec),
+    cancelledByMark: CANCEL_MARK,
+  });
+  const sales = () => ({ ...context(), direction: "transmitted" as const });
+  async function refuse(table: string, when: string) {
+    await db().execute(
+      sql.raw(`create or replace function refuse_now() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_now before ${when} on ${table}
+        for each row execute function refuse_now()`),
+    );
+    return () => db().execute(sql.raw(`drop trigger refuse_now on ${table}`));
+  }
+
+  it("voids a sale whose correction cannot be stored", async () => {
+    await sold();
+    const allow = await refuse("inbox_item", "update of amount");
+    m.transmitted.mockResolvedValueOnce(page([dead(doubled)]));
+    await sync();
+    await allow();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("voids on the next run what a crash after the booking left live", async () => {
+    const crash = {
+      cancel: async () => {
+        throw new Error("crash");
+      },
+    };
+    const ctx = { ...sales(), records: { ...records(orgId), ...crash } };
+    await sold();
+    // Without its record, the read is new and the booking links the sale.
+    await db().delete(inboxItems).where(eq(inboxItems.orgId, orgId));
+    await expect(dispatchInvoice(ctx, dead())).rejects.toThrow("crash");
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("cards a record that gives up in the page of its cancellation", async () => {
+    const allow = await refuse("document", "insert");
+    let cursor = emptyCursor();
+    for (let i = 0; i < 4; i++) cursor = recordAttempt(cursor, MARK);
+    await processPage(
+      context(),
+      page([record()], {
+        cancelledInvoices: [
+          {
+            invoiceMark: MARK,
+            cancellationMark: CANCEL_MARK,
+            cancellationDate: "2026-04-01",
+          },
+        ],
+      }),
+      cursor,
+    );
+    await allow();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it.each(["busy", "failed"] as const)(
+    "throws a %s cancellation to the loop",
+    async (kind) => {
+      const port = { cancel: async () => ({ kind }) };
+      await sold();
+      await expect(
+        dispatchInvoice(
+          { ...sales(), records: { ...records(orgId), ...port } },
+          dead(),
+        ),
+      ).rejects.toThrow();
+    },
+  );
+
+  it("stops the retry step at the first busy turn", async () => {
+    await twoCancelled();
+    const cancel = vi.fn(async () => ({ kind: "busy" as const }));
+    await retryWaitingCancels(orgId, { ...records(orgId), cancel });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  /** Two linked records with a cancellation nothing has applied. */
+  async function twoCancelled() {
+    m.transmitted.mockResolvedValueOnce(
+      page([record(), { ...invoice("400000000000002", { aa: "2" }) }]),
+    );
+    await sync();
+    await db()
+      .update(inboxItems)
+      .set({
+        rawPayloadJson: sql`${inboxItems.rawPayloadJson} || '{"cancelledByMark":"1"}'::jsonb`,
+      })
+      .where(eq(inboxItems.orgId, orgId));
+  }
 });

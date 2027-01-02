@@ -23,7 +23,13 @@ export {
   type Pricing,
 } from "./settle";
 export { noteBuildFailure } from "./build-failure";
-export { cancelInTurn, cancelPending, flagCancelled } from "./cancel-source";
+export {
+  CANCEL_IN_PAYLOAD,
+  cancelInTurn,
+  cancelPending,
+  decidingCard,
+  flagCancelled,
+} from "./cancel-source";
 export type { IngestOptions } from "./ingest";
 export {
   askUnstored,
