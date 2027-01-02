@@ -7,7 +7,6 @@ import {
   documentLineTaxes,
   documentLinks,
   documentSeries,
-  taxRates,
   payments,
   paymentAllocations,
   fiscalPeriods,
@@ -46,7 +45,6 @@ describe("document tables foreign keys", () => {
     ]);
     expect(targets(documentLineTaxes)).toEqual([
       ["org_id", "organisation"],
-      ["tax_rate_id", "tax_rate"],
       ["org_id+document_id+line_id", "document_line"],
     ]);
     expect(targets(documentLinks)).toEqual([
@@ -55,7 +53,6 @@ describe("document tables foreign keys", () => {
       ["org_id+to_document_id", "document"],
     ]);
     expect(targets(documentSeries)).toEqual([["org_id", "organisation"]]);
-    expect(targets(taxRates)).toEqual([]);
   });
 
   it("payments, files, identifiers and bridge columns", () => {

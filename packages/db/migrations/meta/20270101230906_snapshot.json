@@ -2419,12 +2419,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "tax_rate_id": {
-          "name": "tax_rate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2470,21 +2464,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "document_line_tax_rate_idx": {
-          "name": "document_line_tax_rate_idx",
-          "columns": [
-            {
-              "expression": "tax_rate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2495,15 +2474,6 @@
           "columnsFrom": ["org_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "document_line_tax_tax_rate_id_tax_rate_id_fk": {
-          "name": "document_line_tax_tax_rate_id_tax_rate_id_fk",
-          "tableFrom": "document_line_tax",
-          "tableTo": "tax_rate",
-          "columnsFrom": ["tax_rate_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "document_line_tax_line_fk": {
@@ -7497,109 +7467,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tax_rate": {
-      "name": "tax_rate",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "country_code": {
-          "name": "country_code",
-          "type": "char(2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tax_type": {
-          "name": "tax_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category_code": {
-          "name": "category_code",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate": {
-          "name": "rate",
-          "type": "numeric(7, 4)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_to": {
-          "name": "valid_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_url": {
-          "name": "source_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reviewed_on": {
-          "name": "reviewed_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label_key": {
-          "name": "label_key",
-          "type": "varchar(60)",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "tax_rate_unique_idx": {
-          "name": "tax_rate_unique_idx",
-          "nullsNotDistinct": true,
-          "columns": [
-            "country_code",
-            "tax_type",
-            "category_code",
-            "rate",
-            "valid_from"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "tax_rate_finite": {
-          "name": "tax_rate_finite",
-          "value": "\"tax_rate\".\"rate\" <> 'NaN'"
-        },
-        "tax_rate_type_valid": {
-          "name": "tax_rate_type_valid",
-          "value": "\"tax_rate\".\"tax_type\" in ('vat','withholding','stamp_duty','fee','other')"
-        },
-        "tax_rate_valid_range": {
-          "name": "tax_rate_valid_range",
-          "value": "\"tax_rate\".\"valid_to\" is null or \"tax_rate\".\"valid_to\" >= \"tax_rate\".\"valid_from\""
-        },
-        "tax_rate_rate_range": {
-          "name": "tax_rate_rate_range",
-          "value": "\"tax_rate\".\"rate\" is null or \"tax_rate\".\"rate\" >= 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.user": {

@@ -214,6 +214,10 @@ A tax ID typed later in Settings can still change the country, from its format:
 
 The country drives VAT rate lookups and invoice compliance rules.
 
+### Tax rates
+
+Rates come from one place: the tax tables of the country package (`packages/country-gr/src/tax-tables/`, each with its sources). The database has no rate table. A document line stores the rate, category and amount it was booked with, so a later change of the tables does not change booked documents.
+
 ### Drizzle Client
 
 `packages/db/src/client.ts` exports a factory that accepts a connection string and returns a typed Drizzle client. This keeps the database connection logic in one place and makes it testable.

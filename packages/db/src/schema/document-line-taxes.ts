@@ -14,7 +14,6 @@ import { documentLines } from "./document-lines";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 import { quoted, SALE_CATEGORIES } from "../rules";
-import { taxRates } from "./tax-rates";
 
 /** Tax on a document line, with the exemption reason when none is due. */
 export const documentLineTaxes = pgTable(
@@ -33,9 +32,6 @@ export const documentLineTaxes = pgTable(
     amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
     exemptionReasonCode: varchar("exemption_reason_code", { length: 30 }),
     exemptionReasonText: text("exemption_reason_text"),
-    taxRateId: uuid("tax_rate_id").references(() => taxRates.id, {
-      onDelete: "set null",
-    }),
   },
   (t) => {
     const notVat = sql`${t.taxType} <> 'vat'`;
@@ -55,7 +51,6 @@ export const documentLineTaxes = pgTable(
       uniqueIndex("document_line_tax_one_vat_idx")
         .on(t.lineId)
         .where(sql`${t.taxType} = 'vat'`),
-      index("document_line_tax_rate_idx").on(t.taxRateId),
       check(
         "document_line_tax_type_valid",
         sql`${t.taxType} in ('vat','withholding','stamp_duty','fee','other')`,

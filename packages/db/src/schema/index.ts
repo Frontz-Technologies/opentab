@@ -140,7 +140,6 @@ export {
   type DocumentLineTax,
   type NewDocumentLineTax,
 } from "./document-line-taxes";
-export { taxRates, type TaxRate, type NewTaxRate } from "./tax-rates";
 export {
   documentLinks,
   type DocumentLink,

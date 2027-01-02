@@ -9,7 +9,6 @@ import {
   documents,
   files,
   products,
-  taxRates,
 } from "@opentab/db/schema";
 import {
   attachFile,
@@ -176,12 +175,11 @@ describe("updateDocument", () => {
     ).rejects.toMatchObject({ code: "currency_locked" });
   });
 
-  it("R-13: exemption, tax rate, product and unit survive a recompute", async () => {
+  it("R-13: exemption, product and unit survive a recompute", async () => {
     const [product] = await db
       .insert(products)
       .values({ orgId: org, name: "P" })
       .returning();
-    const [rate] = await db.select().from(taxRates).limit(1);
     const { id } = await asApp(db, org, (tx) =>
       createDocument(tx, {
         orgId: org,
@@ -207,7 +205,6 @@ describe("updateDocument", () => {
                   rate: "0",
                   exemptionReasonCode: "VATEX-EU-132-1C",
                   exemptionReasonText: "Exempt supply",
-                  taxRateId: rate.id,
                 },
               ],
             },
@@ -233,7 +230,6 @@ describe("updateDocument", () => {
       categoryCode: "E",
       exemptionReasonCode: "VATEX-EU-132-1C",
       exemptionReasonText: "Exempt supply",
-      taxRateId: rate.id,
     });
   });
 

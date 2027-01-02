@@ -311,7 +311,7 @@ describe("document_line_tax constraints", () => {
   });
 });
 
-describe("document_line, document_link, tax_rate", () => {
+describe("document_line, document_link", () => {
   it("rejects a non-positive quantity and a negative unit price", async () => {
     await expectRejected(
       "document_line",
@@ -413,61 +413,5 @@ describe("document_line, document_link, tax_rate", () => {
       sql`select amount::text as amount from document_link where to_document_id = ${to} and type = 'credits'`,
     );
     expect(res.rows[0].amount).toBe("12.50");
-  });
-
-  it("keeps tax rates unique and ordered", async () => {
-    const rate = (over: Row): Row => ({
-      country_code: "GR",
-      tax_type: "vat",
-      category_code: "S",
-      rate: 24,
-      valid_from: "2016-06-01",
-      source_url: "https://example.test",
-      reviewed_on: "2026-12-24",
-      label_key: "x",
-      ...over,
-    });
-    await expectRejected("tax_rate", rate({}), "tax_rate_unique_idx");
-    // T-7: a rate of no value (category O) is a duplicate of itself too.
-    await insert("tax_rate", rate({ category_code: "O", rate: null }));
-    await expectRejected(
-      "tax_rate",
-      rate({ category_code: "O", rate: null }),
-      "tax_rate_unique_idx",
-    );
-    await expectRejected(
-      "tax_rate",
-      rate({ category_code: "Z", rate: "NaN" }),
-      "tax_rate_finite",
-    );
-    await expectRejected(
-      "tax_rate",
-      rate({ category_code: "Z", valid_to: "2015-01-01" }),
-      "tax_rate_valid_range",
-    );
-  });
-
-  it("seeds vat rates that do not overlap", async () => {
-    const res = await db.execute(
-      sql`select country_code, tax_type, category_code, rate::text as rate, valid_from::text as valid_from, coalesce(valid_to::text, 'infinity') as valid_to, source_url from tax_rate`,
-    );
-    const rows = res.rows as Record<string, string>[];
-    expect(rows.length).toBeGreaterThan(0);
-    const groups = new Map<string, { from: string; to: string }[]>();
-    for (const r of rows) {
-      expect(r.tax_type).toBe("vat");
-      expect(r.source_url.startsWith("https://")).toBe(true);
-      const key = `${r.country_code}|${r.category_code}|${Number(r.rate)}`;
-      groups.set(key, [
-        ...(groups.get(key) ?? []),
-        { from: r.valid_from, to: r.valid_to },
-      ]);
-    }
-    for (const list of groups.values()) {
-      list.sort((a, b) => a.from.localeCompare(b.from));
-      for (let i = 1; i < list.length; i += 1) {
-        expect(list[i - 1].to < list[i].from).toBe(true);
-      }
-    }
   });
 });
