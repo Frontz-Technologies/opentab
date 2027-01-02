@@ -1,6 +1,6 @@
 // The wizard's loop over the batches of one file.
 import type { CapabilityErrorDto } from "@/lib/capabilities";
-import type { RefusedRow } from "@/lib/import";
+import type { RefusedRow, SkippedRow } from "@/lib/import";
 import { importRecords } from "./actions";
 
 export interface ImportArgs {
@@ -15,7 +15,7 @@ export interface ImportArgs {
 
 export interface ImportTotals {
   created: number;
-  skippedDup: number;
+  skipped: SkippedRow[];
   skippedByUser: number;
   refused: RefusedRow[];
   existingDraftRows: number[];
@@ -35,7 +35,7 @@ export async function runImportBatches(
 > {
   const totals: ImportTotals = {
     created: 0,
-    skippedDup: 0,
+    skipped: [],
     skippedByUser: 0,
     refused: [],
     existingDraftRows: [],
@@ -66,7 +66,7 @@ export async function runImportBatches(
     }
     const batch = result.data;
     totals.created += batch.created;
-    totals.skippedDup += batch.skippedDup;
+    totals.skipped.push(...batch.skipped);
     totals.skippedByUser += batch.skippedByUser;
     totals.refused.push(...batch.refused);
     // A repeated call also finds the drafts the lost one saved: listed as
@@ -75,6 +75,7 @@ export async function runImportBatches(
     onProgress?.(totals.created);
     afterRow = batch.nextRow ?? undefined;
   } while (afterRow !== undefined);
+  totals.skipped.sort((a, b) => a.row - b.row);
   totals.refused.sort((a, b) => a.row - b.row);
   totals.existingDraftRows.sort((a, b) => a - b);
   return { ok: true, totals };

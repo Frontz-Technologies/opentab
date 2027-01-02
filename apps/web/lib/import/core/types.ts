@@ -33,9 +33,17 @@ export type RefusedRow = {
   messages: ImportMessage[];
 };
 
+// A row that adds nothing: what it says is there already.
+export type SkippedRow = { row: number; message: ImportMessage };
+
+export const skippedRow = (row: number): SkippedRow => ({
+  row,
+  message: { key: "skippedAlreadyThere" },
+});
+
 export interface RunCounts {
   created: number;
-  skippedDup: number;
+  skipped: SkippedRow[];
   refused: RefusedRow[];
 }
 
@@ -74,6 +82,8 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;
+  // True when rows of one file with this key are separate records, not one said twice.
+  repeatsAreSeparate?(row: T): boolean;
   // Returns a stable hash key tuple. Engine SHA-256s the joined string.
   idempotencyKeyParts(row: T, orgId: string): string[];
 }

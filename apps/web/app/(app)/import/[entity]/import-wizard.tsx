@@ -60,7 +60,7 @@ interface State {
   savedCount: number;
   result: {
     created: number;
-    skippedDup: number;
+    skipped: ImportTotals["skipped"];
     skippedByUser: number;
     failed: number;
     errorCsv: string | null;

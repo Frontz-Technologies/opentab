@@ -108,7 +108,7 @@ async function importExpenses(...rows: string[]) {
     numberFormat: "us",
   })) as {
     created: number;
-    skippedDup: number;
+    skipped: { row: number }[];
     failed: number;
     refused: { messages: { key: string; values?: object }[] }[];
   };
@@ -226,7 +226,7 @@ describe("the supplier of an imported expense", () => {
       // An accent gives the row a new import key: the bill is still the same.
       const other = await importExpenses(expense("Gámma", "G1", vat));
 
-      expect(same).toMatchObject({ created: 0, skippedDup: 1 });
+      expect(same).toMatchObject({ created: 0, skipped: [{ row: 2 }] });
       expect(other).toMatchObject({ created: 0, failed: 1 });
     },
   );
@@ -238,7 +238,7 @@ describe("the supplier of an imported expense", () => {
     await save(orgId, "ECHO");
 
     expect(await importExpenses(expense("echo", "E1"))).toMatchObject({
-      skippedDup: 1,
+      skipped: [{ row: 2 }],
       failed: 0,
     });
   });
@@ -386,7 +386,7 @@ describe("a bill of a supplier abroad", () => {
       expense("Acme", "", "987654321"),
     );
 
-    expect(done).toMatchObject({ created: 2, skippedDup: 0, failed: 0 });
+    expect(done).toMatchObject({ created: 2, skipped: [], failed: 0 });
   });
 
   it("is one bill without a number, however its tax ID is written", async () => {
@@ -395,7 +395,7 @@ describe("a bill of a supplier abroad", () => {
 
     const again = await importExpenses(expense("Acme", "", "EL123456789"));
 
-    expect(again).toMatchObject({ created: 0, skippedDup: 1 });
+    expect(again).toMatchObject({ created: 0, skipped: [{ row: 2 }] });
   });
 });
 
@@ -514,7 +514,7 @@ describe("a contacts file", () => {
       mapping: { name: "company", email: "email", type: "type" },
     });
 
-    expect(done).toMatchObject({ created: 3, skippedDup: 0 });
+    expect(done).toMatchObject({ created: 3, skipped: [] });
     expect(await contactNames(orgId)).toEqual([
       "Acme",
       "Acme",

@@ -14,7 +14,7 @@ type Result = React.ComponentProps<typeof DoneSummary>["result"];
 
 const baseResult: Result = {
   created: 2,
-  skippedDup: 1,
+  skipped: [{ row: 4, message: { key: "skippedAlreadyThere" } }],
   skippedByUser: 0,
   failed: 1,
   errorCsv: null,
@@ -74,17 +74,39 @@ describe("DoneSummary", () => {
     ["es", "Se guardó 1 registro", "Se guardaron 2 registros"],
   ] as const)("pluralizes the stopped count in %s", (locale, one, two) => {
     const first = renderSummary(
-      { created: 1, skippedDup: 0, stoppedAtRow: 3 },
+      { created: 1, skipped: [], stoppedAtRow: 3 },
       locale,
     );
     expect(screen.getByRole("alert").textContent).toContain(one);
     first.unmount();
     const second = renderSummary(
-      { created: 2, skippedDup: 0, stoppedAtRow: 3 },
+      { created: 2, skipped: [], stoppedAtRow: 3 },
       locale,
     );
     expect(screen.getByRole("alert").textContent).toContain(two);
     second.unmount();
+  });
+
+  it.each([
+    ["en", "Row 4: already in OpenTab"],
+    ["el", "Γραμμή 4: υπάρχει ήδη στο OpenTab"],
+    ["es", "Fila 4: ya está en OpenTab"],
+  ] as const)("lists a skipped row with its reason in %s", (locale, line) => {
+    renderSummary({}, locale);
+    expect(screen.getByRole("listitem").textContent).toBe(line);
+  });
+
+  it("draws the first 20 skipped rows and the rest marker", () => {
+    renderSummary({
+      skipped: Array.from({ length: 25 }, (_, i) => ({
+        row: i + 2,
+        message: { key: "skippedAlreadyThere" },
+      })),
+    });
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toHaveLength(21);
+    expect(items.slice(-2)).toEqual(["Row 21: already in OpenTab", "..."]);
+    expect(screen.getByText("25")).toBeTruthy();
   });
 
   it("moves the focus to the heading", () => {
@@ -94,6 +116,7 @@ describe("DoneSummary", () => {
 
   it("lists the first 20 existing draft rows and the rest marker", () => {
     renderSummary({
+      skipped: [],
       existingDraftRows: Array.from({ length: 25 }, (_, i) => i + 1),
     });
     const text = screen.getByText(/already in OpenTab/).textContent ?? "";

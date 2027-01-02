@@ -56,7 +56,7 @@ const { previewMarkPaid, confirmMarkPaid } = await import(
 type CommitResult = {
   created: number;
   failed: number;
-  skippedDup?: number;
+  skipped?: unknown[];
 };
 
 type DocView = {

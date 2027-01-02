@@ -151,7 +151,7 @@ describe("importSales on PGlite", () => {
     expect(first.created).toBe(3);
     const second = await runImport(org, data);
     expect(second.created).toBe(0);
-    expect(second.skippedDup).toBe(3);
+    expect(second.skipped).toHaveLength(3);
     expect(second.failed).toBe(0);
     expect(await docsOf(org)).toHaveLength(3);
     expect(await contactsOf(org)).toHaveLength(1);
@@ -284,14 +284,14 @@ describe("importSales on PGlite", () => {
     vi.restoreAllMocks();
     expect(first.created).toBe(2);
     expect(first.failed).toBe(1);
-    expect(first.skippedDup).toBe(0);
+    expect(first.skipped).toHaveLength(0);
     const lines = csvLines(first.errorCsv);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("errorDocumentFailed");
     expect(lines[1]).toMatch(/^3,/);
     const second = await runImport(org, data);
     expect(second.created).toBe(1);
-    expect(second.skippedDup).toBe(2);
+    expect(second.skipped).toHaveLength(2);
   });
 
   it.each([
@@ -322,7 +322,7 @@ describe("importSales on PGlite", () => {
     expect(await docsOf(org)).toHaveLength(1);
     const second = await runImport(org, data);
     expect(second.created).toBe(2);
-    expect(second.skippedDup).toBe(1);
+    expect(second.skipped).toHaveLength(1);
   });
 
   it.each(["ERR_INVALID_ARG_TYPE", "UNDEFINED_VALUE", "54000"])(
@@ -483,7 +483,7 @@ describe("importSales on PGlite", () => {
       pricesIncludeTax: false,
     });
     expect(same.created).toBe(0);
-    expect(same.skippedDup).toBe(1);
+    expect(same.skipped).toHaveLength(1);
     expect(same.failed).toBe(0);
     expect(await docsOf(org)).toHaveLength(1);
 
@@ -537,7 +537,7 @@ describe("importSales on PGlite", () => {
     ]);
     expect(res.created).toBe(0);
     expect(res.failed).toBe(1);
-    expect(res.skippedDup).toBe(0);
+    expect(res.skipped).toHaveLength(0);
   });
 
   it("refuses a document whose rate base is not the organisation currency", async () => {

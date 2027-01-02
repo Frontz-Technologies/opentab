@@ -447,7 +447,7 @@ describe("a credit note import links the invoice it names", () => {
     expect(first.created).toBe(1);
     const second = await importCreditNotes(org, data);
     expect(second.created).toBe(0);
-    expect(second.skippedDup).toBe(1);
+    expect(second.skipped).toHaveLength(1);
     const credit = await docByNumber(org, "CH-1");
     const links = await linksOf(credit.id);
     expect(links).toHaveLength(1);
@@ -474,7 +474,7 @@ describe("a credit note import links the invoice it names", () => {
       }),
     ]);
     expect(second.created).toBe(0);
-    expect(second.skippedDup).toBe(1);
+    expect(second.skipped).toHaveLength(1);
     const links = await linksOf(credit.id);
     expect(links).toHaveLength(1);
     expect(links[0].toDocumentId).toBe(inv.id);
@@ -488,7 +488,7 @@ describe("a credit note import links the invoice it names", () => {
       }),
     ]);
     expect(third.created).toBe(0);
-    expect(third.skippedDup).toBe(1);
+    expect(third.skipped).toHaveLength(1);
     expect(third.failed).toBe(0);
     const again = await linksOf(credit.id);
     expect(again).toHaveLength(1);
@@ -518,7 +518,7 @@ describe("a credit note import links the invoice it names", () => {
       }),
     ]);
     expect(res.created).toBe(0);
-    expect(res.skippedDup).toBe(1);
+    expect(res.skipped).toHaveLength(1);
     const links = await linksOf(credit.id);
     expect(links).toHaveLength(1);
     expect(links[0].toDocumentId).toBe(inv2.id);

@@ -192,7 +192,8 @@ describe.skipIf(!enabled)("two sales imports at once (PostgreSQL)", () => {
     expect(await saved(orgId)).toEqual({ documents: 4, contacts: 2 });
 
     const third = await importFile(orgId, file);
-    expect(third).toMatchObject({ created: 0, skippedDup: 4, refused: [] });
+    expect(third).toMatchObject({ created: 0, refused: [] });
+    expect(third.skipped).toHaveLength(4);
   }, 30_000);
 
   it("saves two files that create the same clients in opposite order", async () => {

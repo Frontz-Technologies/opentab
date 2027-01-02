@@ -106,6 +106,8 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     notes: ["notes", "memo", "description"],
   },
   rowSchema: expenseRowSchema,
+  // Without the supplier's number, two coffees of one day are two purchases.
+  repeatsAreSeparate: (row) => !row.supplierInvoiceNumber,
   idempotencyKeyParts: (row, orgId) => {
     // Two suppliers of one name are told apart by their tax IDs, however written.
     const taxId =

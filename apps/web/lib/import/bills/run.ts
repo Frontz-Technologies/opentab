@@ -15,7 +15,9 @@ import type {
   RefusedRow,
   RowResult,
   RunCounts,
+  SkippedRow,
 } from "../core/types";
+import { skippedRow } from "../core/types";
 import { loadContactIndex, noteSeveralTaxIds } from "../sales/contacts";
 import type { SupplierName } from "./supplier";
 import { BillRefused, writeBill, type BillRow } from "./write";
@@ -54,7 +56,7 @@ export async function importBills(
   const { orgId } = input;
   const refused: RefusedRow[] = [];
   let created = 0;
-  let skippedDup = 0;
+  const skipped: SkippedRow[] = [];
   const index = await work((db) => loadContactIndex(db, orgId));
   noteSeveralTaxIds(index, input.suppliers);
   for (const row of input.rows) {
@@ -74,14 +76,14 @@ export async function importBills(
       const cells = input.fileRows[rowNumber - 2] ?? {};
       refused.push({ row: rowNumber, cells, messages: [done.message] });
     } else if (done.value === "created") created += 1;
-    else skippedDup += 1;
+    else skipped.push(skippedRow(rowNumber));
   }
   refused.sort((a, b) => a.row - b.row);
   log.info("import bills finished", {
     orgId,
     created,
-    skippedDup,
+    skipped: skipped.length,
     failed: refused.length,
   });
-  return { created, skippedDup, refused };
+  return { created, skipped, refused };
 }

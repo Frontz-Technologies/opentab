@@ -1,6 +1,11 @@
 /** What the browser takes from the import: no database and no server module. */
 export { mappedCells } from "./core/cell-text";
-export { buildErrorCsv, type ImportTranslator } from "./core/error-csv";
+export {
+  buildErrorCsv,
+  wordImportMessage,
+  type ImportTranslator,
+} from "./core/error-csv";
+export type { ImportMessage } from "./core/types";
 export {
   buildSamplesByHeader,
   MAX_HEADERS,

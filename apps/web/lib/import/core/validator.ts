@@ -116,6 +116,8 @@ export function validateRows<T extends Record<string, unknown>>(
 ): RowResult<T>[] {
   const results: RowResult<T>[] = [];
   let rowNumber = 2; // header is line 1
+  // Over the whole file, so a batch or a second pass gives the same keys.
+  const repeats = new Map<string, number>();
   for (const raw of rows) {
     const projected = mappedCells(raw, mapping);
     const amountErrors = readAmounts(projected, descriptor, numberFormat);
@@ -139,9 +141,15 @@ export function validateRows<T extends Record<string, unknown>>(
       results.push({ kind: "blocked", rowNumber, raw, messages });
     } else {
       const data = parsed.data;
-      const idempotencyKey = computeIdempotencyKey(
-        descriptor.idempotencyKeyParts(data, orgId),
-      );
+      const parts = descriptor.idempotencyKeyParts(data, orgId);
+      let idempotencyKey = computeIdempotencyKey(parts);
+      if (descriptor.repeatsAreSeparate?.(data)) {
+        const nth = (repeats.get(idempotencyKey) ?? 0) + 1;
+        repeats.set(idempotencyKey, nth);
+        // Tagged, because the last part of a key may be a tax ID.
+        if (nth > 1)
+          idempotencyKey = computeIdempotencyKey([...parts, `nth:${nth}`]);
+      }
       results.push({ kind: "ok", rowNumber, data, idempotencyKey });
     }
     rowNumber++;

@@ -4,7 +4,13 @@ import {
   writeImportDocument,
   type OrgWork,
 } from "../core/document-run";
-import type { RefusedRow, RowResult, RunCounts } from "../core/types";
+import type {
+  RefusedRow,
+  RowResult,
+  RunCounts,
+  SkippedRow,
+} from "../core/types";
+import { skippedRow } from "../core/types";
 import {
   indexContact,
   loadContactIndex,
@@ -156,8 +162,8 @@ export async function importSales(
   }));
   noteSeveralTaxIds(index, plan.clients);
   const groups = groupSaleRows(keptRows(input.rows), numberFieldOf(kind));
-  let created = 0,
-    skippedDup = 0;
+  let created = 0;
+  const skipped: SkippedRow[] = [];
   const existingDraftRows: number[] = [];
   for (const group of groups) {
     const key = plan.keys.get(group.rowNumbers[0]);
@@ -174,7 +180,8 @@ export async function importSales(
     );
     if (outcome === "created") created += 1;
     else if (outcome === "exists") {
-      skippedDup += 1;
+      // One entry per document, at its first row.
+      skipped.push(skippedRow(group.rowNumbers[0]));
       if (group.number === null) existingDraftRows.push(...group.rowNumbers);
     }
   }
@@ -184,8 +191,8 @@ export async function importSales(
     orgId,
     kind,
     created,
-    skippedDup,
+    skipped: skipped.length,
     failed: refused.length,
   });
-  return { created, skippedDup, refused, existingDraftRows };
+  return { created, skipped, refused, existingDraftRows };
 }

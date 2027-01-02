@@ -298,7 +298,7 @@ describe("an import of invoices and credit notes", () => {
     const second = await commit("invoices", data);
     expect(second).toMatchObject({
       created: 0,
-      skippedDup: 2,
+      skipped: [{ row: 2 }, { row: 3 }],
       failed: 0,
     });
     expect(second.existingDraftRows).toEqual([2, 3]);
@@ -309,7 +309,10 @@ describe("an import of invoices and credit notes", () => {
     const first = await commit("invoices", data);
     expect(first).toMatchObject({ created: 2, failed: 0 });
     const second = await commit("invoices", data);
-    expect(second).toMatchObject({ created: 0, skippedDup: 2, failed: 0 });
+    expect(second).toMatchObject({
+      created: 0,
+      skipped: [{ row: 2 }, { row: 3 }],
+    });
   });
 
   it("a credit note of 150.00 on an invoice of 124.00 links 124.00, a second one none", async () => {
