@@ -22,7 +22,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/node_modules/.cache/eslint
-          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-${{ github.sha }}
+          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**', 'packages/eslint.vitest.mjs') }}-main-${{ github.sha }}
           restore-keys: |
-            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**', 'packages/eslint.vitest.mjs') }}-main-
       - run: pnpm lint

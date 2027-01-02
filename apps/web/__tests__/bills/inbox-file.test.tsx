@@ -46,7 +46,11 @@ describe("the file beside the form", () => {
     open("scan.pdf", "application/pdf");
 
     expect(screen.getByRole("button", { name: show })).toBeTruthy();
-    expect(screen.getByRole("link", { name: en.expenses.inbox.openFile }));
+    expect(
+      screen
+        .getByRole("link", { name: en.expenses.inbox.openFile })
+        .getAttribute("href"),
+    ).toBe("/f");
     expect(screen.queryByTitle("scan.pdf")).toBeNull();
     expect(fetched).not.toHaveBeenCalled();
   });

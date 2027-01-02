@@ -115,7 +115,7 @@ function showPaid() {
   press(paid.preview);
 }
 
-const says = async (text: string) =>
+const expectSays = async (text: string) =>
   expect((await screen.findByRole("status")).textContent).toBe(text);
 
 describe("MarkPaidPanel", () => {
@@ -125,7 +125,7 @@ describe("MarkPaidPanel", () => {
   ])("words the reason %s", async (reason, text) => {
     m.preview.mockResolvedValue(refused(reason));
     showPaid();
-    await says(text);
+    await expectSays(text);
   });
 
   it.each([
@@ -147,7 +147,7 @@ describe("MarkPaidPanel", () => {
   ])("says something for %s", async (_name, answer, text) => {
     m.preview.mockImplementation(answer);
     showPaid();
-    await says(text);
+    await expectSays(text);
   });
 
   it.each([
@@ -160,6 +160,6 @@ describe("MarkPaidPanel", () => {
     showPaid();
     await pressWhenReady(/^Mark /);
     await pressWhenReady(paid.confirmAction);
-    await says(text);
+    await expectSays(text);
   });
 });

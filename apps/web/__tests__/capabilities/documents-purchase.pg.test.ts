@@ -129,7 +129,7 @@ const livePayments = async (billId: string) =>
     .filter((p) => !p.voidedAt);
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 describe.skipIf(!enabled)("bill capabilities on several connections", () => {

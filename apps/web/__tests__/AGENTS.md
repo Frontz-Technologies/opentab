@@ -9,6 +9,7 @@ Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `*.test.t
 - Constructor mocks use `function`, not an arrow: Vitest 5 fails on `new` with an arrow.
 - Coverage thresholds only go up.
 - A test that reads repository files, scans the source or runs a script is named `*.repo.test.ts`; a test that needs a text or JSON file imports it instead of reading it. `repo-test-names.repo.test.ts` checks this.
+- ESLint rejects a test that cannot fail (`packages/eslint.vitest.mjs`): no assertion (helpers named `expect<Name>` count, so does `expect.unreachable`), a floating `expect(...).rejects`, an `expect` that only runs in an `if` or `catch` the test has no other assertion for, `expect(x).toBe(x)`, `.only`, a duplicate title. A guard that must fail the run calls `expect.unreachable(message)`.
 - Assistant-eval goldens: work each number by hand, never paste output. Rules in `assistant-eval/README.md`.
 
 ## Timing and isolation

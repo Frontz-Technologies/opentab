@@ -34,7 +34,7 @@ type Parser = {
 };
 
 /** Asserts the refusal, and the reason word or the field when the case names one. */
-function refused(schema: Parser, c: Case) {
+function expectRefused(schema: Parser, c: Case) {
   const result = schema.safeParse(c.input);
   expect(result.success).toBe(false);
   const issues = result.error?.issues ?? [];
@@ -43,7 +43,7 @@ function refused(schema: Parser, c: Case) {
   if (c.path) expect(issues.map((i) => i.path.join("."))).toContain(c.path);
 }
 
-const accept = (schema: Parser, input: unknown) =>
+const expectAccepted = (schema: Parser, input: unknown) =>
   expect(schema.safeParse(input).success).toBe(true);
 
 describe("create invoice input", () => {
@@ -83,7 +83,7 @@ describe("create invoice input", () => {
         ],
       }),
     ],
-  ])("accepts %s", (_label, input) => accept(schema, input));
+  ])("accepts %s", (_label, input) => expectAccepted(schema, input));
 
   it("turns blank text into null", () => {
     const r = schema.safeParse({ ...base, notes: "  " });
@@ -157,7 +157,7 @@ describe("create invoice input", () => {
       label: "a boolean sent as text",
       input: { ...base, pricesIncludeTax: "false" },
     },
-  ])("refuses $label", (c) => refused(schema, c));
+  ])("refuses $label", (c) => expectRefused(schema, c));
 });
 
 describe("the amounts a stored row sends back", () => {
@@ -173,14 +173,14 @@ describe("the amounts a stored row sends back", () => {
   it.each(["amount", "baseAmount", "netAmount"])(
     "takes %s as a plain signed decimal only",
     (field) => {
-      refused(schema, {
+      expectRefused(schema, {
         label: field,
         input: sent(field, "1e3"),
         message: "number_invalid",
         path: path(field),
       });
       for (const value of ["24.00", "-5.00", "0", "1234567890123.4567"]) {
-        accept(schema, sent(field, value));
+        expectAccepted(schema, sent(field, value));
       }
     },
   );
@@ -195,7 +195,7 @@ describe("create input by kind", () => {
     ["proforma", { ...base, validUntil: "2026-04-01" }],
     ["debit_note", { ...base, dueDate: "2026-03-20" }],
   ])("accepts a %s", (kind, input) =>
-    accept(createDocumentSchema(kind), input),
+    expectAccepted(createDocumentSchema(kind), input),
   );
 
   it.each<[Kind, Case]>([
@@ -237,7 +237,9 @@ describe("create input by kind", () => {
       "proforma",
       { label: "a due date", input: { ...base, dueDate: "2026-04-01" } },
     ],
-  ])("%s refuses %#", (kind, c) => refused(createDocumentSchema(kind), c));
+  ])("%s refuses %#", (kind, c) =>
+    expectRefused(createDocumentSchema(kind), c),
+  );
 });
 
 describe("update input", () => {
@@ -246,7 +248,7 @@ describe("update input", () => {
     [{ id: UUID, notes: "x" }],
     [{ id: UUID, lines: [] }],
     [{ id: UUID, dueDate: null }],
-  ])("accepts %j", (input) => accept(schema, input));
+  ])("accepts %j", (input) => expectAccepted(schema, input));
 
   it("turns blank text into null", () => {
     const r = schema.safeParse({ id: UUID, notes: "" });
@@ -266,13 +268,16 @@ describe("update input", () => {
     },
     { label: "a number", input: { id: UUID, number: "A1" } },
     { label: "a series", input: { id: UUID, seriesId: UUID } },
-  ])("refuses $label", (c) => refused(schema, c));
+  ])("refuses $label", (c) => expectRefused(schema, c));
 });
 
 describe("update currency", () => {
   it("accepts a new currency with or without a rate (the capability looks it up)", () => {
-    accept(updateDocumentSchema("invoice"), { id: UUID, currencyCode: "USD" });
-    accept(updateDocumentSchema("invoice"), {
+    expectAccepted(updateDocumentSchema("invoice"), {
+      id: UUID,
+      currencyCode: "USD",
+    });
+    expectAccepted(updateDocumentSchema("invoice"), {
       id: UUID,
       currencyCode: "USD",
       exchangeRate: "1.08",
@@ -306,7 +311,7 @@ describe("what an update leaves as it is", () => {
     expect(
       blank.success && blank.data.lines?.map((l) => l.description),
     ).toEqual(["   ", null]);
-    refused(schema, {
+    expectRefused(schema, {
       label: "50,001 characters",
       input: { id: UUID, notes: "n".repeat(50_001) },
       path: "notes",
@@ -314,7 +319,7 @@ describe("what an update leaves as it is", () => {
   });
   it("a sale takes no number on update, a quote and a credit note keep theirs", () => {
     for (const kind of ["invoice", "credit_note", "quote"] as const) {
-      refused(updateDocumentSchema(kind), {
+      expectRefused(updateDocumentSchema(kind), {
         label: kind,
         input: { id: UUID, number: "A1" },
       });

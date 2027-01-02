@@ -86,12 +86,14 @@ afterAll(async () => {
 describe("AC-1 payment and allocation", () => {
   it("accepts a payment and an allocation", async () => {
     const payment = await insert("payment", paymentRow({ means_code: "58" }));
-    await insert("payment_allocation", {
-      org_id: orgId,
-      payment_id: payment,
-      document_id: documentId,
-      amount: 10,
-    });
+    await expect(
+      insert("payment_allocation", {
+        org_id: orgId,
+        payment_id: payment,
+        document_id: documentId,
+        amount: 10,
+      }),
+    ).resolves.toEqual(expect.any(String));
   });
 
   it.each([
@@ -118,8 +120,11 @@ describe("AC-1 payment and allocation", () => {
   });
 
   it("accepts both directions", async () => {
-    await insert("payment", paymentRow({ direction: "in" }));
-    await insert("payment", paymentRow({ direction: "out" }));
+    for (const direction of ["in", "out"]) {
+      await expect(
+        insert("payment", paymentRow({ direction })),
+      ).resolves.toEqual(expect.any(String));
+    }
   });
 
   it("rejects an allocation of NaN", async () => {
@@ -276,12 +281,14 @@ describe("AC-3 file and attachment", () => {
   it("accepts a file and an attachment of each provenance", async () => {
     for (const provenance of ["manual", "original", "fetched"]) {
       const file = await insert("file", fileRow());
-      await insert("document_attachment", {
-        org_id: orgId,
-        document_id: documentId,
-        file_id: file,
-        provenance,
-      });
+      await expect(
+        insert("document_attachment", {
+          org_id: orgId,
+          document_id: documentId,
+          file_id: file,
+          provenance,
+        }),
+      ).resolves.toEqual(expect.any(String));
     }
   });
 
@@ -371,12 +378,14 @@ describe("AC-4 contact identifier", () => {
           sql`insert into contact (org_id, display_name) values (${orgId}, 'I') returning id`,
         )
       ).rows[0].id as string;
-      await insert("contact_identifier", {
-        org_id: orgId,
-        contact_id: contact,
-        scheme,
-        value: "123",
-      });
+      await expect(
+        insert("contact_identifier", {
+          org_id: orgId,
+          contact_id: contact,
+          scheme,
+          value: "123",
+        }),
+      ).resolves.toEqual(expect.any(String));
     },
   );
 

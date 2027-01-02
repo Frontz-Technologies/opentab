@@ -21,9 +21,7 @@ describe("VAT_EXEMPTIONS list", () => {
 
   it("keeps every code within 30 characters", () => {
     for (const exemption of VAT_EXEMPTIONS) {
-      if (exemption.code != null) {
-        expect(exemption.code.length).toBeLessThanOrEqual(30);
-      }
+      expect((exemption.code ?? "").length).toBeLessThanOrEqual(30);
     }
   });
 });

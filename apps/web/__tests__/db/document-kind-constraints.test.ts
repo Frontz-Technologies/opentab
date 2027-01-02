@@ -94,7 +94,9 @@ afterAll(async () => {
 
 describe("document kind constraints", () => {
   it.each(KINDS)("accepts one valid %s", async (kind) => {
-    await insert("document", validDocument(kind));
+    await expect(
+      insert("document", validDocument(kind)),
+    ).resolves.toBeUndefined();
   });
 
   it.each(KINDS)("%s: statuses match lib/books", async (kind) => {
@@ -201,19 +203,23 @@ describe("document kind constraints", () => {
   });
 
   it("allows a contact-less external sale and a categorised bill", async () => {
-    await insert(
-      "document",
-      validDocument("invoice", {
-        issuer: "external",
-        origin: "mailbox",
-        contact_id: null,
-        number: "EXT-1",
-      }),
-    );
-    await insert(
-      "document",
-      validDocument("bill", { category_id: categoryId, number: "B-9" }),
-    );
+    await expect(
+      insert(
+        "document",
+        validDocument("invoice", {
+          issuer: "external",
+          origin: "mailbox",
+          contact_id: null,
+          number: "EXT-1",
+        }),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      insert(
+        "document",
+        validDocument("bill", { category_id: categoryId, number: "B-9" }),
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("rejects a series on an external document", async () => {

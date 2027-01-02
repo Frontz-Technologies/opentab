@@ -110,7 +110,7 @@ describe("version", () => {
 });
 
 describe("every write moves updatedAt forward", () => {
-  const moved = async (id: string, ahead: Date) =>
+  const expectMoved = async (id: string, ahead: Date) =>
     expect((await rowOf(id)).updatedAt.getTime()).toBeGreaterThan(
       ahead.getTime(),
     );
@@ -119,20 +119,20 @@ describe("every write moves updatedAt forward", () => {
     const { id } = await newDoc();
     let ahead = await pushAhead(id);
     await update(id, { changes: { notes: "n" } });
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await update(id, { content: content("50.00") });
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await asApp(db, org, (tx) =>
       softDeleteDocument(tx, { orgId: org, documentId: id }),
     );
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await asApp(db, org, (tx) =>
       restoreDocument(tx, { orgId: org, documentId: id }),
     );
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await asApp(db, org, (tx) =>
       applyTransition(tx, {
@@ -142,7 +142,7 @@ describe("every write moves updatedAt forward", () => {
         now: new Date("2026-02-10T00:00:00Z"),
       }),
     );
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await asApp(db, org, (tx) =>
       applyTransition(tx, {
@@ -152,7 +152,7 @@ describe("every write moves updatedAt forward", () => {
         now: new Date("2026-02-10T00:00:00Z"),
       }),
     );
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
   });
 
   it("a payment and its void", async () => {
@@ -171,10 +171,10 @@ describe("every write moves updatedAt forward", () => {
         allocations: [{ documentId: id, amount: "10.00" }],
       }),
     );
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
     ahead = await pushAhead(id);
     await asApp(db, org, (tx) => voidPayment(tx, { orgId: org, paymentId }));
-    await moved(id, ahead);
+    await expectMoved(id, ahead);
   });
 });
 

@@ -27,7 +27,7 @@ import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 const enabled = process.env.TENANCY_PG === "1";
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 const db = appDb as unknown as TestDatabase;

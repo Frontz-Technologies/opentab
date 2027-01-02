@@ -75,7 +75,8 @@ describe("assertCountryProvider", () => {
   });
 
   it("reports a provider without a code", () => {
-    const { code: _code, ...rest } = base;
+    const rest: Partial<CountryProvider> = { ...base };
+    delete rest.code;
     expect(() =>
       assertCountryProvider(rest as unknown as CountryProvider),
     ).toThrow(/\(no code\)/);

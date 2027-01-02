@@ -29,7 +29,7 @@ const enabled = process.env.TENANCY_PG === "1";
 
 // In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 // RACE-6 turns the organisation's turn off, so the unique index and the row
@@ -969,9 +969,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       storeAndAttach(orgId, rowId, Buffer.from("race"));
     const existingTargets = async (orgId: string) => {
       const ids = new Set((await liveOf(orgId)).map((e) => e.id));
-      for (const row of await rowsOf(orgId)) {
-        if (row.documentId) expect(ids).toContain(row.documentId);
-      }
+      const targets = (await rowsOf(orgId)).flatMap((r) => r.documentId ?? []);
+      expect([...ids]).toEqual(expect.arrayContaining(targets));
     };
     /**
      * "Use myDATA values" as the dialog sends it, for the amounts the expense
