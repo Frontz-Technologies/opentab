@@ -35,10 +35,6 @@ const { getSessionMock } = vi.hoisted(() => ({ getSessionMock: vi.fn() }));
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 // inOrg opens its transaction on the app pool; the test db stands in for it.
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
@@ -53,6 +49,7 @@ import { seedBill } from "./helpers/purchase-view";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { emptyCounts } = await import(`${mydata}/counts`);
 const { previewMarkPaid, confirmMarkPaid } = await import(
   `${mydata}/mark-paid`
@@ -156,6 +153,7 @@ const syncCtx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(ORG),
   counts: emptyCounts(),
 });
 const syncedDoc = async () => {

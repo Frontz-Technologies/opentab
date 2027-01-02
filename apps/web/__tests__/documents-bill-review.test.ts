@@ -19,7 +19,6 @@ import {
 } from "@opentab/db/schema";
 import { createDocument as rawDocument } from "./books/writer-fixtures";
 import { seedOrg, seedFile } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
 const { dbHolder, onMatching } = vi.hoisted(() => ({
@@ -51,7 +50,6 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...real,
-    withOrgLock: serialReentrantLock(),
     takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
       await turn.wait?.();
       return real.takeOrgTurn(...args);
@@ -78,14 +76,10 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
 import type { Db } from "@opentab/db";
 import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  ingestSourceRecord,
-  type AfterLink,
-  type SourceRecordInput,
-} from "@/lib/inbox";
+import { type AfterLink, type SourceRecordInput } from "@/lib/inbox";
+import { ingestSourceRecord, refreshStoredRow } from "./helpers/ingest";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
-import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
@@ -526,7 +520,7 @@ describe("a copy of a merged bill", () => {
       { afterLink: fill },
     );
 
-    expect(out).toMatchObject({ kind: "linked", expenseId: older.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: older.id });
     expect(await billsOf(org)).toHaveLength(2);
     expect((await rowsOf(org)).every((r) => r.documentId === older.id)).toBe(
       true,

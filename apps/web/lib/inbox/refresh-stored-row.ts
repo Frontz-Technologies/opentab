@@ -10,13 +10,15 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import { inOrg } from "@/lib/tenancy";
+import { lockDocument } from "@/lib/books";
+import type { Db } from "@opentab/db";
 import { sameMoney } from "./draft-expense";
-import { settleStoredRow, type IngestOptions } from "./ingest";
+import type { IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
-import { withOrgLock } from "./lock";
+import { takeOrgTurn } from "./lock";
 import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
-import { followOnBill } from "./refresh-bill";
+import { followOnDocument } from "./refresh-bill";
+import { isAheadOf } from "./card-figures";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
@@ -35,7 +37,7 @@ const SYNC_FLAG_KINDS = [
   DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
 ];
 
-type RefreshRecord = Pick<
+export type RefreshRecord = Pick<
   SourceRecordInput,
   | "source"
   | "amount"
@@ -127,21 +129,16 @@ function newPayload(row: InboxItem, record: RefreshRecord) {
 
 /**
  * Returns what a new read changes on a stored row, or null when nothing. settle
- * is true when a column a card asks about changed on an unlinked row.
+ * is true when a fact it states changed on an unlinked row.
  */
 function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   const unlinked = isUnlinked(row);
   const amountChanged = !sameMoney(row.amount, record.amount);
   const reason = record.reviewReason ?? null;
   const stated = statedColumns(row, record, orgCountry);
-  // A card about the old number, day, currency or kind says nothing now.
-  const restated = (
-    ["documentNumber", "issueDate", "currency", "kind"] as const
-  ).some((column) => column in stated && row[column] !== stated[column]);
-  const settle =
-    unlinked && (amountChanged || row.reviewReason !== reason || restated);
   const sourceChanged = sourceDiffers(row, record, stated);
   const reasonChanged = row.reviewReason !== reason;
+  const settle = unlinked && (amountChanged || reasonChanged || sourceChanged);
   const payload = newPayload(row, record);
   if (!amountChanged && !sourceChanged && !reasonChanged && !payload) {
     return null;
@@ -162,14 +159,29 @@ function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   };
 }
 
-/** The bill of a linked row, locked before the row as every writer of the pair does. */
-async function lockBillOfRow(tx: Tx, orgId: string, id: string) {
+/** Whether a read has an unlinked row settled again: a stated fact changed, or it is no longer match-only. */
+export function settlesAgain(
+  row: InboxItem,
+  record: RefreshRecord,
+  orgCountry: string,
+  manualOnly: boolean | undefined,
+) {
+  const released = isUnlinked(row) && row.manualOnly && manualOnly === false;
+  return !!changesOf(row, record, orgCountry)?.settle || released;
+}
+
+/** The live document of a linked row, locked before the row as every writer of the pair does. */
+async function lockDocumentOfRow(tx: Tx, orgId: string, id: string) {
   const [peek] = await tx
     .select({ documentId: inboxItems.documentId })
     .from(inboxItems)
     .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id)));
   if (!peek?.documentId) return null;
-  return lockBill(tx, orgId, peek.documentId);
+  const bill = await lockBill(tx, orgId, peek.documentId);
+  if (bill) return bill;
+  // `lockBill` answers only a live bill: this is a sale, or nothing live.
+  const doc = await lockDocument(tx, orgId, peek.documentId);
+  return doc.deletedAt || doc.status === "void" ? null : doc;
 }
 
 /** Deletes the open cards of an earlier reading, not closes them: a closed card would stop a new one. */
@@ -185,66 +197,99 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
       ),
     );
 
-/**
- * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
- * row always stores the new figures and payload and keeps its link. An unlinked
- * row whose amount, review reason, number, day, currency or kind changed loses
- * its open cards and is settled again. A linked bill is never changed silently
- * (followOnBill). Returns what came of it, or null. The caller holds the org's
- * lock; never touches an expense.
- */
-export async function refreshStoredRowLocked(
+export type Correction =
+  | { kind: "unchanged" | "updated" }
+  /** The row is unlinked and changed: the caller settles it in the same write. */
+  | { kind: "settle" }
+  | Extract<IngestOutcome, { kind: "flagged" }>;
+
+const countryOf = async (db: Db, orgId: string) => {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
+  return org.countryCode;
+};
+
+/** The card for a read that could not be stored; the row stays as it was. */
+export async function askUnstored(
+  db: Db,
   orgId: string,
   id: string,
   record: RefreshRecord,
-  options: IngestOptions = {},
-): Promise<IngestOutcome | null> {
-  if (!MYDATA_SOURCES.includes(record.source)) return null;
+): Promise<void> {
+  await takeOrgTurn(db, orgId);
+  const document = await lockDocumentOfRow(db, orgId, id);
   const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
-  const done = await inOrg({ orgId }, async (tx) => {
-    const bill = await lockBillOfRow(tx, orgId, id);
-    const [row] = await tx.select().from(inboxItems).where(own).for("update");
-    if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return null;
-    const [org] = await tx
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    if (!org) throw new Error("Organisation not found");
-    const changes = changesOf(row, record, org.countryCode);
-    if (!changes) return null;
-    const [updated] = await tx
-      .update(inboxItems)
-      .set({ ...changes.set, updatedAt: new Date() })
-      .where(own)
-      .returning();
-    if (changes.settle) {
-      await dropSyncCards(tx, orgId, id);
-      return { resettle: updated };
-    }
-    if (!bill) return null;
-    const flagId = await followOnBill(
-      tx,
-      orgId,
-      bill,
-      row,
-      updated,
-      options.afterLink,
+  const [row] = await db.select().from(inboxItems).where(own);
+  if (!document || !row) return;
+  const changes = changesOf(row, record, await countryOf(db, orgId));
+  if (!changes) return;
+  const next = { ...row, ...changes.set } as InboxItem;
+  const cards = await db
+    .select({ detail: documentFlags.detailJson })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+      ),
     );
-    return flagId ? { flagId } : null;
+  // A card with these figures was raised, and maybe answered: every try fails.
+  const asked = cards.some(({ detail }) => {
+    return !isAheadOf(detail, next, document);
   });
-  if (!done) return null;
-  if (done.resettle) return settleStoredRow(orgId, done.resettle, options);
-  return { kind: "flagged", inboxItemId: id, flagIds: [done.flagId!] };
+  if (asked) return;
+  await followOnDocument(db, orgId, document, row, next, undefined);
 }
 
-/** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */
-export function refreshStoredRow(
+/** Stores a re-read myDATA record on its row and asks about what it changed. */
+export async function correctInTurn(
+  db: Db,
   orgId: string,
   id: string,
   record: RefreshRecord,
-  options: IngestOptions = {},
-): Promise<IngestOutcome | null> {
-  return withOrgLock(orgId, () =>
-    refreshStoredRowLocked(orgId, id, record, options),
+  manualOnly: boolean | undefined,
+  optionsFor: (row: InboxItem) => IngestOptions,
+): Promise<Correction> {
+  const unchanged = { kind: "unchanged" } as const;
+  if (!MYDATA_SOURCES.includes(record.source)) return unchanged;
+  const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
+  await takeOrgTurn(db, orgId);
+  const document = await lockDocumentOfRow(db, orgId, id);
+  const [row] = await db.select().from(inboxItems).where(own).for("update");
+  if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return unchanged;
+  const orgCountry = await countryOf(db, orgId);
+  const matchOnly = manualOnly ?? row.manualOnly;
+  const changes = changesOf(row, record, orgCountry);
+  if (!changes && matchOnly === row.manualOnly) return unchanged;
+  const again = settlesAgain(row, record, orgCountry, manualOnly);
+  const [updated] = await db
+    .update(inboxItems)
+    .set({
+      ...changes?.set,
+      manualOnly: matchOnly,
+      ...(again && { toBeSettled: true, buildFailure: null }),
+      updatedAt: new Date(),
+    })
+    .where(own)
+    .returning();
+  if (again) {
+    await dropSyncCards(db, orgId, id);
+    return { kind: "settle" };
+  }
+  if (!changes || !document) return { kind: "updated" };
+  const flagId = await followOnDocument(
+    db,
+    orgId,
+    document,
+    row,
+    updated,
+    optionsFor(updated).afterLink,
   );
+  return flagId
+    ? { kind: "flagged", inboxItemId: id, flagIds: [flagId] }
+    : { kind: "updated" };
 }

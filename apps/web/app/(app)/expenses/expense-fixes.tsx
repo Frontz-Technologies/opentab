@@ -55,7 +55,7 @@ export function ExpenseFixes({
         <RowExtras
           key={kind}
           kind={ROW_KIND[kind]}
-          expenseId={expenseId}
+          documentId={expenseId}
           documentKind={documentKind}
           categories={categories}
         />

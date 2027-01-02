@@ -15,7 +15,7 @@ const match: BillMatch = {
   items: [
     {
       id: "e1",
-      type: "expense",
+      type: "purchase",
       number: "TPY12",
       day: "2026-03-10",
       amount: "124.00",

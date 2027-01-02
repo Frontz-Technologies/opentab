@@ -1,11 +1,9 @@
-import { and, eq } from "drizzle-orm";
-import { expenseCategories } from "@opentab/db/schema";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { getAiSettingsSecret, isReceiptExtractionEnabled } from "@/lib/ai";
 import { createLogger } from "@/lib/logging";
-import type { Db } from "@opentab/db";
 import type { FileScope } from "@/lib/files";
 import { extractReceiptData, type ExtractedExpenseData } from "./ai-extraction";
+import { listExpenseCategories } from "./categories";
 import { matchSupplier } from "./supplier-matching";
 
 const log = createLogger("read-receipt");
@@ -36,21 +34,6 @@ export interface ReceiptRead {
 
 const NOTHING: ReceiptRead = { extractedData: null, supplierMatch: null };
 
-const activeCategoriesOf = (db: Db, orgId: string) =>
-  db
-    .select({
-      id: expenseCategories.id,
-      code: expenseCategories.code,
-      name: expenseCategories.name,
-    })
-    .from(expenseCategories)
-    .where(
-      and(
-        eq(expenseCategories.orgId, orgId),
-        eq(expenseCategories.active, true),
-      ),
-    );
-
 function toRead(
   raw: NonNullable<Awaited<ReturnType<typeof extractReceiptData>>>,
   categories: { id: string; code: string }[],
@@ -71,9 +54,8 @@ function toRead(
 }
 
 /**
- * Reads a stored receipt, when the organisation has reading switched on. A
- * limit or a missing setting is told to the form, not thrown: the file is kept
- * and the person types the rest.
+ * Reads a stored receipt, when the organisation has reading switched on. A limit or a missing
+ * setting is told to the form, not thrown: the file is kept and the person types the rest.
  */
 export async function readReceipt(
   scope: FileScope,
@@ -86,7 +68,9 @@ export async function readReceipt(
     log.warn("ai extraction enabled but no API key configured", { orgId });
     return NOTHING;
   }
-  const categories = await scope((db) => activeCategoriesOf(db, orgId));
+  const categories = await scope((db) =>
+    listExpenseCategories(db, orgId, { activeOnly: true }),
+  );
   const timer = log.time("ai-extraction");
   let raw: Awaited<ReturnType<typeof extractReceiptData>>;
   try {

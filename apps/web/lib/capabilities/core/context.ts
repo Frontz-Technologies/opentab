@@ -52,14 +52,9 @@ export type ExecutionContext = {
 export type HandlerContext = ExecutionContext & {
   dryRun: boolean;
   /**
-   * Runs after commit, in order; not on a dry run. A hook runs with no open
-   * transaction, so it may call out (mail, queue). Its database work goes
-   * through the bound `inOrg`, which opens a tenant transaction for that
-   * organisation and nothing else.
-   *
-   * A hook's failure is the call's answer: its CapabilityError, or else
-   * `unavailable`. Pass `optional` when the person loses nothing by it; the
-   * failure is then logged only.
+   * Runs after commit with no open transaction, never on a dry run; database
+   * work goes through the bound `inOrg`. A failure is the answer of the call;
+   * with `optional` it is only logged.
    */
   afterCommit(
     fn: (scope: HookScope) => unknown,

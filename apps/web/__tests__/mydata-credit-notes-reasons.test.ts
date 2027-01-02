@@ -33,10 +33,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;
@@ -71,7 +67,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { describeExceptions, listExceptions } =
   await import("./helpers/inbox-readers");
@@ -141,7 +137,7 @@ describe("AC-8: a parked credit note names the real reason", () => {
 
   it("a credit no build was ever tried for says why too", async () => {
     const { toSourceRecord } = await import(`${base}/mapper`);
-    const { ingestSourceRecord } = await import("@/lib/inbox");
+    const { ingestSourceRecord } = await import("./helpers/ingest");
     const record = toSourceRecord(credit(1, { net: "700.00" }), "received");
     await ingestSourceRecord(orgId, record, { manualOnly: true });
 

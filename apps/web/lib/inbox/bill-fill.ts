@@ -131,9 +131,9 @@ export async function fillBillVat(
  */
 export async function tryFillBillVat(
   ...args: Parameters<typeof fillBillVat>
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await fillBillVat(...args);
+    return await fillBillVat(...args);
   } catch (err) {
     if (
       !(err instanceof PeriodClosedError) &&
@@ -141,5 +141,6 @@ export async function tryFillBillVat(
     ) {
       throw err;
     }
+    return false;
   }
 }

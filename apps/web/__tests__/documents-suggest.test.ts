@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -22,7 +23,6 @@ import {
   storedRow,
   seedFile,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -56,17 +56,12 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
 import { editedByPerson, purchasesOf, seedBill } from "./helpers/purchase-view";
 import { attachFile, voidBill } from "@/lib/books";
 import { lockingSource, raiseAmountMismatch } from "@/lib/inbox";
 import { listExceptions, describeExceptions } from "./helpers/inbox-readers";
 import { openFlagId } from "@/lib/inbox/open-flag";
-import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { resolveFlag, createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("suggested_match card", () => {
@@ -125,7 +120,7 @@ describe("suggested_match card", () => {
         },
       );
     }
-    return settlePurchase(org, row, {
+    return settleRow(org, row, {
       prepare: async () => ({
         ...(await readFor(dbHolder.current, org, "90.00", "0.00", {
           number: "",
@@ -158,7 +153,7 @@ describe("suggested_match card", () => {
     const out = await settle(org, row);
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
     const [flag] = await flagsOf(org);
-    const draft = await billOf(org, out.expenseId);
+    const draft = await billOf(org, out.documentId);
     return { older: o, draft, row, flag };
   }
 
@@ -228,7 +223,7 @@ describe("suggested_match card", () => {
     const { row, draft } = await seedSuggestion(org);
     const again = await arriving(org, { sourceUid: row.sourceUid });
     const out = await settle(org, again);
-    expect(out).toMatchObject({ kind: "linked", expenseId: draft.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: draft.id });
     expect(await billsOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
   });

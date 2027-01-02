@@ -15,6 +15,7 @@ import {
 } from "@opentab/country-kit";
 import { sentNumber } from "./sent-number";
 import { escapeHtml } from "@/lib/escape-html";
+import { generateMyDataQR } from "./qr";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
@@ -59,6 +60,7 @@ export { rescanHistory } from "./inbound/start-date";
 export { getSyncStatus, isSyncRunning } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
 export { fillMissingVat } from "./inbound/fill-vat";
+export { mydataReader } from "./inbound/record-dispatch";
 export { prepareReceivedFromRow } from "./inbound/received-builder";
 export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
 
@@ -664,7 +666,6 @@ export const MydataIntegration: Integration = {
       );
     }
     if (qrUrl) {
-      const { generateMyDataQR } = await import("./qr");
       const dataUrl = await generateMyDataQR(qrUrl);
       parts.push(
         `<div class="mydata-footer" style="margin-top:30px;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;">

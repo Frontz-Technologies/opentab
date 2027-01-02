@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-// Must match the share limits in lib/accountant-package/share-manage.ts (a test
-// compares them). Not imported: that module pulls in the entities index, and
-// the cycle would leave these constants undefined.
+// Must match the limits in accountant-package/share-manage.ts (tested). Not
+// imported: the cycle leaves them undefined.
 const EXPIRY_DAYS = [1, 7, 14, 30] as const;
 const MIN_DOWNLOADS = 1;
 const MAX_DOWNLOADS = 20;

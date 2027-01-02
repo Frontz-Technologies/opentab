@@ -87,7 +87,7 @@ const currencyAgrees = (ctx: Ctx, c: Candidate) =>
 
 const vatAgrees = (ctx: Ctx, c: Candidate) =>
   c.identity.bookedVat === null ||
-  (c.target.type === "expense" && !!ctx.fillable?.has(c.target.id)) ||
+  (c.target.type === "purchase" && !!ctx.fillable?.has(c.target.id)) ||
   bookedVatAgrees(
     { bookedVat: ctx.id.bookedVat },
     { taxAmount: c.identity.bookedVat },
@@ -263,14 +263,14 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 function suggestionFor(
   ctx: Ctx,
   pool: Candidate[],
-): { expenseId: string } | null {
+): { documentId: string } | null {
   const { id } = ctx;
   if (id.issueDate === null) return null;
   const name = normalizeSupplierName(id.partyName);
-  let winner: { expenseId: string } | null = null;
+  let winner: { documentId: string } | null = null;
   let best = Number.POSITIVE_INFINITY;
   for (const c of pool) {
-    if (c.target.type !== "expense" || c.identity.issueDate === null) continue;
+    if (c.target.type !== "purchase" || c.identity.issueDate === null) continue;
     const sameSupplier =
       taxEqual(ctx, c) ||
       (name !== "" && name === normalizeSupplierName(c.identity.partyName));
@@ -283,7 +283,7 @@ function suggestionFor(
     if (apart < best) {
       best = apart;
       winner = {
-        expenseId: c.target.id,
+        documentId: c.target.id,
       };
     }
   }

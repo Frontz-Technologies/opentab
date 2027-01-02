@@ -10,6 +10,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  auditEvents,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   contacts,
   countryIntegrationSubmissions,
@@ -32,10 +33,6 @@ const { dbHolder } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
@@ -63,6 +60,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice, settleOptionsFor } = await import(
   `${base}/record-dispatch`
 );
+const { records } = await import("./helpers/sync");
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
@@ -70,6 +68,7 @@ const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
 const { writeSourceSale } = await import("@/lib/inbox");
 const { linkStoredCredits } = await import(`${base}/credit-links`);
+const { linkWaitingCredits } = await import(`${base}/repair`);
 const { processPage } = await import(`${base}/page-processor`);
 
 const db = () => dbHolder.current;
@@ -81,6 +80,7 @@ const ctx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>
@@ -104,7 +104,13 @@ const credits = () =>
     );
 const cursor = () => emptyCursor("2026-01-01", "production", "acct");
 const repair = () =>
-  completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted");
+  completeUnfinished(
+    records(orgId),
+    orgId,
+    cursor(),
+    emptyCounts(),
+    "transmitted",
+  );
 const submit = (documentId: string, mark: string, status: number) =>
   db().insert(countryIntegrationSubmissions).values({
     orgId,
@@ -158,6 +164,7 @@ describe("B1 repair builds nothing the sync refused", () => {
     let next = cursor();
     for (let i = 0; i < 6; i++) {
       next = await completeUnfinished(
+        records(orgId),
         orgId,
         next,
         emptyCounts(),
@@ -375,7 +382,17 @@ describe("the missing mutation tests", () => {
 
 const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
 const amounts = async () => (await credits()).map((l) => l.amount).sort();
-const link = () => linkStoredCredits(orgId, ["invoice", "credit_note"]);
+const link = () => linkStoredCredits(orgId, records(orgId));
+const linkAudit = () =>
+  db()
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.orgId, orgId),
+        eq(auditEvents.capability, "link_source_credit"),
+      ),
+    );
 
 describe("F1 the amount of a credit link", () => {
   it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {
@@ -434,6 +451,11 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await amounts()).toEqual(["124.00"]);
+    const [credit] = (await docs()).filter((d) => d.kind === "credit_note");
+    // One row for the one link; the second run wrote nothing.
+    expect(await linkAudit()).toMatchObject([
+      { entity: "credit_note", entityId: credit.id, outcome: "ok" },
+    ]);
   });
 
   it("a credit note before our own invoice", async () => {
@@ -476,6 +498,48 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await credits()).toHaveLength(0);
+    expect(await linkAudit()).toEqual([]);
+  });
+
+  it("a busy credit step skips the confirmations", async () => {
+    await dispatchInvoice(ctx(), creditOf(96, 95));
+    await dispatchInvoice(ctx(), sale(95));
+    const own = await seedSaleDocument(db(), orgId);
+    await submit(own, sale(97).mark, STATUS.STATED);
+    await dispatchInvoice(ctx(), sale(97));
+    const port = records(orgId);
+    const confirmSent = vi.fn(port.confirmSent);
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await linkWaitingCredits(orgId, {
+      ...port,
+      linkCredit: busy,
+      confirmSent,
+    });
+    expect(confirmSent).not.toHaveBeenCalled();
+
+    await linkWaitingCredits(orgId, { ...port, confirmSent });
+    expect(confirmSent).toHaveBeenCalled();
+  });
+
+  it("one credit that fails does not stop the others, a busy turn does", async () => {
+    await dispatchInvoice(ctx(), creditOf(93, 91));
+    await dispatchInvoice(ctx(), creditOf(94, 92));
+    await dispatchInvoice(ctx(), sale(91));
+    await dispatchInvoice(ctx(), sale(92));
+
+    const fails = vi.fn(async () => {
+      throw new Error("broken record");
+    });
+    const port = records(orgId);
+    await linkStoredCredits(orgId, { ...port, linkCredit: fails });
+    expect(fails).toHaveBeenCalledTimes(2);
+
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+    expect(await linkStoredCredits(orgId, { ...port, linkCredit: busy })).toBe(
+      false,
+    );
+    expect(busy).toHaveBeenCalledTimes(1);
   });
 
   it("another organisation with the same MARK is not linked", async () => {
@@ -518,7 +582,14 @@ describe("F3 repair leaves closed periods out of its batch", () => {
           eq(fiscalPeriods.startsOn, "2026-03-01"),
         ),
       );
-    await completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted", 2);
+    await completeUnfinished(
+      records(orgId),
+      orgId,
+      cursor(),
+      emptyCounts(),
+      "transmitted",
+      2,
+    );
     expect(await docs()).toHaveLength(1);
   });
 });
@@ -537,7 +608,7 @@ describe("the last missing tests", () => {
     };
     const c = ctx();
     const { cursor: next } = await processPage(c, page, cursor());
-    expect(c.counts.failedTotal).toBe(1);
+    expect(c.counts).toMatchObject({ failedTotal: 0, unmatched: 1 });
     expect(next.attempts[s.mark] ?? 0).toBe(0);
   });
 

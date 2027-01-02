@@ -23,6 +23,13 @@ vi.mock("../../lib/jobs/queues", () => ({
 }));
 
 import { countryIntegrationCredentials } from "@opentab/db/schema";
+vi.mock("../../lib/worker/source-records", () => ({
+  sourceRecords: vi.fn(async () => ({
+    book: vi.fn(),
+    correct: vi.fn(),
+    cancel: vi.fn(),
+  })),
+}));
 import { processIntegrationSync } from "../../lib/worker/integration-sync";
 
 const ctx = {
@@ -59,7 +66,7 @@ describe("processIntegrationSync", () => {
     await expect(processIntegrationSync(data, ctx)).resolves.toEqual({
       status: "completed",
     });
-    expect(m.run).toHaveBeenCalledWith(ORG, "schedule");
+    expect(m.run).toHaveBeenCalledWith(ORG, "schedule", expect.anything());
     expect(m.unschedule).not.toHaveBeenCalled();
     expect(m.enqueue).not.toHaveBeenCalled();
   });

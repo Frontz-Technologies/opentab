@@ -150,7 +150,7 @@ export async function claimAndFill(
   tx: Tx,
   orgId: string,
   row: InboxItem,
-  expenseId: string,
+  documentId: string,
   method: InboxItemLinkMethod,
   options: ClaimOptions & {
     afterLink?: AfterLink;
@@ -164,7 +164,7 @@ export async function claimAndFill(
     ...claim
   } = options;
   // The bill first, then the record: the order of every other writer.
-  const bill = await lockBill(tx, orgId, expenseId);
+  const bill = await lockBill(tx, orgId, documentId);
   if (!bill || !(await claimRow(tx, orgId, row.id, claim))) return "lost";
   const basis = { amount, currency: row.currency };
   return fillAndLink(tx, orgId, row, bill, method, basis, afterLink);
@@ -205,7 +205,7 @@ async function insertKeyedBill(
     if (linked === "amount_differs") {
       return created
         ? { failed: "amount_differs" }
-        : { failed: "amount_differs", expenseId: id };
+        : { failed: "amount_differs", documentId: id };
     }
   }
   if (created) {

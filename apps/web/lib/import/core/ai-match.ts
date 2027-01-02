@@ -45,9 +45,8 @@ const matchSchema = z.object({
       ourField: z.string(),
       theirHeader: z.string(),
       confidence: z.number().min(0).max(1),
-      // Strict structured output (the default for OpenAI) needs every field
-      // listed as required, so "no reason" is null, not a missing key.
-      // No length here: one long reason would fail the whole answer.
+      // Strict structured output needs every field listed, so "no reason" is
+      // null. No length limit: one long reason would fail the whole answer.
       reason: z.string().nullable(),
     }),
   ),
@@ -132,10 +131,8 @@ export async function getAiColumnMatches(
       }));
   } catch (err) {
     if (findAiLimitError(err)) throw err;
-    // Separates LLM schema-shape mismatch from transport failures (timeout,
-    // rate limit, network).
-    // Only the error's name, status and code are logged: its message and body
-    // can hold the provider's text, the key or the customer's rows.
+    // Logs only name, status and code: message and body can hold a key or
+    // customer rows.
     const { errorName, status, code } = describeFailure(err);
     log.error(
       NoObjectGeneratedError.isInstance(err)

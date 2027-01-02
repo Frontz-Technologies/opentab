@@ -10,10 +10,8 @@ import { backupConnection } from "@/lib/tenancy/backup";
 const log = createLogger("backup");
 
 /**
- * A run that is alive but stuck (a stopped process, an S3 server that takes data and never
- * answers) would hold the job and, in combined mode, the snapshot open for ever. Past this
- * limit both processes are killed, `onLimit` ends what else is waiting (the S3 upload), and the
- * job fails like any other failed run, with no file.
+ * A stuck run would hold the job and the snapshot for ever: past this limit
+ * both processes are killed.
  */
 const DUMP_TIME_LIMIT_MS = 4 * 60 * 60 * 1000;
 
@@ -98,12 +96,8 @@ function waitForExit(
 }
 
 /**
- * The encrypted dump, as an upload body that ends only when pg_dump and age
- * both exited 0. A failure throws from the body: the stream is destroyed with
- * that error, the upload aborts (also a single PUT, which is sent only at the
- * end of the body) and no object is created. Either process is killed when the
- * body is abandoned. `failure()` returns the process error that ended the body,
- * which an upload error (for example a refused abort) must not hide.
+ * Ends only when pg_dump and age exit 0, else throws, so no object is created.
+ * `failure()` keeps the first cause.
  */
 function encryptedDumpBody(
   dump: ReturnType<typeof spawn>,
@@ -243,9 +237,8 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   });
 
   const { body, failure } = encryptedDumpBody(dump, age, exits);
-  // One part at a time: with parallel parts, a refused part is only reported
-  // once the other workers get more output, which hangs while pg_dump is
-  // silent. Larger parts keep the round trips few; memory stays constant.
+  // One part at a time: in parallel, a refused part is not reported while
+  // pg_dump is silent.
   const upload = new Upload({
     client: s3,
     queueSize: 1,

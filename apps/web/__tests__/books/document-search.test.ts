@@ -213,10 +213,10 @@ describe("the search plan", () => {
       const bill = kind === "bill";
       await db.execute(sql`
         insert into document (org_id, kind, direction, type_code, origin, issuer, status, number, contact_id,
-          issue_date, currency_code, exchange_rate, amounts_mode, payable_total, tax_inclusive_total, tax_exclusive_total, line_net_total)
+          issue_date, currency_code, exchange_rate, amounts_mode, payable_total, tax_inclusive_total, tax_exclusive_total, line_net_total, number_key)
         select ${o}::uuid, ${kind}, ${bill ? "purchase" : "sale"}, '380', 'manual', ${bill ? "external" : "opentab"},
           ${bill ? "booked" : "issued"}, ${bill ? null : sql`'N-' || ${o}::text || '-' || g`},
-          ${contactOf.get(o)}::uuid, date '2025-01-01' + (g % 500), 'EUR', 1, 'computed', 10, 10, 10, 10
+          ${contactOf.get(o)}::uuid, date '2025-01-01' + (g % 500), 'EUR', 1, 'computed', 10, 10, 10, 10, ${bill ? null : sql`'N-' || ${o}::text || '-' || g`}
         from generate_series(1, ${n}) g`);
     }
     // Issued credits that belong to this organisation's invoices exist, so the link table is not empty.

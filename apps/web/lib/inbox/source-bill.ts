@@ -2,6 +2,7 @@ import type { NewDocument } from "@/lib/books";
 import type { SourceParty } from "@/lib/contacts";
 import type { InboxItem } from "@opentab/db/schema";
 import { raiseAmountMismatch } from "./amount-mismatch";
+import type { BillPlan } from "./bill-draft";
 import type { DraftPlan } from "./draft-expense";
 import { prepareBillOfRow } from "./settle-purchase";
 
@@ -18,10 +19,7 @@ export interface SourceBill {
   supplier: SourceParty | null;
 }
 
-/**
- * The plan of the bill of a record a provider read, without a write. Books the
- * record's own VAT, so the link skips the VAT agreement check.
- */
+/** `sourceBillPlan` with the bill's rate asked for, for a caller outside a scope. */
 export async function planSourceBill(
   row: InboxItem,
   read: SourceBill,
@@ -30,6 +28,18 @@ export async function planSourceBill(
     { ...row, issueDate: row.issueDate ?? read.issueDate },
     false,
   );
+  return sourceBillPlan(row, read, bill);
+}
+
+/**
+ * The plan of the bill of a record a provider read. Books the record's own VAT,
+ * so the link skips the VAT agreement check.
+ */
+export function sourceBillPlan(
+  row: InboxItem,
+  read: SourceBill,
+  bill: BillPlan,
+): DraftPlan {
   return {
     bill: {
       document: {

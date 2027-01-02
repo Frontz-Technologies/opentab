@@ -20,7 +20,6 @@ import {
   seedInvoice as seedSaleInvoice,
 } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import {
   purchaseFiles,
@@ -36,11 +35,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -82,19 +76,19 @@ vi.mock(
 );
 
 import { writeSourceSale } from "@/lib/inbox/source-sale";
+import { draftKeyFor, stageSourceFile, type ReadRecord } from "@/lib/inbox";
 import {
   completeSourceRecord,
-  draftKeyFor,
   ingestSourceRecord,
+  leaveUnsettled,
   refreshStoredRow,
   resumeSourceRecord,
-  stageSourceFile,
-  type ReadRecord,
-} from "@/lib/inbox";
+} from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
@@ -124,6 +118,7 @@ describe("settling a stored purchase row, production paths", () => {
     direction: "received" as const,
     startDate: "2026-01-01",
     dryRun: false,
+    records: records(orgId),
     counts: emptyCounts(),
   });
   const cursor = () => emptyCursor("2026-01-01", "production", "acct");
@@ -259,7 +254,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect((await rowOf(orgId, second)).status).toBe(
       INBOX_ITEM_STATUS.UNMATCHED,
     );
-    await completeUnfinished(orgId, cursor(), emptyCounts());
+    await completeUnfinished(records(orgId), orgId, cursor(), emptyCounts());
     expect(await expensesOf(orgId)).toHaveLength(1);
     expect(await flagsOf(orgId)).toHaveLength(1);
   });
@@ -272,13 +267,16 @@ describe("settling a stored purchase row, production paths", () => {
       { ...invoice(broken, { net: "999.00" }), uid: "UID-P5A" },
       { ...invoice(good), uid: "UID-P5B" },
     ]) {
-      await ingestSourceRecord(orgId, toSourceRecord(doc, "received"), {
-        manualOnly: true,
-      });
+      const stored = await ingestSourceRecord(
+        orgId,
+        toSourceRecord(doc, "received"),
+        { manualOnly: true },
+      );
+      await leaveUnsettled(orgId, stored.inboxItemId);
     }
     prepareReceived.mockClear();
     const counts = emptyCounts();
-    await completeUnfinished(orgId, cursor(), counts);
+    await completeUnfinished(records(orgId), orgId, cursor(), counts);
     expect(prepareReceived).toHaveBeenCalledTimes(2);
     expect(counts.failed.map((f: { mark: string | null }) => f.mark)).toEqual([
       broken,
@@ -299,6 +297,7 @@ describe("settling a stored purchase row, production paths", () => {
       manualOnly: true,
     });
     const stored = await rowOf(orgId, ref);
+    await leaveUnsettled(orgId, stored.id);
     await db().insert(documentFlags).values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
@@ -500,7 +499,7 @@ describe("settling a stored purchase row, production paths", () => {
       }),
       { manualOnly: true },
     );
-    expect(credit).toMatchObject({ kind: "linked", expenseId: typed.id });
+    expect(credit).toMatchObject({ kind: "linked", documentId: typed.id });
   });
 
   it("P-11 a sale is unchanged: linked to its invoice, built, or a review card", async () => {
@@ -555,7 +554,7 @@ describe("settling a stored purchase row, production paths", () => {
       orgId,
       sourceRecord({ externalRef: "400000000000555" }),
     );
-    expect(out).toMatchObject({ kind: "linked", invoiceId: inv.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: inv.id });
     expect(await expensesOf(orgId)).toHaveLength(0);
   });
 
@@ -604,6 +603,7 @@ describe("settling a stored purchase row, production paths", () => {
     const waiting = await rowOf(orgId, ref);
     expect(waiting.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     // The waiting row is settled on its own turn: a card that names the expense.
+    await leaveUnsettled(orgId, waiting.id);
     const next = await resumeSourceRecord(orgId, waiting.id);
     expect(next?.kind).toBe("flagged");
     const flags = await flagsOf(orgId);

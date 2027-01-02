@@ -41,12 +41,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-// One turn per organisation at a time; a nested call of the holder runs at once.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
-}));
 
 import { raiseAmountMismatch } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
@@ -148,7 +142,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       prepare: prepareReceivedFromRow,
     });
 
-    expect(result).toEqual({ kind: "created", expenseId: expect.any(String) });
+    expect(result).toEqual({ kind: "created", documentId: expect.any(String) });
 
     const [bill] = await purchasesOf(dbHolder.current, org);
     expect(bill).toMatchObject({ total: "124.00", taxAmount: "24.00" });

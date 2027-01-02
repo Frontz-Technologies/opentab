@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import enMessages from "../messages/en.json";
@@ -12,7 +13,6 @@ import {
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -34,11 +34,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
   ExceptionActions: () => null,
 }));
@@ -49,8 +44,6 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { createFlag } from "@/lib/inbox/create-flag";
-import { settlePurchase } from "@/lib/inbox/settle-purchase";
-import { settleSale } from "@/lib/inbox/settle-sale";
 import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { cardLines } from "@/app/(app)/documents/todo-list";
@@ -83,7 +76,7 @@ describe("review cards say why and what differs", () => {
   afterAll(async () => teardown());
 
   const settle = (org: string, row: InboxItem) =>
-    settlePurchase(org, row, {
+    settleRow(org, row, {
       prepare: async () =>
         readFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
     });
@@ -218,7 +211,7 @@ describe("review cards say why and what differs", () => {
     const org = await newOrg();
     await seedInvoice(db(), org);
     const row = await saleRow(db(), org, { counterpartyTaxId: "111222333" });
-    await settleSale(org, row, {} as never);
+    await settleRow(org, row, {} as never);
     const [view] = await views(org);
     expect(linesOf(view)).toContain(
       "Contact: yours 987654321, source 111222333",
@@ -258,7 +251,7 @@ describe("review cards say why and what differs", () => {
       amount: "124.00",
       reason: "several",
       candidates: Array.from({ length: 60 }, () => ({
-        type: "expense" as const,
+        type: "purchase" as const,
         id: randomUUID(),
         differences: [],
       })),

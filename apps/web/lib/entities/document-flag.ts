@@ -3,9 +3,8 @@ import { z } from "zod";
 const signedAmount = z.string().regex(/^-?\d+(\.\d{1,2})?$/);
 
 /**
- * Values shown in the "Use myDATA values" dialog: the expense's total and VAT
- * now, and the record's as they will be written (negative for a credit). The
- * write applies only if they still match.
+ * What the myDATA values dialog shows; the write applies only if both still
+ * match.
  */
 export const sourceChangeSchema = z.object({
   expenseTotal: signedAmount,

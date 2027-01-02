@@ -47,11 +47,6 @@ const { dbHolder, files, m } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -106,16 +101,11 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { processSourceRecord } =
   await import("@/lib/worker/process-source-record");
-const {
-  claimUnsettledSources,
-  completeSourceRecord,
-  isLegitimatelyUnmatched,
-  stageSourceFile,
-  updateRecordsAfterAct,
-} = await import("@/lib/inbox");
+const { claimUnsettledSources, stageSourceFile, updateRecordsAfterAct } =
+  await import("@/lib/inbox");
 const { describeExceptions, listExceptions } =
   await import("./helpers/inbox-readers");
 const { resolveFlag } = await import("./helpers/inbox-writers");
@@ -124,6 +114,7 @@ const { recordAutomaticPayment, voidBill, voidPayment } =
 const { closeStaleDoubts } = await import("@/lib/inbox");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
+const { completeSourceRecord } = await import("./helpers/ingest");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -477,7 +468,11 @@ describe("a mailed file with proof of payment", () => {
       counterpartyTaxId: null,
     });
     expect(await billsOf()).toEqual([]);
-    expect(await isLegitimatelyUnmatched(orgId, out.inboxItemId)).toBe(true);
+    const [kept] = await dbHolder.current
+      .select()
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
+    expect(kept.toBeSettled).toBe(true);
     expect(await reasons()).toEqual(["supplier_required"]);
   });
 
@@ -565,7 +560,7 @@ describe("a later copy that speaks against the proof", () => {
     const bill = await only();
     expect(bill.paidTotal).toBe("124.00");
     const [doubt] = await doubts();
-    expect(doubt.expenseId).toBe(bill.id);
+    expect(doubt.documentId).toBe(bill.id);
     expect(doubt.flagDetail).toMatchObject({
       quote: "CASH 130.00 CHANGE 6.00",
     });

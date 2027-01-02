@@ -1,7 +1,6 @@
 import {
   HostError,
   type CountryHost,
-  type CountryProvider,
   type HostFetchResponse,
   type HostLogger,
 } from "@opentab/country-kit";
@@ -32,12 +31,10 @@ export interface HostDeps {
  * declare (https, port 443) plus the operator's own list, nothing else.
  */
 export function createCountryHost(
-  provider: CountryProvider,
+  country: { code: string; outboundHosts: readonly string[] },
   deps: HostDeps,
 ): CountryHost {
-  const declaredHosts = new Set(
-    provider.integrations.flatMap((i) => i.outboundHosts ?? []),
-  );
+  const declaredHosts = new Set(country.outboundHosts);
 
   const hostAllowed = (url: URL): boolean =>
     (url.protocol === "https:" &&
@@ -77,7 +74,6 @@ export function createCountryHost(
         throw new HostError(refusedHop ? "host_not_allowed" : "fetch_failed");
       }
     },
-    log: (name) =>
-      deps.logger(`country.${provider.code.toLowerCase()}.${name}`),
+    log: (name) => deps.logger(`country.${country.code.toLowerCase()}.${name}`),
   };
 }

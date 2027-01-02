@@ -17,22 +17,25 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
+import { CANCEL_IN_PAYLOAD, decidingCard } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
-import { CANCEL_IN_PAYLOAD, decidingCard } from "./cancel-sale-document";
-import { applyCancelledTarget, failureCode } from "./record-dispatch";
+import type { SourceRecords } from "@opentab/country-kit";
+import { failureCode } from "./record-dispatch";
 
 const log = createLogger("mydata-retry-cancels");
 
 /**
- * Linked records with a cancellation and a live document that no person decides,
- * oldest first, a batch at a time. One that throws never stops the rest.
+ * Linked records with a cancellation and a live document no person decides,
+ * oldest first. One that throws never stops the rest; a busy turn ends the step.
  */
-export async function retryWaitingCancels(orgId: string): Promise<void> {
+export async function retryWaitingCancels(
+  orgId: string,
+  records: SourceRecords,
+): Promise<void> {
   const rows = await inOrg({ orgId }, (db) =>
     db
       .select({
         id: inboxItems.id,
-        documentId: inboxItems.documentId,
       })
       .from(inboxItems)
       .innerJoin(
@@ -68,10 +71,7 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
   );
   for (const row of rows) {
     try {
-      await applyCancelledTarget(orgId, {
-        inboxItemId: row.id,
-        documentId: row.documentId!,
-      });
+      if ((await records.cancel(row.id)).kind === "busy") return;
     } catch (err) {
       log.warn("waiting cancel failed", { code: failureCode(err) });
     }

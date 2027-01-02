@@ -71,7 +71,6 @@
     "reports": "Reports",
     "sales": "Sales",
     "settings": "Settings",
-    "support": "Support",
     "approvalsCount": "Approvals ({count})"
   },
   "ai": {
@@ -516,7 +515,6 @@
     "confirmPassword": "Confirm password",
     "name": "Full name",
     "forgotPassword": "Forgot password?",
-    "resetPassword": "Reset password",
     "sendResetLink": "Send reset link",
     "noAccount": "Don't have an account?",
     "hasAccount": "Already have an account?",
@@ -869,7 +867,6 @@
     "region": "Region",
     "phone": "Phone",
     "email": "Contact email",
-    "logo": "Logo",
     "logoPlaceholder": "Logo upload coming soon",
     "saved": "Changes saved successfully"
   },
@@ -1118,8 +1115,6 @@
   },
   "settingsFx": {
     "title": "FX provider",
-    "provider": "Provider",
-    "hosting": "Hosting",
     "description": "Daily reference rates from the European Central Bank, free, no API key required.",
     "comingSoon": "More providers coming soon."
   },
@@ -1165,9 +1160,6 @@
     "backToDashboard": "Back to Dashboard",
     "goToSignIn": "Go to sign in"
   },
-  "mobileNav": {
-    "more": "More"
-  },
   "contacts": {
     "title": "Contacts",
     "addContact": "Add Contact",
@@ -1203,7 +1195,6 @@
     "vatLookupError": "Could not find company details",
     "taxIdUnreadable": "This tax ID can't be read. Use digits and Latin letters.",
     "inputTooLong": "One of the entries is too long. Shorten it and try again.",
-    "vatValidated": "Validated",
     "taxOffice": "Tax office",
     "address": "Address",
     "addressLine1": "Address line 1",
@@ -1539,24 +1530,6 @@
     "restoreInvoice": "Restore the invoice",
     "convertedDeleted": "The invoice made from this quote was deleted."
   },
-  "expenseGroups": {
-    "rent": "Rent & Leasing",
-    "utilities": "Utilities",
-    "telecom": "Telecommunications",
-    "office_supplies": "Office Supplies",
-    "software": "Software & Subscriptions",
-    "hardware": "Hardware & Equipment",
-    "professional_services": "Professional Services",
-    "marketing": "Marketing & Advertising",
-    "travel": "Travel",
-    "transport": "Transport",
-    "insurance": "Insurance",
-    "meals_entertainment": "Meals & Entertainment",
-    "bank_fees": "Bank & Financial Fees",
-    "training": "Training & Education",
-    "taxes_contributions": "Taxes & Contributions",
-    "other": "Other"
-  },
   "inbox": {
     "title": "Inbox",
     "heading": "Inbox ({count})",
@@ -1591,7 +1564,7 @@
       "noExpenseAmount": "No expense was made. The source states {amount}.",
       "yourAmount": "Yours: {amount}",
       "decision": {
-        "source_differs": "The same document was already recorded with other values, so nothing was linked.",
+        "source_differs": "The same document was already recorded with other values.",
         "several": "Several documents fit, so nothing was linked.",
         "values_differ": "The matching document has other values, so nothing was linked.",
         "no_date": "The record has no date, so nothing was linked.",
@@ -1620,7 +1593,14 @@
         "currency": "Currency: yours {yours}, source {source}",
         "date": "Date: yours {yours}, source {source}",
         "number": "Number: yours {yours}, source {source}",
-        "party": "Contact: yours {yours}, source {source}"
+        "party": "Contact: yours {yours}, source {source}",
+        "kind": "Type: yours {yours}, source {source}"
+      },
+      "kindName": {
+        "bill": "bill",
+        "supplier_credit": "supplier credit",
+        "invoice": "invoice",
+        "credit_note": "credit note"
       },
       "recordMark": "MARK {mark}",
       "review": {
@@ -1975,9 +1955,7 @@
     "pnl": "Profit & Loss",
     "vat": "VAT",
     "taxProjection": "Tax Projection",
-    "apply": "Apply",
     "loading": "Loading...",
-    "dateTo": "to",
     "dateRange": "Date range",
     "pnlEmptyTitle": "Nothing to report yet",
     "pnlComparedWith": "Changes compare with the same dates last year.",
@@ -2002,7 +1980,6 @@
     "overdue": "Overdue",
     "byClient": "By Client",
     "byCategory": "By Category",
-    "byPeriod": "By Period",
     "comparison": "Period Comparison",
     "exportCsv": "Export CSV",
     "noData": "No data for selected period",
@@ -2034,15 +2011,9 @@
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
-    "taxableIncome": "Taxable Income",
-    "incomeTax": "Income Tax",
     "taxPrepayment": "Tax Prepayment",
     "efka": "EFKA Contributions",
     "efkaCategory": "EFKA Category",
-    "dividendTax": "Dividend Tax",
-    "totalObligations": "Total Obligations",
-    "effectiveRate": "Effective Rate",
-    "bracketBreakdown": "Bracket Breakdown",
     "from": "From",
     "to": "To",
     "rate": "Rate",

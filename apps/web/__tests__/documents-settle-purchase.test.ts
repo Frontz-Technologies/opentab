@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -19,7 +20,6 @@ import {
   storedRow,
   seedFile,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
 import { getFxRateWithFallback } from "@/lib/fx";
@@ -51,23 +51,13 @@ vi.mock("@/lib/fx", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/fx")>()),
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
 import {
   draftKeyFor,
   raiseAmountMismatch,
   type IngestOptions,
 } from "@/lib/inbox";
-import { isLegitimatelyUnmatched } from "@/lib/inbox/ingest";
 import * as reconcileModule from "@/lib/inbox/reconcile";
-import {
-  settlePurchase,
-  settleSourceReview,
-} from "@/lib/inbox/settle-purchase";
 import { insertKeyedDraft } from "@/lib/inbox/claim";
 import { BuildError } from "@/lib/inbox";
 
@@ -98,7 +88,7 @@ describe("settlePurchase", () => {
     );
 
   const settle = (org: string, row: InboxItem, o: IngestOptions = {}) =>
-    settlePurchase(org, row, { prepare: preparing(org), ...o });
+    settleRow(org, row, { prepare: preparing(org), ...o });
 
   const reread = async (id: string) =>
     (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
@@ -138,7 +128,7 @@ describe("settlePurchase", () => {
       ),
     });
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
-    return out.expenseId;
+    return out.documentId;
   }
 
   /** A negative expense of a supplier credit note, number CN-1. */
@@ -190,7 +180,7 @@ describe("settlePurchase", () => {
     const prepare = preparing(org);
     expect(await settle(org, r2, { prepare })).toMatchObject({
       kind: "linked",
-      expenseId: e1,
+      documentId: e1,
     });
     expect((await reread(r2.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
@@ -251,7 +241,7 @@ describe("settlePurchase", () => {
     });
     expect(await settle(org, r3)).toMatchObject({
       kind: "linked",
-      expenseId: e2.id,
+      documentId: e2.id,
     });
     expect((await reread(r3.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     const r4 = await storedRow(db(), org, {
@@ -398,7 +388,7 @@ describe("settlePurchase", () => {
     const prepare = preparing(org, "-50.00", "0.00");
     expect(await settle(org, c, { prepare })).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
     expect((await reread(c.id)).linkMethod).toBe(
       INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
@@ -441,7 +431,7 @@ describe("settlePurchase", () => {
   it("S-12 a credit note without prepare and without a match stays unmatched", async () => {
     const org = await newOrg();
     const c = await creditRow(org);
-    expect(await settlePurchase(org, c, {})).toMatchObject({
+    expect(await settleRow(org, c, {})).toMatchObject({
       kind: "unmatched",
     });
     expect(await counts(org)).toMatchObject({ expenses: 0, flags: [] });
@@ -479,9 +469,9 @@ describe("settlePurchase", () => {
         })
       ).id,
     });
-    expect(await settlePurchase(org, m, {})).toMatchObject({
+    expect(await settleRow(org, m, {})).toMatchObject({
       kind: "linked",
-      expenseId: e,
+      documentId: e,
     });
     expect((await reread(m.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect((await counts(org)).expenses).toBe(1);
@@ -503,7 +493,7 @@ describe("settlePurchase", () => {
     const b = await storedRow(db(), other, { sourceUid: uid() });
     expect(await settle(other, b, { manualOnly: true })).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
 
     const third = await newOrg();
@@ -534,7 +524,7 @@ describe("settlePurchase", () => {
     const c = await storedRow(db(), o3, { sourceUid: uid() });
     expect(await settle(o3, c, ignore)).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
 
     const o4 = await newOrg();
@@ -577,7 +567,7 @@ describe("settlePurchase", () => {
       reviewReason: "supplier_vat_charged",
       sourceUid: uid(),
     });
-    expect((await settleSourceReview(org, r, {})).kind).toBe("flagged");
+    expect((await settleRow(org, r, {})).kind).toBe("flagged");
     const [flag] = await db()
       .select()
       .from(documentFlags)
@@ -593,7 +583,7 @@ describe("settlePurchase", () => {
       amount: null,
       reviewReason: "supplier_vat_charged",
     });
-    await settleSourceReview(o2, r2, {});
+    await settleRow(o2, r2, {});
     const [f2] = await db()
       .select()
       .from(documentFlags)
@@ -607,7 +597,7 @@ describe("settlePurchase", () => {
     });
     expect(
       (
-        await settleSourceReview(o3, r3, {
+        await settleRow(o3, r3, {
           ignoreIfUnmatched: "cancelled_in_source",
         })
       ).kind,
@@ -621,7 +611,7 @@ describe("settlePurchase", () => {
       amount: null,
       reviewReason: "supplier_vat_charged",
     });
-    await settleSourceReview(o4, sale, {});
+    await settleRow(o4, sale, {});
     const [f4] = await db()
       .select()
       .from(documentFlags)
@@ -637,8 +627,7 @@ describe("settlePurchase", () => {
     );
     expect((await settle(org, r, { prepare })).kind).toBe("unmatched");
     expect((await reread(r.id)).buildFailure).toBe("too_many_decimals");
-    // A person has to act: the job does not try again.
-    expect(await isLegitimatelyUnmatched(org, r.id)).toBe(true);
+    expect((await reread(r.id)).toBeSettled).toBe(true);
     expect((await counts(org)).expenses).toBe(0);
   });
 
@@ -660,7 +649,7 @@ describe("settlePurchase", () => {
     });
     expect(await settle(other, r2)).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
   });
 
@@ -677,7 +666,7 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
-    expect(flag.documentId).toBe((out as { expenseId: string }).expenseId);
+    expect(flag.documentId).toBe((out as { documentId: string }).documentId);
 
     const o2 = await newOrg();
     const r2 = await storedRow(db(), o2, { sourceUid: uid() });
@@ -726,7 +715,7 @@ describe("settlePurchase", () => {
 
     it("S-20 equal values link to the first expense", async () => {
       const { org, e1, first, second, out } = await backstop(false, "124.00");
-      expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
+      expect(out).toMatchObject({ kind: "linked", documentId: e1 });
       expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
@@ -751,7 +740,7 @@ describe("settlePurchase", () => {
 
     it("S-20c a credit note with equal values links: the plan's sign is the basis", async () => {
       const { org, e1, first, second, out } = await backstop(true, "50.00");
-      expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
+      expect(out).toMatchObject({ kind: "linked", documentId: e1 });
       expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
@@ -850,7 +839,7 @@ describe("settlePurchase", () => {
       source: "mydata_transmitted",
       sourceUid: uid(),
     });
-    await expect(settle(org, sale)).rejects.toThrow();
+    await settle(org, sale);
     const plan = await planFor(dbHolder.current, org, "124.00", "24.00");
     await expect(
       db().transaction(async (tx) =>
@@ -866,12 +855,12 @@ describe("settlePurchase", () => {
       sourceUid: uid(),
       bookedVat: null,
     });
-    expect(await settlePurchase(org, ok, {})).toMatchObject({
+    expect(await settleRow(org, ok, {})).toMatchObject({
       kind: "created",
     });
     const other = await newOrg();
     const r = await storedRow(db(), other, { sourceUid: uid() });
-    expect((await settlePurchase(other, r, {})).kind).toBe("flagged");
+    expect((await settleRow(other, r, {})).kind).toBe("flagged");
     const [flag] = await db()
       .select()
       .from(documentFlags)

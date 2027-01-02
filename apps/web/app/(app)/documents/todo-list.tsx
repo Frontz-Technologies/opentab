@@ -214,9 +214,7 @@ export function voidsProp(
 }
 
 /**
- * Card lines: reason, difference, amounts, then one per candidate of a
- * `several` card. Amounts and VAT stay out of the difference when the amounts
- * line shows them.
+ * Amounts and VAT stay out of the difference when the amounts line shows them.
  */
 export function cardLines(
   t: Translate,
@@ -227,9 +225,8 @@ export function cardLines(
 ): string[] {
   if (groupKey === "cancelled_in_source") {
     if (row.flagDetail?.waiting) return [t("todo.cancelled.waiting")];
-    const { expenseId, invoiceId, creditNoteId } = row.target;
-    const hasTarget = expenseId || invoiceId || creditNoteId;
-    return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
+    const kept = row.target.documentId;
+    return [t(kept ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
   if (groupKey === "suggested_match") return suggestedLines(t, row, fmt);
   if (groupKey === "like_cancelled") return [t("todo.likeCancelled")];

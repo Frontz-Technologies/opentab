@@ -21,10 +21,6 @@ const { dbHolder, hooks, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 // Marks the close of a card: an UPDATE of document_flag inside a transaction.
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
@@ -103,7 +99,7 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */

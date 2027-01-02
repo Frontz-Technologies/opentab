@@ -27,12 +27,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -51,9 +45,10 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, markSourceRecordsDeleted } from "@/lib/inbox";
+import { markSourceRecordsDeleted } from "@/lib/inbox";
+import { ingestSourceRecord } from "../helpers/ingest";
 import { listExceptions } from "../helpers/inbox-readers";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { resolveFlag } from "../helpers/inbox-writers";
 
 describe("documents — cross-org isolation", () => {
@@ -125,7 +120,7 @@ describe("documents — cross-org isolation", () => {
     expect(b.kind).not.toBe("duplicate");
   });
 
-  it("findSubmittedInvoice ignores another org's submission", async () => {
+  it("findSubmittedSale ignores another org's submission", async () => {
     const invoiceB = await seedInvoice(dbHolder.current, orgBId);
     await dbHolder.current.insert(countryIntegrationSubmissions).values({
       orgId: orgBId,
@@ -136,10 +131,20 @@ describe("documents — cross-org isolation", () => {
     });
 
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgAId, "400001234567891"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgAId,
+        "400001234567891",
+        "invoice",
+      ),
     ).toBeNull();
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgBId, "400001234567891"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgBId,
+        "400001234567891",
+        "invoice",
+      ),
     ).toBe(invoiceB.id);
   });
 
@@ -176,7 +181,7 @@ describe("documents — cross-org isolation", () => {
     if (created.kind !== "created") throw new Error("expected created");
 
     await dbHolder.current.transaction((tx) =>
-      markSourceRecordsDeleted(tx as never, orgAId, created.expenseId),
+      markSourceRecordsDeleted(tx as never, orgAId, created.documentId),
     );
 
     const [doc] = await dbHolder.current
@@ -194,7 +199,7 @@ describe("documents — cross-org isolation", () => {
         await dbHolder.current
           .select()
           .from(documentRows)
-          .where(eq(documentRows.id, created.expenseId))
+          .where(eq(documentRows.id, created.documentId))
       ).length,
     ).toBe(1);
   });

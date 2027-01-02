@@ -17,10 +17,9 @@ export interface PriceBasisInput {
   vatAmount: string | null;
 }
 
-// Whole cents as bigint. Tolerances are
-// kept in W units per cent, so they stay whole numbers:
-// W = 2 x 10^8 makes 0.5 x quantity (4 decimals) x rate (2 decimals, in %)
-// a whole number. Nothing is rounded and nothing is a float.
+// Tolerances in W units per cent: W = 2 x 10^8 keeps 0.5 x quantity (4
+// decimals) x rate (2 decimals, in %) whole, so nothing is rounded and nothing
+// is a float.
 const W = BigInt(200_000_000);
 const QUANTITY_UNIT = BigInt(10_000);
 const ZERO = BigInt(0);
@@ -175,12 +174,7 @@ function pickByTotal(
   return exclusive ? "exclusive" : "unclear";
 }
 
-/**
- * Whether the prices on a read document already contain VAT. The caller turns
- * "Prices include VAT" on for `inclusive`, off for `exclusive` and leaves it
- * alone for `unclear`. Lines with a rate are compared with the printed total,
- * net and VAT; a difference that the rounding of unit prices can explain fits.
- */
+/** Whether read prices include VAT; `unclear` leaves the switch alone. */
 export function decidePriceBasis(input: PriceBasisInput): PriceBasis {
   const total = printedCents(input.totalAmount);
   const net = printedCents(input.netAmount);

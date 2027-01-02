@@ -3,7 +3,11 @@
 // run re-reads the window instead of losing it.
 
 import { ZodError } from "zod";
-import { isDamagedRow, storeDamagedRecord } from "@/lib/inbox";
+import {
+  isDamagedRow,
+  storeDamagedRecord,
+  OrgLockTimeoutError,
+} from "@/lib/inbox";
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -15,6 +19,7 @@ import {
 import { IGNORE_REASON } from "./document-policy";
 import {
   applyCancellation,
+  CorrectionFailed,
   dispatchInvoice,
   failureCode,
   noteSourceFailure,
@@ -55,13 +60,23 @@ async function guarded(
     await run();
     state.cursor = clearAttempt(state.cursor, mark);
   } catch (err) {
-    if (!isWaiting(err)) state.cursor = recordAttempt(state.cursor, mark);
-    addFailed(ctx.counts, mark, failureCode(err));
+    // A busy turn: nothing is wrong with the record, so read it again.
+    if (err instanceof OrgLockTimeoutError) {
+      state.partial = true;
+      await onFail?.(err);
+      return;
+    }
+    // One that waits for a person is no failure: its row says why it is kept.
+    if (isWaiting(err)) ctx.counts.unmatched++;
+    else {
+      state.cursor = recordAttempt(state.cursor, mark);
+      addFailed(ctx.counts, mark, failureCode(err));
+    }
     await onFail?.(err);
     // Nothing stored and still worth another try: do not move past it.
     if (
       !isExhausted(state.cursor, mark) &&
-      !(await stored().catch(() => false))
+      (err instanceof CorrectionFailed || !(await stored().catch(() => false)))
     ) {
       state.partial = true;
     }
@@ -172,6 +187,7 @@ export async function processPage(
         if (row && isDamagedRow(row)) {
           state.cursor = noteReplay(state.cursor, invoice.mark);
         }
+        if (err instanceof OrgLockTimeoutError) return;
         await noteSourceFailure(ctx.orgId, source, invoice.mark, err);
       },
     );

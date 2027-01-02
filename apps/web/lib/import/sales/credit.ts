@@ -10,9 +10,8 @@ import {
 import { SaleRefused } from "./refusal";
 
 /**
- * Links an imported credit note to the invoice it names. The link amount is
- * computed here because books stores no amount for an external credit note
- * over the cap, which would leave the invoice looking uncredited.
+ * The link amount is computed here: books stores none over the cap, which
+ * leaves the invoice looking uncredited.
  */
 export async function linkCredit(
   tx: Db,
@@ -57,11 +56,6 @@ export async function linkCredit(
   });
 }
 
-/**
- * Links a stored credit note whose import did not name its invoice: an
- * external issued credit note with no credit link at all, when the row now
- * names an invoice, is linked with linkCredit. Anything else changes nothing.
- */
 export async function linkMissing(
   tx: Db,
   input: {

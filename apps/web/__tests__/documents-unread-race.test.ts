@@ -32,11 +32,6 @@ const { dbHolder, hook, inject } = vi.hoisted(() => ({
   inject: { failLink: false },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -93,7 +88,6 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
 });
 
 import {
-  completeSourceRecord,
   draftKeyFor,
   saveBillForInboxItem,
   setReadState,
@@ -101,6 +95,7 @@ import {
 } from "@/lib/inbox";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 // An unread file a person settles while the reader saves its own reading, and
 // when the work dies half-way.

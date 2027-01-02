@@ -370,7 +370,7 @@ export function queueProblems(
 
 /** What background code may take of `BOOK_MODULE`; the rest writes. */
 const HARMLESS = new Set(
-  `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
+  `BOOKED_KINDS CANCEL_IN_PAYLOAD cancelPending decidingCard settleableRows COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
   PeriodClosedError OrgLockTimeoutError Money assertPeriodOpen closedPeriodsOn computeDocument
   contentOf creditedAmount defaultDueDate firstNonPositiveQuantity
@@ -380,7 +380,7 @@ const HARMLESS = new Set(
   storedLines sumAmounts taxBreakdownOf totalsFromRows unitWord withFigures
   NOT_INVOICE_REASON READ_STATE SOURCE_REVIEW_REASON classifyExtraction
   companyToday companyZone countSourceFilesSince documentTaxIdKey
-  fileCurrencyOf getStagedSource isDamagedRow isLegitimatelyUnmatched isUuid
+  fileCurrencyOf getStagedSource isDamagedRow isUuid
   linkedTargetHasFile listExceptions listWaitingSources paidProofOf pdfLinkOf
   prepareBillOfRow saysStillOwed sourceDateSql statedTotals storedReadState
   usableFields isDemoAccountClosed isDemoOrgClosed
@@ -388,7 +388,7 @@ const HARMLESS = new Set(
   isDemoUserClosed`.split(/\s+/),
 );
 const BOOK_TABLES = new Set(
-  `contactIdentifiers contacts documentAttachments documentFlags
+  `contactIdentifiers contacts countryIntegrationSubmissions documentAttachments documentFlags
   documentLineTaxes documentLines documentLinks documentSeries documents
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
   payments products taxRates`.split(/\s+/),

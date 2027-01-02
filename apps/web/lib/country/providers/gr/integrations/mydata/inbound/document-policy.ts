@@ -21,7 +21,6 @@ export const IGNORE_REASON = {
   EVENT_NOT_USED: "event_not_used",
   /** Records a card payment of a sale that has its own document. */
   POS_PAYMENT_RECORD: "pos_payment_record",
-  ISSUED_HERE: "issued_here",
   /** Already cancelled when first seen: the supplier normally reissues it. */
   CANCELLED_IN_SOURCE: "cancelled_in_source",
 } as const;
@@ -157,13 +156,6 @@ export function purchaseVatRule(invoiceType: string): PurchaseVatRule | null {
 /** Credit types built: issued as a credit note, received as a supplier credit. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
 export function buildableCreditTypes(): string[] {
   return ["5.1", "5.2", "11.4"];
-}
-
-/** The invoice types a received document of which becomes an expense. */
-export function expenseInvoiceTypes(): string[] {
-  return Object.keys(ROWS).filter(
-    (t) => ROWS[t]!.group === "money" || ROWS[t]!.group === "retail",
-  );
 }
 
 const base = { paidOnSpot: false, manualOnly: false };

@@ -13,9 +13,8 @@ import type {
   OutstandingInvoiceRow,
 } from "./types";
 
-// Revenue is net of VAT: invoices minus credit notes (rules in document-sql.ts).
-// A void invoice drops out with its credits, except one credited in full: it
-// counts in its own period, its credit notes in theirs.
+// A void invoice drops out with its credits; one credited in full counts, each
+// note in its own period.
 export async function getRevenue(
   orgId: string,
   start: Date,
@@ -26,8 +25,8 @@ export async function getRevenue(
 }
 
 // A client with only a credit note in the period still appears (negative
-// total), so the rows always add up to getRevenue's total. The limit is applied
-// after the sort.
+// total), so all rows add up to getRevenue's total. The limit is applied after
+// the sort.
 export async function getRevenueByClient(
   orgId: string,
   start: Date,

@@ -79,9 +79,9 @@ export const createContactSchema = z
   .refine(hasContactName, { message: CONTACT_NAME_MESSAGE, path: ["company"] });
 
 /**
- * A patch: a field left out keeps its value; "" clears a text field and `null`
- * or "" clears the payment terms. The name check needs the stored row, so the
- * capability runs `hasContactName` on the merged contact.
+ * A patch: a field left out keeps its value and "" clears it (payment terms
+ * also take null). The name check needs the stored row, so the capability runs
+ * it on the merged contact.
  */
 export const updateContactSchema = z
   .strictObject({
@@ -89,9 +89,6 @@ export const updateContactSchema = z
     defaultPaymentTerms: paymentTerms("null").optional(),
   })
   .partial();
-
-export type ContactCreateInput = z.infer<typeof createContactSchema>;
-export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
 
 /** A text of at most `max` characters; the refusal carries a code the screen words. */
 const bounded = (max: number) => z.string().max(max, "text_too_long");

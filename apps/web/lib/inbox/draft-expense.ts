@@ -2,52 +2,7 @@ import { createHash } from "node:crypto";
 import { Money, type ContentInput } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
 import type { SourceParty } from "@/lib/contacts";
-import {
-  isSupportedCurrency,
-  type SupportedCurrencyCode,
-} from "@/lib/currency";
-import { getFxRateWithFallback } from "@/lib/fx";
-import { assertOutsideTenantScope } from "@/lib/tenancy";
 import type { Tx } from "./link";
-
-/** The fields of a source record, as a fresh record or a stored row has them. */
-export type DraftableRecord = {
-  source: string;
-  kind: string;
-  issueDate: string;
-  amount: string;
-  currency?: string | null;
-  documentNumber?: string | null;
-  counterpartyName?: string | null;
-  counterpartyTaxId?: string | null;
-};
-
-/**
- * Needs the real rate to base currency; without one the record stays unmatched
- * for review, not rate 1 or a failed sync. A missing currency means the base.
- * A network call: read `orgCurrencyOf` in a scope and call this after it closed.
- */
-export async function hasRealRate(
-  base: string,
-  record: Pick<DraftableRecord, "currency" | "issueDate">,
-): Promise<boolean> {
-  assertOutsideTenantScope("The exchange rate");
-  const currency = record.currency?.toUpperCase() ?? base;
-  if (!isSupportedCurrency(currency) || !isSupportedCurrency(base)) {
-    return false;
-  }
-  if (currency === base) return true;
-  try {
-    await getFxRateWithFallback(
-      new Date(`${record.issueDate}T00:00:00Z`),
-      currency as SupportedCurrencyCode,
-      base as SupportedCurrencyCode,
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Source plus sha256 of the tax office UID, else the reference. Records of one

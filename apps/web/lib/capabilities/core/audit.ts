@@ -41,9 +41,8 @@ export function auditRefOf(
 }
 
 /**
- * The row of one attempt. It holds who, what, where and how it ended, never
- * the input, the output or an error message: only a keyed hash of the input,
- * and none for a command whose input holds a secret.
+ * Never the input, output or an error message: only a keyed hash of the input,
+ * and none when the input holds a secret.
  */
 function auditRow(
   def: Capability,

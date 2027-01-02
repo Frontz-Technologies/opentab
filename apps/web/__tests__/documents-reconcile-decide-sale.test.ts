@@ -300,7 +300,7 @@ describe("decide, sales: kinds never mix", () => {
     expect(
       decideWith(idn(), [
         {
-          target: { type: "expense", id: "e1" },
+          target: { type: "purchase", id: "e1" },
           identity: idn({ direction: "purchase" }),
         },
       ]),

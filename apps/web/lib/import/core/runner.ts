@@ -26,9 +26,9 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
-  // Runs in the same transaction as the insert, for the rows that landed
-  // (matched to their values by idempotency key): rows of other tables that
-  // belong to them.
+  // Runs in the transaction of the insert, to write rows of other tables that
+  // belong to the rows that landed (matched to their values by idempotency
+  // key).
   afterInsert?(
     exec: Db,
     landed: { id: string; key: string | null }[],
@@ -71,9 +71,8 @@ export function isRowError(err: unknown): boolean {
 
 type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
 
-// Document rows share a key and insert in one statement: a refused row refuses
-// the whole document. Returns how many rows the insert returned, or null when
-// the database refused; other errors throw.
+// Rows of one document insert in one statement. Null when the database refused
+// them.
 async function insertGroupOrNull(
   insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
   values: Record<string, unknown>[],

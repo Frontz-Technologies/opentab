@@ -1,4 +1,9 @@
 import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  refreshStoredRow,
+} from "./helpers/ingest";
+import {
   describe,
   it,
   expect,
@@ -13,6 +18,7 @@ import {
   documentFlags,
   documents,
   fiscalPeriods,
+  users,
   inboxItems,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
@@ -38,11 +44,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   m: { received: vi.fn(), transmitted: vi.fn() },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -78,16 +79,16 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { resolveFlag } = await import("./helpers/inbox-writers");
+const { fillMissingVat } = await import(`${base}/fill-vat`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { previewMarkPaid } = await import(`${base}/mark-paid`);
 const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
 const {
   createBillFromRecord,
   bookRecordForSupplier,
-  ingestSourceRecord,
   planBillFromRecord,
   planRecordWithoutSupplier,
-  refreshStoredRow,
 } = await import("@/lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation, dispatchInvoice } = await import(
@@ -97,6 +98,8 @@ const { processPage } = await import(`${base}/page-processor`);
 const { recordAttempt } = await import(`${base}/cursor-advance`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
+const { describeExceptions } = await import("./helpers/inbox-readers");
+const { retryWaitingCancels } = await import(`${base}/retry-waiting-cancels`);
 const { cardLines } = await import("@/app/(app)/documents/todo-list");
 const { getPdfStateForExpense } = await import("@/lib/document-fetch");
 
@@ -157,6 +160,27 @@ const close = () => closePeriod(db(), orgId, "2026-01-01", "2026-03-31");
 const reopen = () =>
   db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
 
+describe("a cancellation card of an unbooked record", () => {
+  const busy = { book: async () => ({ kind: "busy" as const }) };
+
+  it("survives a changed read whose booking is busy, until a booking decides", async () => {
+    await close();
+    await read(record());
+    await cancel();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+
+    await expect(
+      dispatchInvoice({ ...context(), records: busy }, record(doubled)),
+    ).rejects.toThrow();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+
+    await reopen();
+    await sync();
+    expect((await row()).status).toBe(INBOX_ITEM_STATUS.IGNORED);
+    expect(await cards()).toEqual([]);
+  });
+});
+
 /** A record that arrived in a closed period and waits, the period open again. */
 async function unbooked() {
   await close();
@@ -172,6 +196,7 @@ const context = () => ({
   direction: "received" as const,
   startDate: "2026-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 /** A cancellation event alone: no repair step runs before it. */
@@ -215,8 +240,12 @@ const storedFlag = (status: DocumentFlagStatus) => async () => {
   });
 };
 /** A stored record that nothing booked and no card asks about. */
-const waiting = () =>
-  ingestSourceRecord(orgId, sourceOf(record()), { manualOnly: true });
+const waiting = async () => {
+  const out = await ingestSourceRecord(orgId, sourceOf(record()), {
+    manualOnly: true,
+  });
+  await leaveUnsettled(orgId, out.inboxItemId);
+};
 const carded = async () =>
   db()
     .insert(documentFlags)
@@ -329,14 +358,16 @@ describe("a record read again", () => {
     expect(await bills()).toMatchObject([{ vatTotal: "48.00" }]);
   });
 
-  it("A: a sale keeps the new lines, and gets no card", async () => {
+  it("A: a sale keeps the new lines and asks about the new total", async () => {
     await sold();
     m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
     await sync();
     expect((await payload()).invoiceDetails).toMatchObject([
       { netValue: "200.00" },
     ]);
-    expect(await cards()).toEqual([]);
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", status: "open" },
+    ]);
   });
 
   it("a carded record whose number is corrected loses the card and is booked", async () => {
@@ -359,12 +390,21 @@ describe("a record read again", () => {
     expect((await row()).kind).toBe("supplier_credit");
   });
 
-  it("a booked record with a new date stores it, and gets no card", async () => {
+  it("a booked record with a new date stores it and asks about it", async () => {
     await read(record());
     await read(record({ date: "2026-03-11" }));
     expect((await row()).issueDate).toBe("2026-03-11");
     expect(await bills()).toMatchObject([{ issueDate: "2026-03-10" }]);
-    expect(await cards()).toEqual([]);
+    expect(await cards()).toMatchObject([
+      {
+        kind: "amount_mismatch",
+        detailJson: {
+          differences: [
+            { field: "date", ours: "2026-03-10", theirs: "2026-03-11" },
+          ],
+        },
+      },
+    ]);
   });
 
   it("stores a new number, day and currency beside the new lines", async () => {
@@ -752,4 +792,433 @@ describe("the download link", () => {
     await read(record());
     expect((await row()).pdfState).toBe("fetched");
   });
+});
+
+describe("a corrected read of a booked record", () => {
+  const differences = async () =>
+    (await cards()).map(
+      (c) =>
+        (c.detailJson as { differences?: { field: string }[] }).differences,
+    );
+  const fields = async () =>
+    (await differences()).map((d) => d!.map((x) => x.field));
+  const setBill = (set: { number?: string; issueDate?: string }) =>
+    db().update(documents).set(set).where(eq(documents.orgId, orgId));
+  /** Refuses rows of `table` until the returned function is called. */
+  async function refuseRows(table: "document" | "document_flag") {
+    await db().execute(
+      sql.raw(`create or replace function refuse_row() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_row before insert on ${table}
+        for each row execute function refuse_row()`),
+    );
+    return () => db().execute(sql.raw(`drop trigger refuse_row on ${table}`));
+  }
+
+  it("keeps the correction when its booking fails, and books the new amount", async () => {
+    await read(record({ issuerVat: null }));
+    const allow = await refuseRows("document");
+    await read(record(doubled));
+    await allow();
+    expect(await row()).toMatchObject({ amount: "248.00", toBeSettled: true });
+    await sync();
+    expect(await bills()).toMatchObject([{ payableTotal: "248.00" }]);
+  });
+
+  it("does not move past a correction it could not store", async () => {
+    await read(record());
+    const allow = await refuseRows("document_flag");
+    m.received.mockResolvedValueOnce(page([record(doubled)]));
+    expect((await sync()).status).toBe("partial");
+    await allow();
+    await read(record(doubled));
+    expect(await cards()).toMatchObject([{ kind: "amount_mismatch" }]);
+  });
+
+  it.each([
+    ["number", { aa: "7" }],
+    ["currency", { currency: "USD" }],
+    ["kind", { type: "5.1" }],
+  ])("asks about a new %s alone", async (field, spec) => {
+    await read(record());
+    await refreshStoredRow(
+      orgId,
+      (await row()).id,
+      field === "kind"
+        ? { ...sourceOf(record()), kind: "credit_note" }
+        : sourceOf(record(spec)),
+    );
+    expect(await fields()).toEqual([[field]]);
+  });
+
+  it("asks nothing when the read agrees with the document", async () => {
+    await read(record());
+    await setBill({ issueDate: "2026-03-11" });
+    await read(record({ date: "2026-03-11" }));
+    expect(await cards()).toEqual([]);
+  });
+
+  it("reads two spellings of one number as the same", async () => {
+    await read(record());
+    await setBill({ number: "a 0001" });
+    await read(record({ date: "2026-03-11" }));
+    expect(await fields()).toEqual([["date"]]);
+  });
+
+  it("asks about a VAT split that changed under the same total", async () => {
+    await read(record());
+    await read(record({ lines: [{ net: "110.00", vat: "14.00" }] }));
+    expect(await fields()).toEqual([["vat"]]);
+  });
+
+  it("keeps asking about the day when the total goes back", async () => {
+    await read(record());
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    await read(record({ date: "2026-03-11" }));
+    expect(await fields()).toEqual([["date"]]);
+  });
+
+  it("takes the new day with the lines on 'Use myDATA values'", async () => {
+    await read(record());
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    const [card] = await cards();
+    const userId = `stored-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "resolved" });
+
+    expect(await bills()).toMatchObject([
+      { issueDate: "2026-03-11", payableTotal: "248.00" },
+    ]);
+  });
+
+  const refuseAmount = async () => {
+    await db().execute(
+      sql.raw(`create or replace function refuse_amount() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_amount before update on inbox_item
+        for each row when (new.amount is distinct from old.amount)
+        execute function refuse_amount()`),
+    );
+    return () => db().execute(sql`drop trigger refuse_amount on inbox_item`);
+  };
+
+  it("raises a card for a correction it cannot store, with no values button", async () => {
+    await read(record());
+    const allow = await refuseAmount();
+    m.received.mockResolvedValueOnce(page([record(doubled)]));
+    expect((await sync()).status).toBe("partial");
+    expect(await row()).toMatchObject({ amount: "124.00" });
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", detailJson: { documentAmount: "248.00" } },
+    ]);
+    const buttons = await cardButtons();
+    expect(buttons).toContain("keep_mine");
+    expect(buttons).not.toContain("use_source");
+
+    // An answered card is not raised again by the next try.
+    await db()
+      .update(documentFlags)
+      .set({ status: "dismissed" })
+      .where(eq(documentFlags.orgId, orgId));
+    await read(record(doubled));
+    expect(await cards()).toMatchObject([{ status: "dismissed" }]);
+    await allow();
+  });
+
+  const cardButtons = async () => {
+    const views = await describeExceptions(
+      orgId,
+      await listExceptions(orgId),
+      fillMissingVat,
+    );
+    return views.find((v) => v.flagKind === "amount_mismatch")!.buttons;
+  };
+
+  it("offers no values button while only the day is not stored", async () => {
+    await read(record());
+    await db().execute(
+      sql.raw(`create or replace function refuse_day() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_day before update on inbox_item
+        for each row when (new.issue_date is distinct from old.issue_date)
+        execute function refuse_day()`),
+    );
+    await read(record({ date: "2026-03-11" }));
+    await db().execute(sql`drop trigger refuse_day on inbox_item`);
+    expect(await cardButtons()).not.toContain("use_source");
+  });
+
+  it("asks nothing about the number of our own sale, and no card is left", async () => {
+    const ours = { series: "A", aa: "A 40" };
+    const sale = async (spec: InvoiceSpec) => {
+      m.transmitted.mockResolvedValueOnce(page([record(spec)]));
+      await sync();
+    };
+    await sale(ours);
+    await db()
+      .update(documents)
+      .set({
+        number: "A 40",
+        issuer: "opentab",
+        origin: "manual",
+        integration: null,
+      })
+      .where(eq(documents.orgId, orgId));
+    await sale({ ...ours, ...doubled });
+    const amountCards = async () =>
+      (await cards()).filter((c) => c.kind === "amount_mismatch");
+    const [card] = await amountCards();
+    const { differences } = card!.detailJson as {
+      differences: { field: string }[];
+    };
+    expect(differences.map((d) => d.field)).toEqual(["vat"]);
+    await sale(ours);
+    expect(await amountCards()).toEqual([]);
+  });
+
+  it("takes the new number on 'Use myDATA values', on a paid bill too", async () => {
+    await read(record({ paymentTypes: ["7"] }));
+    await read(record({ ...doubled, aa: "7", paymentTypes: ["7"] }));
+    const [card] = await cards();
+    const userId = `paid-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+    const [before] = await bills();
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "resolved" });
+
+    const [after] = await bills();
+    expect(after!.number).not.toBe(before!.number);
+    expect(after).toMatchObject({
+      payableTotal: "248.00",
+      paidTotal: before!.paidTotal === "0.00" ? "0.00" : "248.00",
+    });
+  });
+
+  it("refuses a new day in a closed period and changes nothing", async () => {
+    await read(record());
+    await close();
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    const [card] = await cards();
+    const userId = `closed-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+    const before = await bills();
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "unsupported", reason: "build_period_closed" });
+    expect(await bills()).toEqual(before);
+  });
+});
+
+describe("a sale cancelled and issued again under the same number", () => {
+  const AGAIN = "400000000000002";
+  const again = () => ({ ...invoice(AGAIN, { aa: "1" }) });
+  const dead = () => ({ ...record(), cancelledByMark: CANCEL_MARK });
+  const sale = async (...docs: ReturnType<typeof record>[]) => {
+    m.transmitted.mockResolvedValueOnce(page(docs));
+    await sync();
+  };
+  const sales = () => ({ ...context(), direction: "transmitted" as const });
+  const live = async () => {
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+    expect(await cards()).toEqual([]);
+  };
+
+  it("keeps the live sale when the cancelled copy is read after it", async () => {
+    await sale(again());
+    await sale(dead());
+    await live();
+    await sync();
+    await live();
+  });
+
+  it("keeps it when the cancelled copy waited for a busy turn", async () => {
+    const busy = { book: async () => ({ kind: "busy" as const }) };
+    await expect(
+      dispatchInvoice(
+        { ...sales(), records: { ...records(orgId), ...busy } },
+        dead(),
+      ),
+    ).rejects.toThrow();
+    await dispatchInvoice(sales(), again());
+    await sync();
+    await live();
+  });
+
+  it("keeps it when one of two live copies is cancelled, and voids on both", async () => {
+    await sale(record());
+    await sale(again());
+    await cancel("transmitted");
+    await live();
+
+    m.transmitted.mockResolvedValueOnce(
+      page([], {
+        cancelledInvoices: [
+          {
+            invoiceMark: AGAIN,
+            cancellationMark: "400000000000098",
+            cancellationDate: "2026-04-01",
+          },
+        ],
+      }),
+    );
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+});
+
+describe("a cancellation next to a write that fails", () => {
+  const dead = (spec: InvoiceSpec = {}) => ({
+    ...record(spec),
+    cancelledByMark: CANCEL_MARK,
+  });
+  const sales = () => ({ ...context(), direction: "transmitted" as const });
+  async function refuse(table: string, when: string) {
+    await db().execute(
+      sql.raw(`create or replace function refuse_now() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_now before ${when} on ${table}
+        for each row execute function refuse_now()`),
+    );
+    return () => db().execute(sql.raw(`drop trigger refuse_now on ${table}`));
+  }
+
+  it("voids a sale whose correction cannot be stored", async () => {
+    await sold();
+    const allow = await refuse("inbox_item", "update of amount");
+    m.transmitted.mockResolvedValueOnce(page([dead(doubled)]));
+    await sync();
+    await allow();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("closes the amount card of the sale it voids", async () => {
+    await sold();
+    m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
+    await sync();
+    expect(await cards()).toMatchObject([{ status: "open" }]);
+    m.transmitted.mockResolvedValueOnce(page([dead(doubled)]));
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", status: "resolved" },
+    ]);
+  });
+
+  it("voids on the next run what a crash after the booking left live", async () => {
+    const crash = {
+      cancel: async () => {
+        throw new Error("crash");
+      },
+    };
+    const ctx = { ...sales(), records: { ...records(orgId), ...crash } };
+    await sold();
+    // Without its record, the read is new and the booking links the sale.
+    await db().delete(inboxItems).where(eq(inboxItems.orgId, orgId));
+    await expect(dispatchInvoice(ctx, dead())).rejects.toThrow("crash");
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("cards a record that gives up in the page of its cancellation", async () => {
+    const allow = await refuse("document", "insert");
+    let cursor = emptyCursor();
+    for (let i = 0; i < 4; i++) cursor = recordAttempt(cursor, MARK);
+    await processPage(
+      context(),
+      page([record()], {
+        cancelledInvoices: [
+          {
+            invoiceMark: MARK,
+            cancellationMark: CANCEL_MARK,
+            cancellationDate: "2026-04-01",
+          },
+        ],
+      }),
+      cursor,
+    );
+    await allow();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it.each(["busy", "failed"] as const)(
+    "throws a %s cancellation to the loop",
+    async (kind) => {
+      const port = { cancel: async () => ({ kind }) };
+      await sold();
+      await expect(
+        dispatchInvoice(
+          { ...sales(), records: { ...records(orgId), ...port } },
+          dead(),
+        ),
+      ).rejects.toThrow();
+    },
+  );
+
+  it("stops the retry step at the first busy turn", async () => {
+    await twoCancelled();
+    const cancel = vi.fn(async () => ({ kind: "busy" as const }));
+    await retryWaitingCancels(orgId, { ...records(orgId), cancel });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  /** Two linked records with a cancellation nothing has applied. */
+  async function twoCancelled() {
+    m.transmitted.mockResolvedValueOnce(
+      page([record(), { ...invoice("400000000000002", { aa: "2" }) }]),
+    );
+    await sync();
+    await db()
+      .update(inboxItems)
+      .set({
+        rawPayloadJson: sql`${inboxItems.rawPayloadJson} || '{"cancelledByMark":"1"}'::jsonb`,
+      })
+      .where(eq(inboxItems.orgId, orgId));
+  }
 });

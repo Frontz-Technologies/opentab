@@ -33,11 +33,6 @@ const { dbHolder, files } = vi.hoisted(() => ({
   files: new Map<string, Buffer>(),
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -66,11 +61,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  completeSourceRecord,
-  stageSourceFile,
-  type ReadRecord,
-} from "@/lib/inbox";
+import { stageSourceFile, type ReadRecord } from "@/lib/inbox";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import type { Tx } from "@/lib/inbox/link";
 import type { InboxItem } from "@opentab/db/schema";
@@ -81,8 +72,10 @@ import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { emptyCounts } = await import(`${base}/counts`);
 const { fillMissingVat } = await import(`${base}/fill-vat`);
+const { completeSourceRecord } = await import("./helpers/ingest");
 
 // Duplicate bill: mail copy (one 0% line) and tax office copy (real VAT lines).
 // Either order, the tax office lines win and the VAT report counts its VAT.
@@ -125,6 +118,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     direction: "received" as const,
     startDate: "2026-01-01",
     dryRun: false,
+    records: records(orgId),
     counts: emptyCounts(),
   });
 
@@ -403,7 +397,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillMissingVat,
     });
-    expect(result).toEqual({ kind: "exists", expenseId: mine.id });
+    expect(result).toEqual({ kind: "exists", documentId: mine.id });
     const { expense: after, items } = await expense(orgId);
     expect(after.taxAmount).toBe("24.00");
     expect(items.map((i) => i.taxRate)).toEqual(["24.00"]);

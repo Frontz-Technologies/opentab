@@ -60,8 +60,8 @@ vi.mock("@/lib/country/countries", async (original) => {
   const real = await original<typeof import("@/lib/country/countries")>();
   return {
     ...real,
-    COUNTRIES: real.COUNTRIES.map((load) => () => ({
-      ...load(),
+    COUNTRIES: real.COUNTRIES.map((country) => ({
+      ...country,
       integrations: [stub],
     })),
   };
@@ -82,14 +82,13 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS } from "@/lib/books";
+import { KINDS, numberColumns } from "@/lib/books";
 import { createExecutor, defineRegistry, registry } from "@/lib/capabilities";
 import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { submissionCapabilities } from "@/lib/capabilities/areas/documents/submissions";
-import { getCountryProvider } from "@/lib/country";
 import { cancelDocument } from "@/lib/country/cancel-document";
 import { gateRetry } from "@/lib/country/retry-check";
 import {
@@ -1143,7 +1142,7 @@ describe("the lock re-reads what the lookup judged", () => {
       await attempt(ORG, id, STATES.unclear);
       const prepared = await prepareResolution(
         { orgId: ORG, documentId: id, integration: "stub" },
-        { inOrg, providerOf: getCountryProvider },
+        { inOrg },
       );
       await expect(
         apply(id, { ...prepared, seen: tamper(prepared.seen!) }),
@@ -1241,7 +1240,7 @@ async function creditNote(
         origin: "manual",
         issuer: "opentab",
         status,
-        number: `N-${Math.random().toString(36).slice(2, 10)}`,
+        ...numberColumns(`N-${Math.random().toString(36).slice(2, 10)}`),
         ...(kind === "credit_note" && { reason: "return" }),
         contactId: client.a,
         issueDate: "2026-02-10",

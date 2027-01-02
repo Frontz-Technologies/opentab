@@ -5,7 +5,7 @@ import { formatAmount, sourceChangeProp } from "../documents/format-amount";
 import type { CardFormat } from "../documents/difference-line";
 import { cardLines, voidsProp } from "../documents/todo-list";
 import { formatDay } from "../documents/format-day";
-import { cardHref } from "../documents/card-href";
+import { cardHref, purchaseOf } from "../documents/card-href";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,7 @@ export async function InboxList({
           fmt.day(row.date) ??
           "-";
         const flag = row.flagDetail;
+        const bill = purchaseOf(row.target);
         return (
           <li
             key={`${row.kind}:${row.flagId ?? row.inboxItemId}`}
@@ -141,8 +142,8 @@ export async function InboxList({
                 kind={row.kind}
                 flagId={row.flagId}
                 buttons={row.buttons}
-                expenseId={row.target.expenseId}
-                documentKind={row.documentKind}
+                documentId={bill?.documentId ?? null}
+                documentKind={bill?.documentKind}
                 inboxItemId={row.inboxItemId}
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}

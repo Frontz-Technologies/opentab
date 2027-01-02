@@ -143,8 +143,8 @@ const CATEGORY_SEED_CALLERS = [
 /** Every queue of the worker. A new one is listed here with what it writes. */
 const QUEUES: Record<string, QueueUse> = {
   DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
-  INTEGRATION_SYNC: { pending: "the sync books records" },
-  PROCESS_SOURCE_RECORD: { pending: "a read mail file is booked" },
+  INTEGRATION_SYNC: { command: "lib/worker/source-records.ts" },
+  PROCESS_SOURCE_RECORD: { command: "lib/worker/source-records.ts" },
   CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
   DELETE_STORED_FILES: { technical: "storage objects of removed files" },
   SWEEP_FILES: { technical: "files nothing refers to" },
@@ -168,6 +168,8 @@ const MYDATA = "lib/country/providers/gr/integrations/mydata/inbound";
 const KEPT: Record<string, string[]> = {
   // A person's "mark all as paid", run by a command.
   [`${MYDATA}/mark-paid.ts`]: ["recordPayment"],
+  // A supplier of a synced record, saved by the booking command.
+  "lib/contacts/source-contact.ts": ["insert contacts"],
   // Saves a contact inside the command that asked for it.
   "lib/contacts/save.ts": [
     "insert contactIdentifiers",
@@ -177,46 +179,40 @@ const KEPT: Record<string, string[]> = {
   "lib/accountant-package/share-i18n.ts": ["computed import()"],
   // The fixed categories of a country, safe to repeat.
   "lib/expenses/category-seed.ts": ["insert expenseCategories"],
+  // The record of a send attempt; the person's send is the audited command.
+  "lib/country/preflight-failure.ts": ["insert countryIntegrationSubmissions"],
+  "lib/country/retry-check.ts": [
+    "update countryIntegrationSubmissions",
+    "insert countryIntegrationSubmissions",
+  ],
+  "lib/country/submit-outcome.ts": ["update countryIntegrationSubmissions"],
+  // A person's cancel of a sent document, run by its send job.
+  "lib/country/cancel-document.ts": ["update countryIntegrationSubmissions"],
+  // A person's answer to an unclear send, run by a command.
+  "lib/country/resolve-submission.ts": ["update countryIntegrationSubmissions"],
+  // Our own sent copy read back, run by confirm_sent_document and book_source_record.
+  [`${MYDATA}/confirm-sent-copy.ts`]: ["update countryIntegrationSubmissions"],
 };
 
-/** Writes to the books without a job command of their own. Only shrinks. */
+/** Writes outside a job command that stay, each with its reason. Only shrinks. */
 const BOOKING: Record<string, string[]> = {
-  // Sync booking.
-  [`${MYDATA}/build-failure.ts`]: ["update inboxItems"],
-  [`${MYDATA}/cancel-sale-document.ts`]: [
-    "applyTransition",
-    "voidPayment",
-    "update inboxItems",
-    "insert documentFlags",
-    "update documentFlags",
-  ],
-  [`${MYDATA}/confirm-sent-copy.ts`]: [
-    "update inboxItems",
-    "insert documentFlags",
-  ],
-  [`${MYDATA}/credit-links.ts`]: ["linkCredit", "parentsOfReferences"],
+  // A record that cannot be read is kept for a person; nothing is booked.
   [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
-  [`${MYDATA}/record-dispatch.ts`]: [
-    "ingestSourceRecord",
-    "refreshStoredRow",
-    "insert documentFlags",
-    "update documentFlags",
-  ],
-  [`${MYDATA}/repair.ts`]: ["resumeSourceRecord"],
-  // A supplier of a synced record.
-  "lib/contacts/source-contact.ts": ["insert contacts"],
+  // Intake: stores the record, which book_source_record books, and notes why
+  // one could not be read or stored.
+  [`${MYDATA}/record-dispatch.ts`]: ["ingestSourceRecord", "noteBuildFailure"],
   // The PDF fetch's own state on the record.
   "lib/document-fetch/fetch-document.ts": ["update inboxItems"],
   "lib/document-fetch/states.ts": ["update inboxItems"],
   "lib/document-fetch/sweep.ts": ["update inboxItems"],
-  // Mail booking.
+  // Mail intake and claims; the booking is process_source_record's commands.
   "lib/mailbox/handle-message.ts": ["stageSourceFile"],
   "lib/mailbox/run.ts": ["claimUnsettledSources", "releaseUnsettledTries"],
   "lib/worker/process-source-record.ts": [
     "completeSourceRecord",
+    // Sets aside a mailed file that is no invoice; nothing is booked.
     "ignoreStagedSource",
-    "markSourceSettled",
-    "resumeSourceRecord",
+    "releaseUnsettledTries",
     "saveIncompleteReading",
     "setReadState",
   ],

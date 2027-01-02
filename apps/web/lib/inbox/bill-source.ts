@@ -9,7 +9,12 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
-import { InvalidContentError, Money, PeriodClosedError } from "@/lib/books";
+import {
+  InvalidContentError,
+  Money,
+  PeriodClosedError,
+  normalizeDocumentNumber,
+} from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { writeBillContent } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
@@ -152,7 +157,15 @@ async function overwrite(
   ) {
     return { kind: "not_found" };
   }
-  await writeBillContent(tx, orgId, bill, fill.content);
+  // The number and day a card asks about are taken with the lines.
+  await writeBillContent(tx, orgId, bill, fill.content, {
+    ...(row.documentNumber &&
+      normalizeDocumentNumber(row.documentNumber) !==
+        normalizeDocumentNumber(bill.number ?? "") && {
+        number: row.documentNumber,
+      }),
+    ...(row.issueDate && { issueDate: row.issueDate }),
+  });
   await recordActivityInTx(tx, {
     orgId,
     entityType: ENTITY_TYPE.DOCUMENT,

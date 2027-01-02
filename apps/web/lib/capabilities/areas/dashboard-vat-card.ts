@@ -29,9 +29,8 @@ function periodParts(start: string, net: number, locale: string) {
 }
 
 /**
- * VAT card figures from the same reader the chat's get_vat_position uses, so
- * they cannot disagree. Null when not registered, no report or no figures. A
- * failed query throws: the caller runs it in a savepoint.
+ * Same reader as get_vat_position, so the two cannot disagree. A failed query
+ * throws: the caller runs it in a savepoint.
  */
 export async function loadVatCardData(
   ctx: ExecutionContext,

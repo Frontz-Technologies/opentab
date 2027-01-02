@@ -1,9 +1,8 @@
 import { Money, minorUnits } from "./money";
 
 /**
- * Splits `total` over `shares` in whole minor units so the parts add up to the
- * total exactly. Shares are unrounded amounts at the total's scale; the
- * largest fractional remainder gets the leftover units, ties to the lower index.
+ * Parts in minor units add up to `total` exactly: the largest remainders get
+ * the leftover units, ties to the lower index.
  */
 export function allocateLargestRemainder(
   total: string,

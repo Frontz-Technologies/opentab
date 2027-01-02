@@ -10,12 +10,10 @@ import {
   paidProofOf,
   saysStillOwed,
   getStagedSource,
-  isLegitimatelyUnmatched,
   OrgLockTimeoutError,
   ignoreStagedSource,
-  markSourceSettled,
+  releaseUnsettledTries,
   NOT_INVOICE_REASON,
-  resumeSourceRecord,
   saveIncompleteReading,
   setReadState,
   storedReadState,
@@ -34,6 +32,8 @@ import type { FileScope } from "@/lib/files";
 import { getFile } from "@/lib/storage";
 import { createLogger } from "@/lib/logging";
 import { isMailboxEnabled } from "@/lib/mailbox";
+import { QUEUE } from "@/lib/jobs";
+import { sourceRecords } from "./source-records";
 
 const log = createLogger("job:process-source-record");
 
@@ -63,8 +63,7 @@ export type SourceReadStatus =
 const SAVE_TRIES = 3;
 
 /**
- * Returns why a file may not go to the model now, or the key. The
- * organisation's own "off" wins over a deployment key: mail comes from
+ * The organisation's own "off" wins over a deployment key: mail comes from
  * strangers, so nothing leaves without consent.
  */
 async function gate(
@@ -88,11 +87,9 @@ async function gate(
 }
 
 /**
- * Reads one stored mail file with the model and settles the row. Safe to rerun:
- * stops at any row no longer waiting. Failed reading throws so the queue
- * retries; the last attempt marks failed. Logs codes only, never file names or
- * content. Mailbox or AI off, no key, or a busy turn: no failure is recorded and
- * the file stays for a later run.
+ * Safe to rerun: stops at any row no longer waiting. A failed read throws so
+ * the queue retries; AI off, no key or a busy turn is no failure. Logs codes
+ * only, never file names or content.
  */
 export async function processSourceRecord(
   rawPayload: unknown,
@@ -110,11 +107,11 @@ export async function processSourceRecord(
   if (row.amount !== null) {
     // A crash after the reading was saved: finish linking or drafting.
     if (state === READ_STATE.DONE) {
-      const outcome = await resumeSourceRecord(orgId, id);
-      if (outcome && outcome.kind !== "unmatched") {
-        await inOrg((db) => markSourceSettled(db, orgId, id));
+      if ((await book(orgId, id)) === "busy") {
+        // A busy turn spends none of the sweep's tries.
+        await inOrg((db) => releaseUnsettledTries(db, orgId, [id], new Date()));
+        return { status: "busy" };
       }
-      await tryAgainIfUnsettled(orgId, id, outcome);
     }
     return { status: "skipped" };
   }
@@ -145,6 +142,13 @@ export async function processSourceRecord(
     }
     throw err;
   }
+}
+
+/** A refusal is noted on the row, which the person sees: the job is done. */
+async function book(orgId: string, id: string): Promise<"busy" | "done"> {
+  const records = await sourceRecords(orgId, QUEUE.PROCESS_SOURCE_RECORD);
+  const { kind } = await records.book(id);
+  return kind === "busy" ? "busy" : "done";
 }
 
 /** Sets read progress, on a row that is still waiting only. */
@@ -232,11 +236,10 @@ async function readAndSettle(
     );
     return { status: "incomplete" };
   }
-  let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
     const proof = paidProofOf(data, verdict, today, currency);
-    outcome = await saveInTurn(() =>
+    const { kind } = await saveInTurn(() =>
       completeSourceRecord(
         orgId,
         id,
@@ -245,6 +248,7 @@ async function readAndSettle(
         !proof && saysStillOwed(data),
       ),
     );
+    return { status: kind === "stored" ? await book(orgId, id) : "done" };
   } catch (err) {
     if (err instanceof OrgLockTimeoutError) throw err;
     // A reading the schema rejects never gets better: it becomes a to-do.
@@ -258,22 +262,4 @@ async function readAndSettle(
     });
     throw new Error("settle_failed");
   }
-  await tryAgainIfUnsettled(orgId, id, outcome);
-  return { status: "done" };
-}
-
-/**
- * A file with no link, expense or flag is settled again unless it is meant to stay open (a credit note, a currency with
- * no rate).
- * Settling can fail silently, so queue a retry instead of the slow sweep.
- * Reuses the saved reading; the model is not called.
- */
-async function tryAgainIfUnsettled(
-  orgId: string,
-  id: string,
-  outcome: { kind: string } | null,
-): Promise<void> {
-  if (outcome?.kind !== "unmatched") return;
-  if (await isLegitimatelyUnmatched(orgId, id)) return;
-  throw new Error("settle_failed");
 }

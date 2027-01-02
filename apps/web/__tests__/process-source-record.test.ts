@@ -22,7 +22,7 @@ import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, files, storage, ai, turn } = vi.hoisted(() => ({
   /** How many more times the organisation's turn is not free. */
-  turn: { busy: 0 },
+  turn: { busy: 0, free: 0 },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -52,14 +52,11 @@ const { dbHolder, files, storage, ai, turn } = vi.hoisted(() => ({
 vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   const wait = () => {
-    if (turn.busy-- > 0) throw new real.OrgLockTimeoutError();
+    if (turn.free-- <= 0 && turn.busy-- > 0)
+      throw new real.OrgLockTimeoutError();
   };
   return {
     ...real,
-    withOrgLock: async (_orgId: string, fn: () => Promise<unknown>) => {
-      wait();
-      return fn();
-    },
     takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
       wait();
       return real.takeOrgTurn(...args);
@@ -119,6 +116,7 @@ import {
   savedPaymentQuote,
   savedTotal,
   stageSourceFile,
+  claimUnsettledSources,
   setReadState,
 } from "@/lib/inbox";
 import { createBillFromRecord } from "./helpers/inbox-writers";
@@ -181,6 +179,7 @@ describe("process-source-record", () => {
     ai.extract.mockReset();
     storage.during = null;
     turn.busy = 0;
+    turn.free = 0;
     await db()
       .update(mailboxAccounts)
       .set({ enabled: true })
@@ -546,6 +545,24 @@ describe("process-source-record", () => {
       expect(ai.extract).toHaveBeenCalledTimes(2);
     });
 
+    it("keeps a file that had no rate to be settled, and the next run books it", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(
+        reading({ currency: "USD", documentNumber: "USD-7" }),
+      );
+      vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+        new Error("rate service down"),
+      );
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+      const left = await getStagedSource(db(), orgA, id);
+      expect(left).toMatchObject({ documentId: null, toBeSettled: true });
+      // The sweep queues it again; the model is not called twice.
+      expect(await run(orgA, id)).toEqual({ status: "skipped" });
+      const done = await getStagedSource(db(), orgA, id);
+      expect(done?.documentId).toBeTruthy();
+      expect(ai.extract).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       ["a full reading", reading(), "done"],
       ["a half reading", reading({ totalAmount: null }), "incomplete"],
@@ -565,6 +582,50 @@ describe("process-source-record", () => {
         expect(ai.extract).toHaveBeenCalledTimes(2);
       },
     );
+
+    it("returns busy, never failed, when the booking after a saved reading is busy", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(reading({ documentNumber: "BUSY-1" }));
+      // The save gets its turn, the booking does not.
+      turn.free = 1;
+      turn.busy = 99;
+      expect(await run(orgA, id)).toEqual({ status: "busy" });
+      expect((await stateOf(id)).read.state).toBe("done");
+    });
+
+    it("gives the sweep's try back when the booking is busy", async () => {
+      const id = await stage();
+      await db()
+        .update(inboxItems)
+        .set({
+          amount: "50.00",
+          issueDate: "2026-03-11",
+          currency: "EUR",
+          rawPayloadJson: { read: { state: "done", tries: 1 } },
+        })
+        .where(eq(inboxItems.id, id));
+      turn.busy = 99;
+      expect(await run(orgA, id)).toEqual({ status: "busy" });
+      expect((await stateOf(id)).read).toMatchObject({ tries: 0 });
+    });
+
+    it("is not queued again by the sweep once it is decided", async () => {
+      const id = await stage();
+      const set = (toBeSettled: boolean) =>
+        db()
+          .update(inboxItems)
+          .set({
+            amount: "50.00",
+            toBeSettled,
+            rawPayloadJson: { read: { state: "done" } },
+          })
+          .where(eq(inboxItems.id, id));
+      const later = new Date(Date.now() + 60_000);
+      await set(false);
+      expect(await claimUnsettledSources(db(), orgA, later)).not.toContain(id);
+      await set(true);
+      expect(await claimUnsettledSources(db(), orgA, later)).toContain(id);
+    });
 
     it("never lets a late failure overwrite incomplete", async () => {
       const id = await stage();
@@ -618,31 +679,9 @@ describe("process-source-record", () => {
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
       const row = await getStagedSource(db(), orgA, id);
       expect(row?.documentId).toBeTruthy();
-      // Settling ran to an end, so the sweep must never settle it again.
-      expect(
-        (row?.rawPayloadJson as { read: { settled?: boolean } }).read.settled,
-      ).toBe(true);
+      // Decided, so the sweep must never settle it again.
+      expect(row?.toBeSettled).toBe(false);
       expect(ai.extract).not.toHaveBeenCalled();
-    });
-
-    it("tries a read file again when settling left it with no expense and no flag", async () => {
-      const id = await stage();
-      ai.extract.mockResolvedValue(
-        reading({ currency: "USD", documentNumber: "USD-7" }),
-      );
-      // The rate service is down for this one try: the file is read and
-      // saved, but not drafted.
-      vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
-        new Error("rate service down"),
-      );
-      await expect(run(orgA, id)).rejects.toThrow(/^settle_failed$/);
-      const left = await getStagedSource(db(), orgA, id);
-      expect(left?.documentId).toBeNull();
-      // The next try finishes it, without a second call to the model.
-      expect(await run(orgA, id)).toEqual({ status: "skipped" });
-      const done = await getStagedSource(db(), orgA, id);
-      expect(done?.documentId).toBeTruthy();
-      expect(ai.extract).toHaveBeenCalledTimes(1);
     });
 
     it("leaves a file with no rate for its currency as a to-do, not a retry loop", async () => {

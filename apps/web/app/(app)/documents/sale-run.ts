@@ -9,10 +9,7 @@ import type { CapabilityResult } from "@/lib/capabilities";
 import type { saleErrorKey } from "@/lib/invoicing/client";
 
 /**
- * Runs one button of a document. A refusal and a lost answer reload the page:
- * another tab may have changed it. `changed` then closes what was asked about
- * the old state, unless the dialog can solve the refusal itself. An expense
- * passes `purchaseErrorKey` for its own words.
+ * A refusal and a lost answer reload the page: another tab may have changed it.
  */
 export function useSaleRun(keyOf?: typeof saleErrorKey) {
   const t = useTranslations("saleErrors");

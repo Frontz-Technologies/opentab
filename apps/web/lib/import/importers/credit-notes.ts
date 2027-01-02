@@ -9,10 +9,8 @@ import {
 import { MOST_AMOUNT } from "@/lib/books/client";
 import { QUANTITY_MAX } from "@/lib/validation";
 
-// reason is required (enum CREDIT_NOTE_REASON); parentInvoiceNumber is an
-// optional back-ref resolved at commit-time, never auto-created. Empty
-// creditNoteNumber imports as DRAFT; opentab assigns the number on first
-// publish.
+// parentInvoiceNumber is an optional back-ref resolved at commit-time, never
+// auto-created. Empty creditNoteNumber imports as DRAFT; opentab assigns it.
 export const creditNoteRowSchema = z.object({
   creditNoteNumber: documentNumber(50),
   issueDate: importDate,

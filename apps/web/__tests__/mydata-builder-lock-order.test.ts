@@ -18,10 +18,6 @@ const { dbHolder, m, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 // Marks the claim of the source row: an UPDATE of inbox_item inside a
 // transaction takes the row lock (`claimRow`).
 vi.mock("@/lib/tenancy/pool", async () => {
@@ -87,8 +83,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
   };
 });
 
-const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 
 let teardown: () => Promise<void>;
 

@@ -22,11 +22,6 @@ const { dbHolder, files, storeFault } = vi.hoisted(() => ({
   files: new Map<string, Buffer>(),
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -54,7 +49,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  completeSourceRecord,
   countSourceFilesSince,
   getStagedSource,
   ignoreStagedSource,
@@ -65,6 +59,7 @@ import {
   type ReadRecord,
 } from "@/lib/inbox";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 let n = 0;
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);
@@ -314,7 +309,7 @@ describe("stage and complete a mailbox file", () => {
     const expense = await seedBill(db(), orgE);
     const id = await stage(orgE, "regenerated");
     const outcome = await completeSourceRecord(orgE, id, read());
-    expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: expense.id });
     expect(await expenseCount(orgE)).toBe(1);
   });
 

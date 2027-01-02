@@ -5,6 +5,7 @@
  * file when TENANCY_PG is missing. The integration is a stub: no tax authority
  * is contacted.
  */
+import { numberColumns } from "@/lib/books";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
@@ -26,7 +27,9 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { cancelDocument } from "@/lib/country/cancel-document";
@@ -70,7 +73,7 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
         origin: "manual",
         issuer: "opentab",
         status: "void",
-        number: `INV-${randomUUID().slice(0, 8)}`,
+        ...numberColumns(`INV-${randomUUID().slice(0, 8)}`),
         contactId: contact.id,
         issueDate: "2026-02-10",
         currencyCode: "EUR",

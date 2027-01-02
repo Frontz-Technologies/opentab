@@ -34,12 +34,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -60,7 +54,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 );
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { ingestSourceRecord } = await import("../lib/inbox");
+const { ingestSourceRecord } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { writeSourceSale } = await import("@/lib/inbox");
 const { settleOptionsFor } = await import(`${base}/record-dispatch`);
@@ -82,7 +76,7 @@ const build = (org: string, row: InboxItem, payload: unknown) =>
     org,
     row,
     settleOptionsFor(payloadAsInvoice(payload)).readSale!(row),
-  ).then((made) => ({ invoiceId: made.documentId }));
+  ).then((made) => ({ documentId: made.documentId }));
 
 /** The same call the sync makes for an issued income document. */
 function ingest(org: string, doc: ReturnType<typeof invoice>) {
@@ -339,7 +333,7 @@ describe("issued document repeats", () => {
       .where(eq(inboxItems.orgId, orgId));
     const again = await build(orgId, row, row.rawPayloadJson);
     const [inv] = await invoiceRows();
-    expect(again).toEqual({ invoiceId: inv.id });
+    expect(again).toEqual({ documentId: inv.id });
     expect(await invoiceRows()).toHaveLength(1);
     expect(await itemRows(inv.id)).toHaveLength(1);
   });
@@ -356,7 +350,7 @@ describe("issued document repeats", () => {
         externalId: mark(22),
       });
     const outcome = await ingest(orgId, issued(22));
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: mine });
     expect(await invoiceRows()).toHaveLength(1);
   });
 });

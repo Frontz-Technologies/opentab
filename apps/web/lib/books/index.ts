@@ -21,14 +21,14 @@
  */
 
 // money and totals
-export { Money, minorUnits, roundAmount, sumAmounts } from "./money";
+export { Money, roundAmount, sumAmounts } from "./money";
 export {
   computeDocument,
   InvalidTotalsInputError,
   totalsFromRows,
 } from "./totals";
 export { quoteFigures } from "./quote-figures";
-export { normalizeDocumentNumber } from "./document-number";
+export { normalizeDocumentNumber, numberColumns } from "./document-number";
 export {
   formatInvoiceNumber,
   renderInvoiceNumberPattern,
@@ -46,17 +46,15 @@ export type {
 
 // kinds, action map and unit codes
 export {
-  CREDIT_KINDS,
   DIRECTION,
   KINDS,
   LINK_PAIRS,
   SIGN,
   TYPE_CODE,
-  canLink,
   KIND_STATUSES,
 } from "./kinds";
 export type { Kind, LinkType } from "./kinds";
-export { ACTIONS, allowedActions, resolveAction } from "./transitions";
+export { ACTIONS, allowedActions } from "./transitions";
 export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor, unitWord } from "./units";
 export type { UnitCode } from "./units";
@@ -82,12 +80,8 @@ export {
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { convertQuote } from "./convert-quote";
-export { assertVersion, nextUpdatedAt, versionOf } from "./version";
-export {
-  canonicalCounterparty,
-  counterpartyPreview,
-  withContactCountry,
-} from "./counterparty";
+export { versionOf } from "./version";
+export { counterpartyPreview, withContactCountry } from "./counterparty";
 export {
   issueDatesOf,
   linksOf,
@@ -124,7 +118,6 @@ export { recordPayment, voidPayment } from "./payments";
 export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
 export {
-  creditedSql,
   fullyCreditedSql,
   openBalance,
   openBalanceSql,
@@ -152,7 +145,7 @@ export {
   detachFile,
 } from "./attachments";
 export { creditedAmount, linkAmount } from "./credits";
-export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
+export { refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier, orgCurrencyOf } from "./input";
 export { createBill } from "./create-bill";
 export {

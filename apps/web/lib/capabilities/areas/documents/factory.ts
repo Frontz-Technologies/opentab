@@ -62,9 +62,8 @@ const compact = <T extends object>(input: T): T =>
 const R2 = ["issue", "send", "void", "delete"];
 
 /**
- * The amounts of a purchase document that a linked source record stated stay
- * as stated: a new total or currency is refused, and the write is rolled back.
- * Checked on the result, under the document's lock.
+ * Amounts a linked source record stated stay as stated: a new total or currency
+ * is refused and the write rolled back.
  */
 const keepStatedAmounts =
   (db: Db, orgId: string, id: string) =>

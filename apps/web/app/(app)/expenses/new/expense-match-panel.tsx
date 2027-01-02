@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import type { CapabilityOutput } from "@/lib/capabilities";
-import type { Difference } from "@/lib/inbox/reconcile-types";
+import type { Difference } from "@/lib/inbox";
 import { differenceLine } from "../../documents/difference-line";
 import { formatAmount } from "../../documents/format-amount";
 import { formatDay } from "../../documents/format-day";
@@ -90,7 +90,7 @@ export function ExpenseMatchPanel({
     hasFile &&
     match.kind === "same" &&
     match.items.length === 1 &&
-    only.type === "expense";
+    only.type === "purchase";
   const panel = useRef<HTMLDivElement>(null);
   // The panel appears below the Save button, often off screen: bring it into
   // view and move focus to it so keyboard and screen reader users reach it.

@@ -1,21 +1,19 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
-import { format, parseISO } from "date-fns";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { LineChart, Plus } from "lucide-react";
-import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { unwrapResult } from "@/components/forms/unwrap-result";
-import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
+import { getPnlReport, exportPnlCsv } from "../actions";
+import { ReportPeriodPicker, useReportPeriod } from "../report-period";
 import { useCategoryLabel } from "@/components/reports/use-category-label";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
 
-type Preset = "month" | "quarter" | "year" | "lastYear";
+const PRESETS = ["month", "quarter", "year", "lastYear"] as const;
 
 function ChangeIndicator({ value }: { value: number | null }) {
   if (value === null) return null;
@@ -56,18 +54,16 @@ export function PnlClient({
   const categoryLabel = useCategoryLabel();
   const numberFormat = useNumberFormat();
   const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
-  const [startDate, setStartDate] = useState(defaultStart);
-  const [endDate, setEndDate] = useState(defaultEnd);
+  const period = useReportPeriod(defaultStart, defaultEnd, "month");
+  const { startDate, endDate, isPending, startTransition } = period;
   const [data, setData] = useState<PnlReportData | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [activePreset, setActivePreset] = useState<Preset | null>("month");
 
   useEffect(() => {
     startTransition(async () => {
       const result = await getPnlReport(startDate, endDate);
       setData(unwrapResult(result));
     });
-  }, [startDate, endDate]);
+  }, [startDate, endDate, startTransition]);
 
   const handleExport = () => {
     startTransition(async () => {
@@ -82,29 +78,6 @@ export function PnlClient({
     });
   };
 
-  // The server works out the dates from today in the user's time zone.
-  const setPreset = (preset: Preset) => {
-    startTransition(async () => {
-      const { start, end } = unwrapResult(await resolveReportPeriod(preset));
-      setActivePreset(preset);
-      setStartDate(start);
-      setEndDate(end);
-    });
-  };
-
-  const handleRangeChange = (range: DateRange | undefined) => {
-    setActivePreset(null);
-    if (range?.from) setStartDate(format(range.from, "yyyy-MM-dd"));
-    if (range?.to) setEndDate(format(range.to, "yyyy-MM-dd"));
-  };
-
-  const range: DateRange | undefined = startDate
-    ? {
-        from: parseISO(startDate),
-        to: endDate ? parseISO(endDate) : undefined,
-      }
-    : undefined;
-
   const isEmpty =
     data !== null &&
     data.revenue.byClient.length === 0 &&
@@ -113,31 +86,7 @@ export function PnlClient({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <div className="w-full sm:w-72">
-          <DateRangePicker
-            value={range}
-            onChange={handleRangeChange}
-            ariaLabel={t("dateRange")}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1 ml-auto">
-          {(["month", "quarter", "year", "lastYear"] as const).map((p) => {
-            const active = activePreset === p;
-            return (
-              <button
-                key={p}
-                onClick={() => setPreset(p)}
-                className={`px-3 py-1.5 rounded-full text-xs font-label uppercase tracking-wider transition-colors ${
-                  active
-                    ? "bg-primary-container/20 text-primary"
-                    : "text-on-surface-variant hover:bg-surface-container-high"
-                }`}
-              >
-                {t(`period${p.charAt(0).toUpperCase() + p.slice(1)}`)}
-              </button>
-            );
-          })}
-        </div>
+        <ReportPeriodPicker period={period} presets={PRESETS} />
       </div>
 
       {data && !isEmpty && (

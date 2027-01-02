@@ -31,10 +31,13 @@ export function groupByExpense(
   const found = new Map<string, Set<ExpenseIssueKind>>();
   for (const r of rows) {
     const kind = KIND_BY_EXCEPTION[r.kind];
-    if (!r.expenseId || !kind || !wanted.has(kind)) continue;
-    const set = found.get(r.expenseId) ?? new Set<ExpenseIssueKind>();
+    const id = r.documentId;
+    const sale =
+      r.documentKind === "invoice" || r.documentKind === "credit_note";
+    if (!id || sale || !kind || !wanted.has(kind)) continue;
+    const set = found.get(id) ?? new Set<ExpenseIssueKind>();
     set.add(kind);
-    found.set(r.expenseId, set);
+    found.set(id, set);
   }
   return new Map(
     [...found].map(([id, set]) => [

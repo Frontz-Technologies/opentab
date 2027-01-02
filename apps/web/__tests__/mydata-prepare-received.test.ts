@@ -1,3 +1,8 @@
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  resumeSourceRecord,
+} from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { purchasesOf } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
@@ -25,10 +30,6 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -53,8 +54,7 @@ const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
 );
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { ingestSourceRecord, resumeSourceRecord, draftKeyFor } =
-  await import("@/lib/inbox");
+const { draftKeyFor } = await import("@/lib/inbox");
 const { createBillFromRecord } = await import("./helpers/inbox-writers");
 
 describe("prepareReceived through the documents engine", () => {
@@ -89,14 +89,15 @@ describe("prepareReceived through the documents engine", () => {
   /** Settles a parked row like a sync does: booked, linked to the expense of its UID, or flagged. */
   async function book(
     row: InboxItem,
-  ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
+  ): Promise<{ documentId: string; replayed?: true } | { flagIds: string[] }> {
+    await leaveUnsettled(orgId, row.id);
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
     });
     if (!out) throw new Error("row is no longer unmatched");
-    if (out.kind === "created") return { expenseId: out.expenseId };
-    if (out.kind === "linked" && out.expenseId) {
-      return { expenseId: out.expenseId, replayed: true };
+    if (out.kind === "created") return { documentId: out.documentId };
+    if (out.kind === "linked" && out.documentId) {
+      return { documentId: out.documentId, replayed: true };
     }
     if (out.kind === "flagged") return { flagIds: out.flagIds };
     throw new Error(`unexpected outcome ${out.kind}`);
@@ -120,9 +121,9 @@ describe("prepareReceived through the documents engine", () => {
   /** The contact of the bill that booking this record makes. */
   async function bookedContact(row: InboxItem) {
     const out = await book(row);
-    if (!("expenseId" in out)) throw new Error("not booked");
+    if (!("documentId" in out)) throw new Error("not booked");
     const bills = await purchasesOf(dbHolder.current, orgId);
-    return bills.find((b) => b.id === out.expenseId)!.contactId;
+    return bills.find((b) => b.id === out.documentId)!.contactId;
   }
 
   it("a booking the books refuse leaves no contact", async () => {
@@ -137,6 +138,7 @@ describe("prepareReceived through the documents engine", () => {
       .where(eq(inboxItems.orgId, closed));
     const { closePeriod } = await import("./books/writer-fixtures");
     await closePeriod(dbHolder.current, closed, "2026-01-01", "2026-12-31");
+    await leaveUnsettled(closed, row.id);
     const out = await resumeSourceRecord(closed, row.id, { prepare });
     expect(out?.kind).toBe("unmatched");
     expect(
@@ -232,12 +234,13 @@ describe("prepareReceived through the documents engine", () => {
     const second = await park("500000000000004", {}, "UID-K");
     const a = await book(first);
     const b = await book(second);
-    if (!("expenseId" in a) || !("expenseId" in b)) throw new Error("no link");
-    expect(b.expenseId).toBe(a.expenseId);
+    if (!("documentId" in a) || !("documentId" in b))
+      throw new Error("no link");
+    expect(b.documentId).toBe(a.documentId);
     const [expense] = await dbHolder.current
       .select()
       .from(documents)
-      .where(eq(documents.id, a.expenseId));
+      .where(eq(documents.id, a.documentId));
     expect(expense.importIdempotencyKey).toBe(draftKeyFor(first));
     expect(draftKeyFor(second)).toBe(draftKeyFor(first));
   });
@@ -249,7 +252,7 @@ describe("prepareReceived through the documents engine", () => {
       "UID-C",
     );
     const built = await book(row);
-    if (!("expenseId" in built)) throw new Error("no link");
+    if (!("documentId" in built)) throw new Error("no link");
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -268,7 +271,7 @@ describe("prepareReceived through the documents engine", () => {
     );
     const a = await book(first);
     const b = await book(second);
-    if (!("expenseId" in a)) throw new Error("no link");
+    if (!("documentId" in a)) throw new Error("no link");
     expect("flagIds" in b && b.flagIds).toHaveLength(1);
     const [stored] = await dbHolder.current
       .select()
@@ -280,7 +283,7 @@ describe("prepareReceived through the documents engine", () => {
       .from(documentFlags)
       .where(eq(documentFlags.inboxItemId, second.id));
     expect(flags).toHaveLength(1);
-    expect(flags[0].documentId).toBe(a.expenseId);
+    expect(flags[0].documentId).toBe(a.documentId);
   });
 
   it("raises no flag for a record that is no longer unmatched", async () => {
@@ -309,8 +312,9 @@ describe("prepareReceived through the documents engine", () => {
     expect(draftKeyFor(first)).not.toBe(draftKeyFor(second));
     const a = await book(first);
     const b = await book(second);
-    if (!("expenseId" in a) || !("expenseId" in b)) throw new Error("no link");
-    expect(b.expenseId).not.toBe(a.expenseId);
+    if (!("documentId" in a) || !("documentId" in b))
+      throw new Error("no link");
+    expect(b.documentId).not.toBe(a.documentId);
     expect(b).not.toHaveProperty("replayed");
   });
 
@@ -323,7 +327,7 @@ describe("prepareReceived through the documents engine", () => {
       .set({ currency: "USD" })
       .where(eq(inboxItems.id, second.id));
     const b = await book(second);
-    if (!("expenseId" in a)) throw new Error("no link");
+    if (!("documentId" in a)) throw new Error("no link");
     expect("flagIds" in b && b.flagIds).toHaveLength(1);
     const [stored] = await dbHolder.current
       .select()
@@ -336,12 +340,12 @@ describe("prepareReceived through the documents engine", () => {
     const first = await park("500000000000020", { type: "5.1" }, "UID-OWN-A");
     const second = await park("500000000000021", { type: "5.1" }, "UID-OWN-A");
     const a = await book(first);
-    if (!("expenseId" in a)) throw new Error("no link");
+    if (!("documentId" in a)) throw new Error("no link");
     const flagId = await createFlag(
       dbHolder.current,
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: a.expenseId },
+      { type: "purchase", id: a.documentId },
       {
         id: second.id,
         amount: second.amount ?? "0",
@@ -350,15 +354,15 @@ describe("prepareReceived through the documents engine", () => {
     );
     const made = await createBillFromRecord(orgId, second.id, {
       closeFlagId: flagId,
-      rejectedExpenseId: a.expenseId,
+      rejectedDocumentId: a.documentId,
       prepare,
     });
     if (made.kind !== "created") throw new Error(`got ${JSON.stringify(made)}`);
-    expect(made.expenseId).not.toBe(a.expenseId);
+    expect(made.documentId).not.toBe(a.documentId);
     const [own] = await dbHolder.current
       .select()
       .from(documents)
-      .where(eq(documents.id, made.expenseId));
+      .where(eq(documents.id, made.documentId));
     expect(own.importIdempotencyKey).toBe(draftKeyFor(second, { own: true }));
   });
 
@@ -375,7 +379,7 @@ describe("prepareReceived through the documents engine", () => {
     const first = await park("500000000000041", spec, "UID-V");
     const second = await park("500000000000042", spec, "UID-V");
     const a = await book(first);
-    if (!("expenseId" in a)) throw new Error("no link");
+    if (!("documentId" in a)) throw new Error("no link");
     const b = await book(second);
     expect(b).toEqual({ ...a, replayed: true });
   });

@@ -16,7 +16,7 @@ const idn = (o: Partial<DocumentIdentity> = {}): DocumentIdentity => ({
 });
 
 const exp = (id: string, o: Partial<DocumentIdentity> = {}): Candidate => ({
-  target: { type: "expense", id },
+  target: { type: "purchase", id },
   identity: idn(o),
 });
 
@@ -27,7 +27,7 @@ const src = (id: string, o: Partial<DocumentIdentity> = {}): Candidate => ({
 
 const linkTo = (id: string, via = "number_amount") => ({
   kind: "link",
-  target: { type: "expense", id },
+  target: { type: "purchase", id },
   via,
 });
 
@@ -49,7 +49,7 @@ describe("decide", () => {
     expect(d).toMatchObject({
       kind: "review",
       reason: "values_differ",
-      candidates: [{ type: "expense", id: "e1" }],
+      candidates: [{ type: "purchase", id: "e1" }],
     });
     expect(d).toHaveProperty("differences", [
       { field: "amount", ours: "124.00", theirs: "130.00" },
@@ -95,8 +95,8 @@ describe("decide", () => {
       kind: "review",
       reason: "several",
       candidates: [
-        { type: "expense", id: "e1" },
-        { type: "expense", id: "e2" },
+        { type: "purchase", id: "e1" },
+        { type: "purchase", id: "e2" },
       ],
     });
   });
@@ -131,7 +131,7 @@ describe("decide", () => {
     ).toMatchObject({
       kind: "review",
       reason: "no_date",
-      candidates: [{ type: "expense", id: "e1" }],
+      candidates: [{ type: "purchase", id: "e1" }],
     });
   });
 
@@ -141,13 +141,13 @@ describe("decide", () => {
         booked: [],
         pool: [exp("e1")],
       }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
   });
 
   it("SG-1 suggests when the existing expense has no number", () => {
     expect(
       decide(idn(), { booked: [], pool: [exp("e1", { number: "" })] }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
   });
 
   it("SG-1 suggests when the expense holds the amount after withholding", () => {
@@ -156,7 +156,7 @@ describe("decide", () => {
         booked: [],
         pool: [exp("e1", { number: "", amount: "104.00" })],
       }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
   });
 
   it("SG-1 suggests for a supplier known by name only, and not 8 days apart", () => {
@@ -166,7 +166,7 @@ describe("decide", () => {
         booked: [],
         pool: [exp("e1", { ...named, issueDate: "2026-03-10" })],
       }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
     expect(
       decide(idn({ number: "", issueDate: "2026-03-18" }), {
         booked: [],
@@ -184,7 +184,7 @@ describe("decide", () => {
     ).toMatchObject({
       kind: "review",
       reason: "no_tax_id",
-      candidates: [{ type: "expense", id: "e1" }],
+      candidates: [{ type: "purchase", id: "e1" }],
     });
   });
 
@@ -256,7 +256,7 @@ describe("decide", () => {
           pool: [exp("e1", { number: "", currency: "EUR", amount: "124.00" })],
         },
       ),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
   });
 
   it("SC-4 suggests the expense that agrees, not a nearer one with another amount", () => {
@@ -269,7 +269,7 @@ describe("decide", () => {
           exp("e2", { ...same, issueDate: "2026-03-12", amount: "99.00" }),
         ],
       }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e1" } });
   });
 
   it("suggests the nearest expense of the same supplier when the number is missing", () => {
@@ -282,7 +282,7 @@ describe("decide", () => {
           exp("e2", { ...same, issueDate: "2026-03-12" }),
         ],
       }),
-    ).toEqual({ kind: "new", suggestion: { expenseId: "e2" } });
+    ).toEqual({ kind: "new", suggestion: { documentId: "e2" } });
   });
 
   it("files as new when the missing number is more than a week apart", () => {
@@ -311,7 +311,7 @@ describe("decide", () => {
     expect(d).toMatchObject({
       kind: "review",
       reason: "source_differs",
-      candidates: [{ type: "expense", id: "e9" }],
+      candidates: [{ type: "purchase", id: "e9" }],
     });
     expect(d).toHaveProperty("differences", [
       { field: "amount", ours: "124.00", theirs: "999.00" },
@@ -354,7 +354,7 @@ describe("decide", () => {
     expect(d).toMatchObject({
       kind: "review",
       reason: "source_differs",
-      candidates: [{ type: "expense" }],
+      candidates: [{ type: "purchase" }],
     });
     expect(
       (d as { differences: unknown[] }).differences.length,
@@ -397,7 +397,7 @@ describe("decide", () => {
     ).toMatchObject({
       kind: "review",
       reason: "needs_person",
-      candidates: [{ type: "expense", id: "e1" }],
+      candidates: [{ type: "purchase", id: "e1" }],
     });
   });
 
@@ -447,7 +447,7 @@ describe("decide: closest UID sibling (N1)", () => {
     expect(d).toMatchObject({
       kind: "review",
       reason: "source_differs",
-      candidates: [{ type: "expense", id: "e2" }],
+      candidates: [{ type: "purchase", id: "e2" }],
       differences: [{ field: "amount", ours: "130.00", theirs: "125.00" }],
     });
   });
@@ -460,7 +460,7 @@ describe("decide: closest UID sibling (N1)", () => {
       ],
       pool: [],
     });
-    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e1" }] });
+    expect(d).toMatchObject({ candidates: [{ type: "purchase", id: "e1" }] });
   });
 
   it("N1-3 fewer differences win before the delta", () => {
@@ -471,7 +471,7 @@ describe("decide: closest UID sibling (N1)", () => {
       ],
       pool: [],
     });
-    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e2" }] });
+    expect(d).toMatchObject({ candidates: [{ type: "purchase", id: "e2" }] });
   });
 
   it("N1-4 an unreadable amount: no amount difference, the oldest wins", () => {
@@ -482,7 +482,7 @@ describe("decide: closest UID sibling (N1)", () => {
       ],
       pool: [],
     });
-    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e1" }] });
+    expect(d).toMatchObject({ candidates: [{ type: "purchase", id: "e1" }] });
   });
 });
 
@@ -495,11 +495,11 @@ describe("decide: several carries each", () => {
     expect(d).toMatchObject({ kind: "review", reason: "several" });
     expect(d).toHaveProperty("each", [
       {
-        target: { type: "expense", id: "e1" },
+        target: { type: "purchase", id: "e1" },
         differences: [{ field: "amount", ours: "124.00", theirs: "130.00" }],
       },
       {
-        target: { type: "expense", id: "e2" },
+        target: { type: "purchase", id: "e2" },
         differences: [{ field: "amount", ours: "120.00", theirs: "130.00" }],
       },
     ]);
@@ -515,8 +515,8 @@ describe("decide: several carries each", () => {
     });
     expect(d).toMatchObject({ kind: "review", reason: "several" });
     expect(d).toHaveProperty("each", [
-      { target: { type: "expense", id: "e9" }, differences: [] },
-      { target: { type: "expense", id: "e10" }, differences: [] },
+      { target: { type: "purchase", id: "e9" }, differences: [] },
+      { target: { type: "purchase", id: "e10" }, differences: [] },
     ]);
   });
 

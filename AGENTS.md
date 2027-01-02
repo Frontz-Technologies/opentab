@@ -25,7 +25,7 @@ AI agent guide for the OpenTab repository.
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
 - If you notice unrelated issues, mention them — don't fix them.
-- For work in `apps/web/lib/<module>/`: follow the deep-module pattern documented in [`docs/CONVENTIONS.md#module-structure`](docs/CONVENTIONS.md#module-structure). Cross-module imports go through `index.ts` only; ESLint enforces this for modules on the strict-list (errors) and warns for the rest.
+- For work in `apps/web/lib/<module>/`: follow the deep-module pattern documented in [`docs/CONVENTIONS.md#module-structure`](docs/CONVENTIONS.md#module-structure). Cross-module imports go through `index.ts` or `client.ts` only; ESLint refuses the rest.
 
 ### 4. Goal-Driven Execution
 
@@ -60,7 +60,7 @@ apps/web/
 │   │   ├── contacts/   # Contact CRUD + VAT lookup
 │   │   ├── products/   # Product/service CRUD
 │   │   ├── invoices/   # Invoice CRUD + country e-invoicing submission
-│   │   ├── quotes/     # Estimate CRUD + conversion
+│   │   ├── quotes/     # Quote CRUD + conversion
 │   │   ├── reports/    # Reports overview, P&L, VAT, tax projection
 │   │   ├── settings/   # Company settings, country integrations + credentials
 │   │   └── dashboard/  # Dashboard with KPIs
@@ -79,8 +79,7 @@ apps/web/
 │   ├── inbox/          # Received records: stored, linked or drafted, flagged
 │   ├── invoicing/      # Sale form inputs, list rows, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
-│   ├── ...             # Auth, DB, session, utils
-│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, inbox, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy, contacts, text-search, company, files, document-files, assistant, geo (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
+│   └── ...             # Auth, DB, session, utils
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
@@ -176,16 +175,15 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 
 Older code in the repo still uses patterns we are moving away from. Agents copy nearby code, so when you touch or add code, follow the target pattern below, not the legacy code next to it. Do not start a bulk migration as a side effect of an unrelated task.
 
-| Legacy pattern (don't copy)                                                            | Do this instead                                                                                                                                          | Enforced by                                                                                             |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Lib module without an `index.ts`, imported by deep path (e.g. `@/lib/reports/queries`) | Import through the module's `index.ts`. New modules follow the deep-module pattern in `docs/CONVENTIONS.md#module-structure` and copy `apps/web/lib/fx/` | `boundaries/dependencies` ESLint rule (error for modules in `STRICT_LIB_MODULES`, warning for the rest) |
-| Zod schemas declared inline in a server action file                                    | One file per entity in `apps/web/lib/entities/<name>.ts`, exported as `create*Schema` / `update*Schema`. Actions and forms import it                     | Review                                                                                                  |
-| Hardcoded English in server action results (`error: "Not found"`) or JSX               | Strings through next-intl (`adding-i18n-strings` skill). Actions return a message key or code that the UI translates                                     | Review                                                                                                  |
-| `btn-gradient` buttons in six legacy settings and entity forms                         | Design-system `Button` variants (`applying-design-system` skill)                                                                                         | `opentab-design/no-hardcoded-colors`, with a shrink-only exemption list in `apps/web/eslint.config.mjs` |
-| Very large files (some forms and `actions.ts` files are over 600 lines)                | Keep new files small. Split an action file by operation when you add to it                                                                               | Review                                                                                                  |
-| Money formatted with ad hoc `Intl.NumberFormat` or local `formatEur` helpers           | One shared formatter from `@/lib/currency` (add it there if missing)                                                                                     | Review                                                                                                  |
+| Legacy pattern (don't copy)                                                  | Do this instead                                                                                                                      | Enforced by                                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Zod schemas declared inline in a server action file                          | One file per entity in `apps/web/lib/entities/<name>.ts`, exported as `create*Schema` / `update*Schema`. Actions and forms import it | Review                                                                                                  |
+| Hardcoded English in server action results (`error: "Not found"`) or JSX     | Strings through next-intl (`adding-i18n-strings` skill). Actions return a message key or code that the UI translates                 | Review                                                                                                  |
+| `btn-gradient` buttons in six legacy settings and entity forms               | Design-system `Button` variants (`applying-design-system` skill)                                                                     | `opentab-design/no-hardcoded-colors`, with a shrink-only exemption list in `apps/web/eslint.config.mjs` |
+| Very large files (some forms and `actions.ts` files are over 600 lines)      | Keep new files small. Split an action file by operation when you add to it                                                           | Review                                                                                                  |
+| Money formatted with ad hoc `Intl.NumberFormat` or local `formatEur` helpers | One shared formatter from `@/lib/currency` (add it there if missing)                                                                 | Review                                                                                                  |
 
-When you finish migrating something, remove its row, or tighten the rule that enforces it (for example add the module to `STRICT_LIB_MODULES`).
+When you finish migrating something, remove its row, or tighten the rule that enforces it.
 
 ---
 

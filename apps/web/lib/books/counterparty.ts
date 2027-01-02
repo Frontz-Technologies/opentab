@@ -21,11 +21,8 @@ type Own = Pick<
 >;
 
 /**
- * The counterparty as an issued document keeps it: name, tax ID (bare, VAT
- * before TIN), country and address copied from the contact, so renaming or
- * moving the contact later never changes a document that was issued. A value
- * the document already states is kept. A draft is not frozen: it follows the
- * contact until it is issued.
+ * Frozen, so renaming or moving the contact later never changes an issued
+ * document. A draft follows the contact until it is issued.
  */
 export async function frozenCounterparty(
   db: Db,
@@ -121,10 +118,8 @@ async function contactCountryOf(
 }
 
 /**
- * The one reading of a counterparty tax ID a document stores: the bare number
- * and its country. A country the document states wins over the contact's,
- * which wins over the organisation's guess. Text that cannot be read stays as
- * typed, and a tax ID that is not stated is not touched.
+ * A country the document states wins over the contact's, which wins over the
+ * organisation's guess. Unreadable text stays as typed.
  */
 export function canonicalCounterparty<
   T extends Pick<Own, "counterpartyTaxId" | "counterpartyCountry">,
@@ -189,15 +184,9 @@ function leftBehind(
 }
 
 /**
- * Tax ID and country as an edited document will hold them, when the edit
- * touches the contact (of a purchase), the tax ID or the country; else `{}`.
- * A country that is sent, even blank, replaces the stored one; blank is not
- * stated and takes the contact's. A tax ID that is sent, or a purchase moved
- * to another contact, ends the stored country (and, on a move without a tax
- * ID, the stored tax ID: both were the old supplier's) and, from one supplier
- * to another, the stated name and address (the old supplier's too, unless the
- * call states them). A document that had no contact keeps what it states when
- * one is linked. A country sent alone applies to the stored number.
+ * A new tax ID ends the stored country. A purchase moved to another supplier
+ * also ends the stored tax ID, name and address, unless the call states them:
+ * they were the old supplier's.
  */
 export async function counterpartyChanges(
   db: Db,
@@ -262,11 +251,8 @@ export async function counterpartyChanges(
 }
 
 /**
- * A contact's country was corrected: the booked purchase documents of that
- * contact that still carry the OLD country take the new one; a document that
- * states another country stays. Not blocked by a closed period (a country is
- * no amount). Documents are locked in id order and move their version.
- * Returns how many changed.
+ * Not blocked by a closed period: a country is no amount. Documents are locked
+ * in id order and move their version.
  */
 export async function refreshCounterpartyCountry(
   db: Db,

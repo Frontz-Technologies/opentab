@@ -174,7 +174,7 @@ describe("list_expense_exceptions", () => {
       rows
         .filter(
           (r) =>
-            r.expenseId &&
+            r.documentId &&
             [
               "expense_missing_receipt",
               "expense_missing_category",
@@ -183,7 +183,7 @@ describe("list_expense_exceptions", () => {
               "open_flag",
             ].includes(r.kind),
         )
-        .map((r) => r.expenseId),
+        .map((r) => r.documentId),
     );
     expect(new Set(listed(out))).toEqual(expected);
     expect(listed(out)).toHaveLength(expected.size);

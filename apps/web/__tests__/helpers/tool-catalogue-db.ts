@@ -1,4 +1,5 @@
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
+import { numberColumns } from "@/lib/books";
 import {
   organisations,
   contacts,
@@ -175,7 +176,7 @@ async function addSaleDoc(
       origin: "manual",
       issuer: "opentab",
       status: v.statusMapped,
-      number: v.number,
+      ...numberColumns(v.number),
       contactId: v.contactId,
       counterpartyName: v.contactName ?? "Client",
       issueDate: v.issueDate,

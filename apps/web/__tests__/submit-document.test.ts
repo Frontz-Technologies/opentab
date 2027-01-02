@@ -28,7 +28,9 @@ import { asApp, createOrg } from "./books/writer-fixtures";
 // host fails the test.
 
 const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 vi.mock("@/lib/db", () => ({
   get db(): never {
     throw new Error("the shared db must not be used by submitDocument");

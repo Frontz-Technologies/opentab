@@ -13,12 +13,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -36,7 +30,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, reconcileDocument } from "@/lib/inbox";
+import { reconcileDocument } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { identityOfRow } from "@/lib/inbox/identity";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
@@ -98,7 +93,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const row = await record("credit_note", "CN1");
     expect(await decide(row)).toEqual({
       kind: "link",
-      target: { type: "expense", id: e.id },
+      target: { type: "purchase", id: e.id },
       via: "number_amount",
     });
   });
@@ -141,7 +136,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillOf("120.00", "24.00"),
     });
-    expect(result).toEqual({ kind: "exists", expenseId: e.id });
+    expect(result).toEqual({ kind: "exists", documentId: e.id });
     expect(await purchasesOf(dbHolder.current, orgId)).toHaveLength(before);
   });
 
@@ -150,7 +145,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const row = await record("invoice", "INV4");
     expect(await decide(row)).toEqual({
       kind: "link",
-      target: { type: "expense", id: e.id },
+      target: { type: "purchase", id: e.id },
       via: "number_amount",
     });
   });

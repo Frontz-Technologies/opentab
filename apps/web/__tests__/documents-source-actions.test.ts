@@ -43,11 +43,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -118,9 +113,9 @@ describe("documents: create bill and ignore from a source record", () => {
     expect(await billCount()).toBe(before + 1);
     const row = await rowOf(doc.id);
     expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
-    expect(row.documentId).toBe(result.expenseId);
+    expect(row.documentId).toBe(result.documentId);
     const bills = await purchasesOf(dbHolder.current, orgId);
-    expect(bills.find((b) => b.id === result.expenseId)).toMatchObject({
+    expect(bills.find((b) => b.id === result.documentId)).toMatchObject({
       integration: "mydata",
       total: "124.00",
     });
@@ -390,10 +385,9 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(orgId, [
         {
           kind: "unprocessed_source_record",
-          expenseId: null,
+          documentId: null,
+          documentKind: null,
           relatedDocumentId: null,
-          invoiceId: null,
-          creditNoteId: null,
           inboxItemId: theirs.id,
           flagId: null,
           flagKind: null,
@@ -477,12 +471,13 @@ describe("documents: create bill and ignore from a source record", () => {
         );
         const byDoc = new Map(rows.map((r) => [r.inboxItemId, r]));
         expect(byDoc.get(withBill.id)).toMatchObject({
-          expenseId: target.id,
+          documentId: target.id,
           reviewReason,
           reason: reviewReason,
         });
         expect(byDoc.get(withoutBill.id)).toMatchObject({
-          expenseId: null,
+          documentId: null,
+          documentKind: null,
           reviewReason,
           reason: reviewReason,
         });
@@ -510,7 +505,7 @@ describe("documents: create bill and ignore from a source record", () => {
         ),
       );
       expect(row).toMatchObject({
-        expenseId: target.id,
+        documentId: target.id,
         reviewReason: null,
         reason: "amounts",
       });
@@ -600,7 +595,7 @@ describe("documents: create bill and ignore from a source record", () => {
           (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
-      expect(row).toMatchObject({ invoiceId: sale.id, reason: "amounts" });
+      expect(row).toMatchObject({ documentId: sale.id, reason: "amounts" });
       expect(row.sourceChange).toBeNull();
     });
 

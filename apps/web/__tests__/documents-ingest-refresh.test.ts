@@ -5,7 +5,6 @@ import {
   documentFlags,
   documents,
   inboxItems,
-  INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -19,13 +18,6 @@ const { dbHolder, files } = vi.hoisted(() => ({
     >["db"],
   },
   files: new Map<string, Buffer>(),
-}));
-
-// PGlite has one connection, so the real advisory lock is not available. The
-// stand-in is re-entrant, like the real one: the engine takes the turn again.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
 vi.mock("@/lib/tenancy/pool", async () =>
@@ -58,7 +50,11 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, refreshStoredRow } from "@/lib/inbox";
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  refreshStoredRow,
+} from "./helpers/ingest";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import { claimRow } from "@/lib/inbox/claim";
@@ -552,7 +548,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(JSON.stringify(after[0]!.detailJson)).toContain("131");
   });
 
-  it("repairableRows picks up a row whose flags were deleted but never settled", async () => {
+  it("repairableRows leaves a carded row alone after the card is gone, until it is to be settled again", async () => {
     const first = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -582,47 +578,11 @@ describe("ingest of a myDATA record read again", () => {
       .delete(documentFlags)
       .where(eq(documentFlags.inboxItemId, first.inboxItemId));
 
+    expect(await repairable()).not.toContain(first.inboxItemId);
+
+    await leaveUnsettled(orgId, first.inboxItemId);
+
     expect(await repairable()).toContain(first.inboxItemId);
-  });
-
-  it("repairableRows leaves a sale without a currency alone", async () => {
-    const sale = await ingestSourceRecord(
-      orgId,
-      sourceRecord({
-        source: "mydata_transmitted",
-        externalRef: "REF-NO-CURRENCY",
-        amount: "100.00",
-        rawPayload: { invoiceHeader: { invoiceType: "1.1" } },
-      }),
-    );
-    const id = sale.inboxItemId;
-    await dbHolder.current
-      .delete(documentFlags)
-      .where(eq(documentFlags.inboxItemId, id));
-    const repairableWith = async (currency: string | null) => {
-      await dbHolder.current
-        .update(inboxItems)
-        .set({
-          currency,
-          status: INBOX_ITEM_STATUS.UNMATCHED,
-          documentId: null,
-        })
-        .where(eq(inboxItems.id, id));
-      const rows = await dbHolder.current
-        .select({ id: inboxItems.id })
-        .from(inboxItems)
-        .where(
-          repairableRows(
-            orgId,
-            "transmitted",
-            emptyCursor("2026-01-01", "production", "acct"),
-          ),
-        );
-      return rows.map((r) => r.id);
-    };
-
-    expect(await repairableWith("EUR")).toContain(id);
-    expect(await repairableWith(null)).not.toContain(id);
   });
 
   it("sets updated_at when a refresh writes and leaves the row alone when nothing changed", async () => {

@@ -35,16 +35,11 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: <T>(_orgId: string, fn: () => Promise<T>): Promise<T> => fn(),
-}));
 
-import { ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { describeExceptions } from "./helpers/inbox-readers";
 import { normalizeSupplierName } from "@/lib/inbox/normalize-number";
-import { normalizeDocumentNumber } from "@/lib/books";
+import { normalizeDocumentNumber, numberColumns } from "@/lib/books";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -284,7 +279,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "exists",
-      expenseId: typed.id,
+      documentId: typed.id,
     });
     expect(await expensesOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(0);
@@ -315,7 +310,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       record("ING-1", "BILL 77", "099999999"),
       { manualOnly: true },
     );
-    expect(linked).toMatchObject({ kind: "linked", expenseId: exact.id });
+    expect(linked).toMatchObject({ kind: "linked", documentId: exact.id });
 
     const other = await ingestSourceRecord(
       org,
@@ -334,8 +329,8 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const rows = [purchase, sale].map((d) => ({
       id: d.id,
       inboxItemId: d.id,
-      expenseId: null,
-      invoiceId: null,
+      documentId: null,
+      documentKind: null,
     })) as unknown as Parameters<typeof describeExceptions>[1];
 
     const [p, s] = await describeExceptions(org, rows);
@@ -372,7 +367,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       Array.from({ length: 510 }, (_, i) => ({
         ...template,
         id: undefined,
-        number: `EXP-MANY-${i}`,
+        ...numberColumns(`EXP-MANY-${i}`),
         counterpartyName: `Other ${i}`,
       })),
     );

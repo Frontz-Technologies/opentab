@@ -28,10 +28,6 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -68,6 +64,7 @@ vi.mock("@/lib/fx", () => ({
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { recordPayment } = await import("@/lib/books");
 const { emptyCounts } = await import(`${base}/counts`);
 const { previewMarkPaid, confirmMarkPaid } = await import(`${base}/mark-paid`);
@@ -84,6 +81,7 @@ const ctx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>

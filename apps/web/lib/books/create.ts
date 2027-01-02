@@ -33,6 +33,7 @@ import {
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
 import type { Totals } from "./totals";
+import { numberColumns } from "./document-number";
 
 /** Header columns a caller may set; kind decides direction and type code. */
 const HEADER_KEYS = [
@@ -89,14 +90,6 @@ export type NewDocument = Header & {
   content: ContentInput;
 };
 
-/**
- * Creates a document with its lines and totals in one go: a draft, an issued
- * import, or a sale issued elsewhere. It checks the document's own date against
- * closed periods and takes the next number from the series when OpenTab issues
- * it (always for a quote). No `update` rule applies: the row is new. A purchase
- * with a contact and no stated country takes the contact's. `supplierOptional`:
- * the caller (createBill) applies the supplier rule itself.
- */
 export async function createDocumentWith(
   db: Db,
   input: NewDocument,
@@ -188,7 +181,7 @@ export async function createDocumentWith(
       issuer,
       status,
       amountsMode: content.mode,
-      number: number ?? null,
+      ...numberColumns(number),
       seriesId: seriesId ?? null,
       issuedAt:
         input.issuedAt ?? (status === "issued" ? new Date() : undefined),
@@ -207,11 +200,7 @@ export async function createDocumentWith(
   });
 }
 
-/**
- * The due date a new sale gets when none is stated (absent, not null): the issue
- * date plus the contact's payment terms, 0 days meaning due on the issue date.
- * Only OpenTab's own manual invoices and debit notes take one; no terms, no date.
- */
+/** Only OpenTab's own manual invoices and debit notes take one. */
 export async function defaultDueDate(
   db: Db,
   input: {
@@ -290,12 +279,8 @@ function replay(
 }
 
 /**
- * `createDocument` for a caller that may repeat itself (a form's double click,
- * a retried machine call): the same key in the same organisation gives the
- * stored document and `created: false`. The insert runs in a nested
- * transaction, so when two calls meet on the key's unique index the loser rolls
- * back to its own savepoint (number included), reads the winner's row and
- * answers with it. Any other conflict is thrown.
+ * The insert runs in a nested transaction, so when two calls meet on the key's
+ * unique index the loser rolls back to its own savepoint.
  */
 export async function createDocumentOnceWith(
   db: Db,

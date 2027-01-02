@@ -78,9 +78,8 @@ export const detail = summary.extend({
   /** The contact's e-mail today, on every document with a contact. */
   contactEmail: nullableText,
   /**
-   * What the contact adds to the values the document states: on a draft, what
-   * issuing it now would take; on a booked bill, what it shows today. Null on
-   * an issued sale, which keeps its own.
+   * What the contact adds: on a draft what issuing now would take, on a booked
+   * bill what it shows today. Null on an issued sale, which keeps its own.
    */
   contactPreview: z
     .object({
@@ -104,13 +103,9 @@ export const detail = summary.extend({
   voidedAt: isoDate.nullable(),
   voidReason: nullableText,
   /**
-   * Facts to tell the user, as words: credit_amount_unknown (a credit link with
-   * no stored amount), credit_partly_unlinked (the links take less than the
-   * credit note's total), counterparty_tax_id_missing (a sale that is or would be
-   * issued with no client tax ID; the document is not blocked),
-   * valid_at_tax_authority (a void document whose copy at an integration is
-   * still confirmed, or its cancel is running or was lost),
-   * maybe_valid_at_tax_authority (a void document whose send got no clear answer).
+   * valid_at_tax_authority: a void document whose copy is not cancelled there;
+   * maybe_valid_at_tax_authority: its send got no clear answer.
+   * counterparty_tax_id_missing does not block the document.
    */
   notices: z.array(z.string()),
   lines: z.array(

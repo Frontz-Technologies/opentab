@@ -92,12 +92,8 @@ async function linkTargets(
 }
 
 /**
- * Locks a document together with every document it links to (credits, debits,
- * conversions) and the `more` the caller is about to link, in ONE statement
- * ordered by id: two writers over the same documents take them in the same
- * order, whatever order their links were written in. Returns the document and
- * the locked targets. The links are read again once the lock is held (a writer
- * of this document's links holds its lock, so they cannot change after that).
+ * One statement ordered by id: two writers take the same documents in the same
+ * order. Links are read again once the lock is held.
  */
 export async function lockWithLinks(
   db: Db,

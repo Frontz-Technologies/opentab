@@ -20,7 +20,6 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { seedOrg, seedFile, fileOfItem } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
@@ -54,13 +53,8 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
-import { createBill, createDocument } from "@/lib/books";
+import { createBill, createDocument, numberColumns } from "@/lib/books";
 import {
   getInboxDraft,
   linkInboxItemToBill,
@@ -431,7 +425,7 @@ describe("adding the file of an inbox item to a bill", () => {
           await db.select().from(documents).where(eq(documents.id, billA))
         )[0],
         id: undefined,
-        number: "B-2",
+        ...numberColumns("B-2"),
         importIdempotencyKey: null,
       })
       .returning();

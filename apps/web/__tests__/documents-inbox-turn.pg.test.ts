@@ -47,7 +47,6 @@ vi.mock("@/lib/fx", () => ({
 
 import { db as appDb } from "@/lib/db";
 import {
-  completeSourceRecord,
   saveBillForInboxItem,
   setReadState,
   stageSourceFile,
@@ -58,6 +57,7 @@ import { lockDocument } from "@/lib/books";
 import { seedFile } from "./helpers/documents-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -176,7 +176,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
     await db.delete(organisations).where(inArray(organisations.id, orgs));
   });
 
-  it("answers with the reader's bill when the reading went first", async () => {
+  it("books the person's bill when it lands between the reading and its booking", async () => {
     const { orgId, id } = await stageUnread();
 
     const [, saved] = await inOrder(
@@ -186,8 +186,8 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
     );
 
     const bills = await billsOf(orgId);
-    expect(bills).toMatchObject([{ payableTotal: "123.00" }]);
-    expect(saved).toEqual({ kind: "booked", id: bills[0].id, own: true });
+    expect(bills).toMatchObject([{ payableTotal: "99.00" }]);
+    expect(saved).toEqual({ kind: "saved", id: bills[0].id });
   });
 
   it("keeps the person's bill when the save went first", async () => {

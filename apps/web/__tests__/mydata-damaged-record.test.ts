@@ -48,8 +48,10 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...real,
-    withOrgLock: (_orgId: string, fn: () => Promise<unknown>) =>
-      m.busy ? Promise.reject(new real.OrgLockTimeoutError()) : fn(),
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (m.busy) throw new real.OrgLockTimeoutError();
+      return real.takeOrgTurn(...args);
+    },
   };
 });
 vi.mock("@/lib/db", () => ({
@@ -95,7 +97,7 @@ vi.mock("@/lib/tenancy/pool", async () => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;

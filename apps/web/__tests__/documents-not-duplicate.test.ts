@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -13,7 +14,6 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 // Before anything that reaches lib/inbox: the lock mock below needs it.
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import {
   readFor,
   seedOrg,
@@ -51,15 +51,9 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
 import { draftKeyFor, type FlagAction } from "@/lib/inbox";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { resolveInboxFlag } from "@/app/(app)/documents/actions";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
@@ -99,7 +93,7 @@ describe("not a duplicate, create expense (engine)", () => {
 
   /** Books a stored row as an expense, as a sync does. */
   async function book(org: string, r: InboxItem, total = "124.00") {
-    const out = await settlePurchase(org, r, {
+    const out = await settleRow(org, r, {
       prepare: async () =>
         readFor(
           dbHolder.current,
@@ -112,16 +106,16 @@ describe("not a duplicate, create expense (engine)", () => {
         ),
     });
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
-    return out.expenseId;
+    return out.documentId;
   }
 
   /** An open possible_duplicate card of `r` against `expenseId`. */
-  async function flagged(org: string, r: InboxItem, expenseId: string) {
+  async function flagged(org: string, r: InboxItem, documentId: string) {
     return createFlag(
       dbHolder.current,
       org,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: expenseId },
+      { type: "purchase", id: documentId },
       { id: r.id, amount: r.amount ?? "0", reason: "number_missing" },
     );
   }
@@ -168,14 +162,14 @@ describe("not a duplicate, create expense (engine)", () => {
 
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect((await expense(org, result.expenseId)).importIdempotencyKey).toBe(
+    expect((await expense(org, result.documentId)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     const after = await reread(r2.id);
     expect(after).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
-      documentId: result.expenseId,
+      documentId: result.documentId,
       linkMethod: INBOX_ITEM_LINK_METHOD.NEW,
     });
     expect(await expense(org, e1)).toEqual(before);
@@ -192,8 +186,8 @@ describe("not a duplicate, create expense (engine)", () => {
 
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect(result.expenseId).not.toBe(e1);
-    expect((await expense(org, result.expenseId)).importIdempotencyKey).toBe(
+    expect(result.documentId).not.toBe(e1);
+    expect((await expense(org, result.documentId)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
     expect(await expensesOf(org)).toHaveLength(2);
@@ -208,7 +202,7 @@ describe("not a duplicate, create expense (engine)", () => {
 
     const result = await notDup(org, flag);
 
-    expect(result).toEqual({ kind: "linked", expenseId: e3.id });
+    expect(result).toEqual({ kind: "linked", documentId: e3.id });
     expect(await expensesOf(org)).toHaveLength(2);
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     expect(await reread(r2.id)).toMatchObject({
@@ -243,7 +237,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const r2 = await row(org, { sourceUid: "D4A" });
     expect(await createBillFromRecord(org, r2.id)).toEqual({
       kind: "exists",
-      expenseId: e1,
+      documentId: e1,
     });
     expect(await expensesOf(org)).toHaveLength(1);
 
@@ -255,8 +249,8 @@ describe("not a duplicate, create expense (engine)", () => {
     const result = await notDup(org2, flag);
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect(result.expenseId).not.toBe(e.id);
-    expect((await expense(org2, result.expenseId)).importIdempotencyKey).toBe(
+    expect(result.documentId).not.toBe(e.id);
+    expect((await expense(org2, result.documentId)).importIdempotencyKey).toBe(
       draftKeyFor(r3, { own: true }),
     );
     expect(await expense(org2, e.id)).toEqual(e);
@@ -299,7 +293,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const e2 = (await reread(r2.id)).documentId!;
     expect(first).toMatchObject({
       ok: true,
-      data: { kind: "created", expenseId: e2 },
+      data: { kind: "created", documentId: e2 },
     });
     expect((await expense(org, e2)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
@@ -311,7 +305,7 @@ describe("not a duplicate, create expense (engine)", () => {
     });
     expect(second).toMatchObject({
       ok: true,
-      data: { kind: "linked", expenseId: e2 },
+      data: { kind: "linked", documentId: e2 },
     });
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await reread(r3.id)).toMatchObject({

@@ -25,7 +25,7 @@ import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 /**
  * A keyed draft is adopted only when its VAT matches the record's.
- * settleStoredRow re-checks VAT after the claim: vat_differs flags and unlinks.
+ * settleInTurn re-checks VAT after the claim: vat_differs flags and unlinks.
  * use_source cannot overwrite a disagreeing VAT, so it stays unsupported. keep
  * resolves and ignores the row.
  */
@@ -37,10 +37,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -68,14 +64,15 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
+import { draftKeyFor } from "@/lib/inbox";
 import {
-  draftKeyFor,
   ingestSourceRecord,
   resumeSourceRecord,
-} from "@/lib/inbox";
+  leaveUnsettled,
+} from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
-describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
+describe("settleInTurn adopts a keyed draft only when the VAT agrees", () => {
   let teardown: () => Promise<void>;
   let orgCounter = 0;
   let orgId: string;
@@ -103,6 +100,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       { manualOnly: true },
     );
     expect(outcome.kind).toBe("unmatched");
+    await leaveUnsettled(orgId, outcome.inboxItemId);
     const [row] = await dbHolder.current
       .select()
       .from(inboxItems)

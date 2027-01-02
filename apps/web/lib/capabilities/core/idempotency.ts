@@ -65,9 +65,8 @@ export async function lookup(db: Db, id: KeyId): Promise<StoredAnswer | null> {
 }
 
 /**
- * The first statement of a command's transaction. Null: the key is ours. A
- * second call with one key waits here for the first transaction to end, then
- * gets its answer; if the first rolled back, the claim succeeds.
+ * A second call with one key waits for the first transaction to end; if it
+ * rolled back, the claim succeeds.
  */
 export async function claim(db: Db, id: KeyId): Promise<StoredAnswer | null> {
   const [won] = await db

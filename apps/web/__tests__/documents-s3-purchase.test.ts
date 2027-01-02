@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents, inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
@@ -21,13 +20,8 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
-import { ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
 let db: TestDatabase;

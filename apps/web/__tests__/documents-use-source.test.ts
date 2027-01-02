@@ -41,11 +41,6 @@ const { dbHolder, hooks } = vi.hoisted(() => ({
   hooks: { failAudit: false },
 }));
 
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {

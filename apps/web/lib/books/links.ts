@@ -39,17 +39,9 @@ function targetOf(byId: Map<string, Document>, id: string): Document {
 }
 
 /**
- * Links a document to others in one call. `amount` (credits only) is the part
- * of the credit note that belongs to the target; null names no split and
- * reduces no balance. The document and every document it is linked to or about
- * to link to are locked in ONE statement ordered by id (`lockWithLinks`), so
- * two credit notes over the same invoices take turns, whatever order they list
- * them in. A caller with several links makes one call, never one call per link.
- * The links are stored in the order given, each checked against the ones before
- * it. Only the date of the linking document is checked against closed periods.
- * Linking the same pair again replaces the amount, or keeps it when no amount
- * is given. A credit read from a source that goes over a cap is stored with no
- * amount (beyond a 0.05 tolerance); a typed one is refused (`isFromSource`).
+ * Locks all the documents in ONE statement ordered by id, so two credit notes
+ * over the same invoices take turns. Several links go in one call, never one
+ * call per link.
  */
 export async function createDocumentLinks(
   db: Db,
@@ -212,9 +204,8 @@ async function storeLink(
 }
 
 /**
- * The first half of replacing a draft credit note's links (the caller holds the
- * locks): the checks, then the old links removed, so the lines and currency
- * that follow are checked against the links that will be, not the ones that were.
+ * The old links go first, so the lines and currency that follow are checked
+ * against the links that will be, not the ones that were.
  */
 export async function clearCreditLinks(
   db: Db,
@@ -290,12 +281,9 @@ export async function storeCreditLinks(
 }
 
 /**
- * Sets ALL credit links of a draft credit note in one call: the links not
- * listed are removed, the listed ones stored in order, each checked against the
- * ones before it. The credit and every document it linked to or now links to are
- * locked in ONE statement ordered by id. One link without an amount takes the
- * credit's whole payable total; several links need an amount each, and their
- * sum may stay below the total (the rest is a credit without an invoice).
+ * Locks old and new targets in ONE statement ordered by id. The link amounts
+ * may add up to less than the credit total: the rest is a credit without an
+ * invoice.
  */
 export async function setCreditLinks(
   db: Db,

@@ -10,6 +10,7 @@ import { assertVersion, nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import { CREDIT_KINDS, DIRECTION, type Kind } from "./kinds";
+import { numberColumns } from "./document-number";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "invoice",
@@ -21,10 +22,8 @@ const NUMBERED_ON_ISSUE: readonly Kind[] = [
 type Set = Partial<typeof documents.$inferInsert>;
 
 /**
- * What a draft gains when it leaves the draft status: an issued document gets
- * its number and its frozen counterparty, a quote that is sent only the
- * counterparty (the other side holds it, so renaming the contact later changes
- * nothing). Anything else gains nothing.
+ * A sent quote gains only the counterparty: the other side holds it, so
+ * renaming the contact later changes nothing.
  */
 async function leavingDraft(
   db: Db,
@@ -58,7 +57,7 @@ async function leavingDraft(
       doc.seriesId,
       doc.issueDate,
     );
-    set.number = next.number;
+    Object.assign(set, numberColumns(next.number));
     set.seriesId = next.seriesId;
   }
   return set;
@@ -94,10 +93,8 @@ async function assertReadyFor(
 }
 
 /**
- * Moves a document along the action map: issue, send, void, convert, accept,
- * reject. Locks the document, then the series (issue and send of a draft take
- * the next number). Changes nothing outside the caller's transaction, and sends
- * nothing: delivery is not decided here.
+ * Locks the document, then the series. Sends nothing: delivery is not decided
+ * here.
  */
 export async function applyTransition(
   db: Db,

@@ -37,11 +37,6 @@ function line(
   };
 }
 
-/**
- * Joins category rows of two windows; a category with spend only in the earlier
- * one is kept with total 0. No-category rows become `uncategorised`;
- * otherTotal sums rows past limit.
- */
 export function mergeCategoryRows(
   current: ExpenseByCategoryRow[],
   previous: ExpenseByCategoryRow[],

@@ -6,6 +6,7 @@ import {
   isValidPeriod,
   monthRange,
 } from "@/lib/accountant-package";
+import { KINDS } from "@/lib/books";
 import { syncCaveats } from "./connector-status";
 import {
   buildMeta,
@@ -78,8 +79,8 @@ const outputSchema = z.object({
       .array(
         z.object({
           kind: z.enum(EXCEPTION_KINDS),
-          expenseId: z.string().nullable(),
-          invoiceId: z.string().nullable(),
+          documentId: z.string().nullable(),
+          documentKind: z.enum(KINDS).nullable(),
           inboxItemId: z.string().nullable(),
           flagId: z.string().nullable(),
           date: z.string().nullable(),
@@ -106,6 +107,7 @@ export const getAccountantChecklist = defineCapability({
     "Optional month as YYYY-MM (default last month in the user's time zone, see meta.timeZone; never a future month). " +
     `counts and exceptions.byKind are exact; missing, unmatched and exceptions.rows list the first ${MAX_ROWS} only, so say how many more there are from the counts. ` +
     "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. counts.unmatched tax-office records are still to check and are listed in unmatched. noDocuments true means no issued, received or unmatched documents: say so, never 'all complete'. allFilesPresent is true only when no file is missing and no record is left to check. " +
+    "Each exceptions row names its document as documentId, with documentKind. " +
     "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts open flags on this month's documents. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis is null.",
   input: inputSchema,
@@ -140,8 +142,8 @@ export const getAccountantChecklist = defineCapability({
       (a, b) =>
         (a.date ?? "").localeCompare(b.date ?? "") ||
         a.kind.localeCompare(b.kind) ||
-        (a.expenseId ?? a.inboxItemId ?? a.flagId ?? "").localeCompare(
-          b.expenseId ?? b.inboxItemId ?? b.flagId ?? "",
+        (a.documentId ?? a.inboxItemId ?? a.flagId ?? "").localeCompare(
+          b.documentId ?? b.inboxItemId ?? b.flagId ?? "",
         ),
     );
     for (const e of ordered) {
@@ -151,8 +153,8 @@ export const getAccountantChecklist = defineCapability({
       if (exceptionRows.length < MAX_ROWS) {
         exceptionRows.push({
           kind,
-          expenseId: e.expenseId,
-          invoiceId: e.invoiceId,
+          documentId: e.documentId,
+          documentKind: e.documentKind,
           inboxItemId: e.inboxItemId,
           flagId: e.flagId,
           date: e.date,

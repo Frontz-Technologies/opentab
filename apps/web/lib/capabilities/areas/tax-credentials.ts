@@ -134,9 +134,8 @@ async function storeCredential(
 }
 
 /**
- * Checks the stored login against the service. The outside call has no
- * transaction open (`db: "none"`): each piece of database work is its own
- * short scope.
+ * The outside call has no transaction open, so each piece of database work is
+ * its own short scope.
  */
 async function testStoredCredential(
   ctx: HandlerContext,

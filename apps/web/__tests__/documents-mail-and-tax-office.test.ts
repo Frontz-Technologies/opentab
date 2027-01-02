@@ -15,11 +15,6 @@ const { dbHolder, files } = vi.hoisted(() => ({
   files: new Map<string, Buffer>(),
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -44,13 +39,12 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  completeSourceRecord,
-  ingestSourceRecord,
   READ_STATE,
   saveIncompleteReading,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { completeSourceRecord, ingestSourceRecord } from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 // A bill can arrive twice: tax office report and mail attachment. Either order
@@ -115,7 +109,7 @@ describe("the same bill from the tax office and by mail", () => {
     expect(rows).toHaveLength(1);
     expect(outcome).toMatchObject({
       kind: "linked",
-      expenseId: rows[0].id,
+      documentId: rows[0].id,
     });
     expect(attachments).toHaveLength(1);
     expect(attachments[0].sha256).toBe(sha);
@@ -135,7 +129,7 @@ describe("the same bill from the tax office and by mail", () => {
     const { rows, attachments } = await state(orgId);
 
     expect(rows).toHaveLength(1);
-    expect(tax).toMatchObject({ kind: "linked", expenseId: rows[0].id });
+    expect(tax).toMatchObject({ kind: "linked", documentId: rows[0].id });
     expect(attachments).toHaveLength(1);
     expect(attachments[0].sha256).toBe(sha);
   });

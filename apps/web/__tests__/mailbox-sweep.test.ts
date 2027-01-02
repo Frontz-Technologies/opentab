@@ -32,10 +32,6 @@ const { dbHolder, lookupMock, queued, files, queue } = vi.hoisted(() => ({
   queue: { down: false },
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -74,8 +70,9 @@ vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 import { processMailboxPoll } from "@/lib/mailbox";
 import { purchasesOf, voidedByPerson } from "./helpers/purchase-view";
 import { saveMailbox } from "./helpers/mailbox-save";
-import { completeSourceRecord, stageSourceFile } from "@/lib/inbox";
+import { stageSourceFile } from "@/lib/inbox";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 const base = {
   preset: "custom" as const,
@@ -172,7 +169,7 @@ describe("mailbox sweep", () => {
       const { id, outcome } = await settle("draft");
       expect(outcome.kind).toBe("created");
       if (outcome.kind !== "created") return;
-      await userDeletes(outcome.expenseId);
+      await userDeletes(outcome.documentId);
       // What keeps it from coming back is the user's delete itself: the row
       // is closed as user_deleted, so it is no longer an open file.
       expect(await rowOf(id)).toMatchObject({
@@ -196,7 +193,7 @@ describe("mailbox sweep", () => {
       });
       expect(second.outcome.kind).toBe("flagged");
       if (first.outcome.kind !== "created") return;
-      await userDeletes(first.outcome.expenseId);
+      await userDeletes(first.outcome.documentId);
       await age();
       await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).not.toContain(second.id);

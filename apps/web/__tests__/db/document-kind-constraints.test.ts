@@ -31,7 +31,7 @@ const BASE: Record<Kind, Row> = {
 
 function validDocument(kind: Kind, over: Row = {}): Row {
   const sale = DIRECTION[kind] === "sale";
-  return {
+  const row: Row = {
     org_id: orgId,
     kind,
     direction: DIRECTION[kind],
@@ -46,6 +46,7 @@ function validDocument(kind: Kind, over: Row = {}): Row {
     ...BASE[kind],
     ...over,
   };
+  return { number_key: row.number ?? null, ...row };
 }
 
 async function insert(table: string, row: Row): Promise<void> {
@@ -464,6 +465,17 @@ describe("document kind constraints", () => {
     }
   });
 
+  it("keeps a number and its key together", async () => {
+    await expectRejected(
+      validDocument("invoice", { number: "K-1", number_key: null }),
+      "document_number_has_key",
+    );
+    await expectRejected(
+      validDocument("quote", { number: null, number_key: "K1" }),
+      "document_number_has_key",
+    );
+  });
+
   it("has no default currency on the document", async () => {
     await expect(
       db.execute(
@@ -478,6 +490,6 @@ describe("document kind constraints", () => {
     );
     const names = res.rows.map((r) => r.conname as string);
     for (const kind of KINDS) expect(names).toContain(`document_${kind}_shape`);
-    expect(names.length).toBe(KINDS.length + 19);
+    expect(names.length).toBe(KINDS.length + 20);
   });
 });

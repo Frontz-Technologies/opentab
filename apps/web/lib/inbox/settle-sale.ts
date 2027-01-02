@@ -1,14 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   DOCUMENT_FLAG_KIND,
-  INBOX_ITEM_DIRECTION,
-  INBOX_ITEM_STATUS,
-  inboxItems,
   organisations,
   type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { inOrg } from "@/lib/tenancy";
 import { candidatesOf, createFlag } from "./create-flag";
 import { reviewValues, saleAgrees } from "./decide";
 import { identityOfRow } from "./identity";
@@ -22,7 +18,6 @@ import { isStatedEuro, type IngestOptions } from "./ingest";
 import { linkRowToSaleDocument } from "./link";
 import { methodOfVia } from "./link-method";
 import { documentTaxIdKey } from "./tax-id-key";
-import { withOrgLock } from "./lock";
 import { writeSourceSale } from "./source-sale";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
@@ -137,96 +132,58 @@ async function linkSaleRow(
     return raiseSaleFlag(db, orgId, row, refused);
   }
   return docType === "invoice"
-    ? { kind: "linked", inboxItemId: row.id, invoiceId: target.id }
-    : { kind: "linked", inboxItemId: row.id, creditNoteId: target.id };
+    ? { kind: "linked", inboxItemId: row.id, documentId: target.id }
+    : { kind: "linked", inboxItemId: row.id, documentId: target.id };
 }
 
-/** No document is the record: ignore it, leave it for a person, or write the external invoice (euro only) or credit note. */
-async function buildSale(
+/**
+ * Settles a sale row with no review reason: ignored with its UID sibling,
+ * flagged for review, linked to its invoice or credit note, or, when no document
+ * is the record, written as an external invoice (euro only) or credit note.
+ * Nothing numbers, sends, or submits.
+ */
+export async function settleSaleIn(
+  db: Db,
   orgId: string,
   row: InboxItem,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
-  const unmatched = { kind: "unmatched", inboxItemId: row.id } as const;
-  if (options.ignoreIfUnmatched) {
-    const reason = options.ignoreIfUnmatched;
-    await inOrg({ orgId }, (db) =>
-      ignoreStillUnmatched(db, orgId, row.id, reason),
-    );
-    return { kind: "ignored", inboxItemId: row.id };
-  }
-  if (options.manualOnly) return unmatched;
-  const credit = isCredit(row.kind);
-  if (!options.readSale || (!credit && !isStatedEuro(row.currency))) {
-    return unmatched;
-  }
-  const sale = options.readSale(row);
-  const { documentId } = await inOrg({ orgId }, (db) =>
-    writeSourceSale(db, orgId, row, sale),
-  );
-  return credit
-    ? {
-        kind: "created_credit_note",
-        inboxItemId: row.id,
-        creditNoteId: documentId,
-      }
-    : { kind: "created_invoice", inboxItemId: row.id, invoiceId: documentId };
-}
-
-/** Ignores, flags or links the row; a row that none of these settles is returned to be built. */
-async function screenSale(db: Db, orgId: string, given: InboxItem) {
-  const done = (outcome: IngestOutcome) => ({ outcome });
-  // The row is read again in the turn: one settled meanwhile is not settled twice.
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.id, given.id),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-      ),
-    );
-  if (!row) return done({ kind: "duplicate", inboxItemId: given.id });
-  if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
-    throw new Error("Only a sale becomes an invoice or credit note");
-  }
   if (await hasIgnoredSibling(db, orgId, row)) {
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
-    return done({ kind: "ignored", inboxItemId: row.id });
+    return { kind: "ignored", inboxItemId: row.id };
   }
   const identity = identityOfRow(row);
   const decision = await reconcileDocument(db, orgId, identity);
   if (decision.kind === "review") {
-    return done(await raiseSaleFlag(db, orgId, row, decision));
+    return raiseSaleFlag(db, orgId, row, decision);
   }
   const linked =
     decision.kind === "link"
       ? await linkSaleRow(db, orgId, row, identity, decision)
       : null;
-  return linked ? done(linked) : { row };
-}
+  if (linked) return linked;
 
-async function settleLocked(
-  orgId: string,
-  given: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  const read = await inOrg({ orgId }, (db) => screenSale(db, orgId, given));
-  // The sale is read outside the scope and written in its own.
-  return "outcome" in read ? read.outcome : buildSale(orgId, read.row, options);
-}
-
-/**
- * Settles an UNMATCHED sale row with no review reason: ignored with its UID
- * sibling, flagged for review, linked to its invoice or credit note, or built
- * as an external invoice or credit note. Caller holds the org turn; this
- * re-takes it (re-entrant). Nothing numbers, sends, or submits.
- */
-export function settleSale(
-  orgId: string,
-  row: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  return withOrgLock(orgId, () => settleLocked(orgId, row, options));
+  const unmatched = { kind: "unmatched", inboxItemId: row.id } as const;
+  if (options.ignoreIfUnmatched) {
+    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
+    return { kind: "ignored", inboxItemId: row.id };
+  }
+  if (row.manualOnly) return unmatched;
+  const credit = isCredit(row.kind);
+  if (!options.readSale || (!credit && !isStatedEuro(row.currency))) {
+    return unmatched;
+  }
+  const { documentId } = await writeSourceSale(
+    db,
+    orgId,
+    row,
+    options.readSale(row),
+  );
+  return credit
+    ? {
+        kind: "created_credit_note",
+        inboxItemId: row.id,
+        documentId: documentId,
+      }
+    : { kind: "created_invoice", inboxItemId: row.id, documentId: documentId };
 }

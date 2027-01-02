@@ -30,6 +30,7 @@ import {
 } from "./state";
 import type { Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
+import { numberColumns } from "./document-number";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
@@ -63,17 +64,7 @@ const isFresh = (
   !seen ||
   (seen.currencyCode === doc.currencyCode && seen.issueDate === doc.issueDate);
 
-/**
- * The one writer of an existing document's header and lines: one lock, one
- * write, and every check on the RESULT (the document as it will be), so a
- * change that only holds together (prices including tax with new gross lines,
- * a currency with its new amounts) passes and a half-valid one writes nothing.
- * `changes` alone recomputes the stored lines when the currency or the tax
- * flag moves; `content` replaces the lines. The action map's `update`, the
- * old and new issue date in open periods, dates in order, a supplier on a
- * booked bill, a rate for a foreign currency and the total still covering
- * what is paid and credited are all checked here.
- */
+/** Every check is on the result, so a half-valid change writes nothing. */
 export async function updateDocumentWith(
   db: Db,
   input: {
@@ -148,7 +139,7 @@ export async function updateDocumentWith(
       "Amounts recorded from a source cannot be recomputed",
     );
   }
-  const set: HeaderChanges = { ...changes };
+  const set = headerSet(changes);
   if (currencyChanged) await assertCurrencyFree(db, orgId, doc);
   if (currencyChanged || changes.exchangeRate !== undefined) {
     set.exchangeRate = await resolveRate(
@@ -189,6 +180,13 @@ export async function updateDocumentWith(
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
   }
+}
+
+/** The header columns to set: an edited number brings its key. */
+function headerSet(changes: HeaderChanges): HeaderChanges {
+  return changes.number === undefined
+    ? { ...changes }
+    : { ...changes, ...numberColumns(changes.number) };
 }
 
 /** The currency stays while the document is paid or has a credit link (the links of a call that replaces them are already gone). */

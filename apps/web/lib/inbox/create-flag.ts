@@ -13,7 +13,7 @@ import type { MatchTarget } from "./match";
 import type { Difference, ReviewReason, Target } from "./reconcile-types";
 
 export type FlagCandidate = {
-  type: "expense" | "invoice" | "credit_note";
+  type: "purchase" | "invoice" | "credit_note";
   id: string;
   differences: Difference[];
 };
@@ -23,7 +23,7 @@ export function candidatesOf(decision: {
   each?: { target: Target; differences: Difference[] }[];
 }): FlagCandidate[] {
   return (decision.each ?? []).flatMap(({ target, differences }) =>
-    target.type === "expense" ||
+    target.type === "purchase" ||
     target.type === "invoice" ||
     target.type === "credit_note"
       ? [
@@ -80,7 +80,7 @@ export async function createFlag(
   }
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (!target || target.type !== "expense") {
+    if (!target || target.type !== "purchase") {
       throw new Error("An amount mismatch names no bill");
     }
     const raised = await db.transaction((tx) =>
@@ -140,7 +140,7 @@ async function canonicalOf(
     .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
   if (!found) return [];
   // A sale card shows the total with VAT; a purchase card its signed gross.
-  if (target.type !== "expense") {
+  if (target.type !== "purchase") {
     return [{ total: found.taxInclusiveTotal, taxAmount: found.vatTotal }];
   }
   const credit = found.kind === "supplier_credit" && found.vatTotal !== "0.00";
@@ -150,4 +150,37 @@ async function canonicalOf(
       taxAmount: credit ? `-${found.vatTotal}` : found.vatTotal,
     },
   ];
+}
+
+/** The card for a record that cannot answer our sent document. False when it has one, open or closed. */
+export async function raiseNumberConflict(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  documentId: string,
+): Promise<boolean> {
+  const [existing] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        eq(documentFlags.documentId, documentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
+      ),
+    );
+  if (existing) return false;
+  const added = await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+      inboxItemId,
+      documentId,
+      detailJson: { reason: "needs_person" },
+    })
+    .onConflictDoNothing()
+    .returning({ id: documentFlags.id });
+  return added.length > 0;
 }

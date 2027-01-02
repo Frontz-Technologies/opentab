@@ -32,11 +32,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -54,11 +49,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  ingestSourceRecord,
-  isAmountLocked,
-  type AfterLink,
-} from "@/lib/inbox";
+import { isAmountLocked, type AfterLink } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { resolveFlag } from "./helpers/inbox-writers";
 
@@ -366,7 +358,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     );
     const [view] = await describeExceptions(orgId, rows);
     expect(view.buttons).toContain("keep_mine");
-    expect(view.target.expenseId).toBe(expense.id);
+    expect(view.target.documentId).toBe(expense.id);
   });
 
   it("CA-6 a flag with no bill of its own shows only Mark as done, on the page and on the server", async () => {
@@ -386,7 +378,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       orgId,
       (await listExceptions(orgId)).filter((r) => r.flagId === flag.id),
     );
-    expect(view.target.expenseId).toBe(expense.id);
+    expect(view.target.documentId).toBe(expense.id);
     expect(view.buttons).toEqual(["mark_done"]);
     expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
       kind: "unsupported",

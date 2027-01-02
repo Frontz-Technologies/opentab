@@ -5,6 +5,7 @@ import {
   createBill,
   InvalidContentError,
   Money,
+  normalizeDocumentNumber,
   ReplayedDocumentError,
   type NewDocument,
 } from "@/lib/books";
@@ -34,9 +35,8 @@ export class BillRefused extends Error {
 }
 
 /**
- * The rate of a row that states only amounts: the country's rate whose VAT on
- * the net is within a cent of the stated one (a small receipt rounds to 24.07),
- * the nearest of two; else the average.
+ * The country rate within a cent of the stated VAT, the nearest; else the
+ * average.
  */
 function rateOf(
   net: InstanceType<typeof Money>,
@@ -158,7 +158,10 @@ async function billIsThere(
     tx,
     orgId,
     document,
-    ne(documents.status, "void"),
+    and(
+      ne(documents.status, "void"),
+      eq(documents.numberKey, normalizeDocumentNumber(number)),
+    ),
   );
   return live.some(
     (bill) =>

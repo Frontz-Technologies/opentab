@@ -63,10 +63,9 @@ export async function assertNoHolder(
 }
 
 /**
- * Attaches a stored file to a document, under its lock. Not guarded by closed
- * periods: a receipt can be added to a booked record at any time. Attaching
- * twice is one; a file first attached by hand and later received as the
- * original or fetched source becomes that source, and never goes back.
+ * Not guarded by closed periods: a receipt can be added to a booked record at
+ * any time. A file attached by hand can become the original or fetched source,
+ * never the reverse.
  */
 export async function attachFile(
   db: Db,

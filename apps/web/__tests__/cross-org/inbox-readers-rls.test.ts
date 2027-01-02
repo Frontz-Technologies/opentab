@@ -66,8 +66,9 @@ describe("inbox readers under row-level security", () => {
     )(async (db) => ({
       issues: (await countExpenseIssues(other, db)).any,
       mail: (await countOpenMailFiles(other, db)).needsAttention,
-      labels: (await labelTargets(other, [{ type: "expense", id: billId }], db))
-        .length,
+      labels: (
+        await labelTargets(other, [{ type: "purchase", id: billId }], db)
+      ).length,
       described: (await describeExceptions(other, [row], db))[0].number,
       locked: await isAmountLocked(other, billId, db),
     }));

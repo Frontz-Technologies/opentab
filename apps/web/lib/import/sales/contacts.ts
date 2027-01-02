@@ -51,10 +51,8 @@ function pick(list: SavedContact[], name: string): Match {
 }
 
 /**
- * Finds the contact for a row. The tax ID comes first, whatever the name:
- * among several contacts with it, the ones with the row's name key. With no
- * contact of that tax ID the name decides: a contact with another tax ID is
- * no match.
+ * The tax ID comes first, whatever the name: among several with it, the ones
+ * with the row's name key. With no contact of that tax ID the name decides.
  */
 function matchContact(
   withTaxId: SavedContact[],
@@ -80,9 +78,8 @@ function matchContact(
 }
 
 /**
- * A normalised tax ID, or "" for a filler such as 000000000 or N/A: under five
- * characters, no digit, or one digit repeated. No country checksum: a real
- * number with a typo must not fall back to the name.
+ * "" for a filler tax ID. No checksum: a real number with a typo must not fall
+ * back to the name.
  */
 function usableTaxId(normalised: string): string {
   const usable =
@@ -253,10 +250,8 @@ async function insertClient(
 }
 
 /**
- * The contact for a document of an import: the saved one the index holds, or,
- * when `create` and none was found, a new one inserted in `tx`. The caller adds
- * `added` to the index with indexContact only AFTER its transaction commits;
- * contactFor itself never changes the index.
+ * Add a created contact to the index only AFTER the transaction commits; this
+ * never changes the index.
  */
 export async function contactFor(
   tx: Db,

@@ -99,9 +99,8 @@ function range(
 }
 
 /**
- * Resolves a preset or custom dates to inclusive ISO dates plus the comparison
- * window one year earlier. Date math uses year/month/day numbers, so server
- * time zone never matters. Throws invalid_period.
+ * Date math uses year/month/day numbers, so server time zone never matters.
+ * Throws invalid_period.
  */
 export function resolvePeriod(
   input: { period?: PeriodPreset; from?: string; to?: string },

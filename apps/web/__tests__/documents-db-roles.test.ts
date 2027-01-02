@@ -15,11 +15,6 @@ vi.mock("@/lib/db", async () =>
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => unknown) => fn(),
-}));
 
 // The rate is a network call: it must never run while a scope is open.
 const { rateSeen } = vi.hoisted(() => ({
@@ -28,6 +23,7 @@ const { rateSeen } = vi.hoisted(() => ({
 vi.mock("@/lib/fx", async () => {
   const { currentTenant } = await import("@/lib/tenancy");
   return {
+    columnRate: String,
     getFxRateWithFallback: vi.fn(async () => {
       rateSeen.push({ inScope: currentTenant() !== undefined });
       return { rate: 1.1 };
@@ -36,12 +32,12 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
+import { planBillFromRecord } from "@/lib/inbox";
 import {
   completeSourceRecord,
-  planBillFromRecord,
   refreshStoredRow,
   resumeSourceRecord,
-} from "@/lib/inbox";
+} from "./helpers/ingest";
 import { eq } from "drizzle-orm";
 import {
   asRole,
@@ -61,14 +57,14 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import { closeFlag } from "@/lib/inbox/close-flag";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { hasRealRate } from "@/lib/inbox/draft-expense";
+import { billRate } from "@/lib/inbox/bill-draft";
 import { orgCurrencyOf } from "@/lib/books";
 import {
   hasIgnoredSibling,
   ignoreStillUnmatched,
 } from "@/lib/inbox/ignore-row";
 import { identityOfRow } from "@/lib/inbox/identity";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { openFlagId } from "@/lib/inbox/open-flag";
 import { reconcileDocument } from "@/lib/inbox/reconcile";
 import { raiseSourceReview } from "@/lib/inbox/source-review";
@@ -229,16 +225,16 @@ describe("document helpers take the db of the scope", () => {
         ] as const;
       },
     );
-    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE"))).toBe(
-      invoiceA.id,
-    );
-    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE-B"))).toBe(
-      null,
-    );
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE", "invoice")),
+    ).toBe(invoiceA.id);
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE-B", "invoice")),
+    ).toBe(null);
 
     // createFlag reads the target's own total through `canonicalOf`.
     const targets = [
-      { type: "expense" as const, id: billA.id },
+      { type: "purchase" as const, id: billA.id },
       { type: "invoice" as const, id: invoiceA.id },
       { type: "credit_note" as const, id: creditA.id },
     ];
@@ -262,7 +258,7 @@ describe("document helpers take the db of the scope", () => {
     // The database refuses a document of another organisation as a target.
     for (const target of [
       { type: "invoice" as const, id: invoiceB.id },
-      { type: "expense" as const, id: billB.id },
+      { type: "purchase" as const, id: billB.id },
     ]) {
       const foreignRow = await asOwner(() => storedRow(raw, a));
       await expect(
@@ -380,18 +376,16 @@ describe("no exchange rate call runs inside a scope", () => {
   it("reads the base currency in the scope and asks for the rate after", async () => {
     const base = await inA((tx) => orgCurrencyOf(tx, a));
     expect(rateSeen).toEqual([]);
-    expect(
-      await hasRealRate(base, { currency: "USD", issueDate: "2026-03-10" }),
-    ).toBe(true);
+    expect(await billRate(base, "USD", "2026-03-10")).not.toBeNull();
     expect(rateSeen).toEqual([{ inScope: false }]);
   });
 
   it("refuses the rate inside a scope, EUR included", async () => {
     await inA(async () => {
       for (const currency of ["EUR", "USD"]) {
-        await expect(
-          hasRealRate("EUR", { currency, issueDate: "2026-03-10" }),
-        ).rejects.toThrow(/tenant scope/);
+        await expect(billRate("EUR", currency, "2026-03-10")).rejects.toThrow(
+          /tenant scope/,
+        );
       }
     });
     expect(rateSeen).toEqual([]);

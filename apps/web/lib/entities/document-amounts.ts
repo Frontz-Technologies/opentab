@@ -26,9 +26,8 @@ interface SavedTotals {
 }
 
 /**
- * Which of the amounts a save would store do not fit: the rows whose tax or
- * total is too large, else the document's subtotal, tax or total. For a caller
- * that works the amounts out itself (a draft with its own tax amounts).
+ * The amounts a save would store that do not fit, for a caller that works the
+ * amounts out itself.
  */
 export function overflowOfSaved(
   lines: Saved[],
@@ -55,9 +54,8 @@ const draftFigures: SavedFigures = (lines, usesInclusiveTax) =>
   quoteFigures(lines, usesInclusiveTax, "");
 
 /**
- * Which stored amounts would not fit, worked out with the calculation the save
- * uses (`figures`: a document's, to two decimals unless the caller names its own). Lines `lineSchema` refuses are skipped: they are named by their own
- * check. Null when everything fits.
+ * Which stored amounts would not fit, by the calculation the save uses. Lines
+ * the schema refuses are skipped: their own check names them.
  */
 export function amountOverflowOf(
   items: unknown[],
@@ -112,11 +110,6 @@ export interface LineFormErrors {
   total: boolean;
 }
 
-/**
- * What a form shows before it saves: the refused fields of each line, a line
- * whose amount does not fit as `amount`, and the total when only the sum does
- * not fit. Null when the save would take every line.
- */
 export function lineFormErrors(
   { items, usesInclusiveTax }: { items: unknown[]; usesInclusiveTax: boolean },
   schema?: z.ZodType,

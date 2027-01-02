@@ -59,12 +59,18 @@ vi.mock("@/lib/inbox/source-sale", async (importOriginal) => {
 });
 
 import { db } from "@/lib/db";
-import { applyTransition, softDeleteDocument } from "@/lib/books";
-import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/inbox";
+import {
+  applyTransition,
+  softDeleteDocument,
+  numberColumns,
+} from "@/lib/books";
+import { lockRecordAndTarget } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
+const { records } = await import("./helpers/sync");
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
 const { emptyCounts } = await import(`${mydata}/counts`);
 
@@ -97,7 +103,7 @@ async function sentDocument(orgId: string, status = "issued") {
       origin: "manual",
       issuer: "opentab",
       status,
-      number: "A 0040",
+      ...numberColumns("A 0040"),
       contactId: contact.id,
       counterpartyName: "Race client",
       counterpartyTaxId: "987654321",
@@ -289,6 +295,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
             direction: "transmitted",
             startDate: "2000-01-01",
             dryRun: false,
+            records: records(orgId),
             counts: emptyCounts(),
           },
           paid,

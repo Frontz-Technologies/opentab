@@ -19,9 +19,8 @@ const PLAIN = /^(\d+(\.\d*)?|\.\d+)$/;
 const plain = (s: string) => (PLAIN.test(s) ? s : "0");
 
 /**
- * What a quote stores and shows: the same calculation as a document
- * (`computeDocument`), so an invoice made from the quote has the same total.
- * Pure and free of server code, so the form can run it in the browser.
+ * Same calculation as `computeDocument`, so an invoice from the quote totals
+ * the same. Pure, so the form can run it in the browser.
  */
 export function quoteFigures(
   items: QuoteFigureInput[],

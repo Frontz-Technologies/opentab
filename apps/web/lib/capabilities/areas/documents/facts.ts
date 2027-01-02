@@ -73,9 +73,8 @@ const named = (kind: string, number: string | null) =>
   `${kind} ${number ?? "no number"}`;
 
 /**
- * The open balance of each credited document as it is now, keyed by what a
- * person knows it by. Documents that look the same are counted in id order:
- * bills need no number, and two suppliers can use the same one.
+ * Documents that look alike are counted in id order: two suppliers can use the
+ * same number.
  */
 async function creditedOpen(db: Db, orgId: string, ids: string[]) {
   const open: Facts = {};
@@ -272,10 +271,9 @@ type Options = {
 };
 
 /**
- * The document as the database holds it, after locking its active payments
- * (a bill only, as the writers in lib/books do), then it and every document it
- * is linked to (and the ones a save is about to link), in one id order.
- * Nothing to show for an unknown id: the handler then answers "not found".
+ * Lock order of the writers in lib/books: a bill's active payments first, then
+ * the document and all linked ones in one id order. An unknown id shows
+ * nothing, so the handler answers "not found".
  */
 async function documentFacts(
   ctx: HandlerContext,

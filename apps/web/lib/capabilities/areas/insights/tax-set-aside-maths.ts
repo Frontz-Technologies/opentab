@@ -79,11 +79,7 @@ export function setAsideStatus(i: {
   };
 }
 
-/**
- * Calculator figures for one basis plus what to set aside now: income tax,
- * next year's advance and EFKA. EFKA is monthly: count `months` (months begun
- * YTD, 12 for a full year).
- */
+/** EFKA is monthly: count `months` (months begun YTD, 12 for a full year). */
 export function toScenario(
   result: TaxProjectionResult,
   revenue: number,

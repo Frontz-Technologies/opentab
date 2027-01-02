@@ -16,7 +16,8 @@ const t = ((key: string, vars?: Record<string, string>) =>
   typeof mismatchLine
 >[0];
 const row = {
-  expenseId: "e1",
+  documentId: "e1",
+  documentKind: "bill",
   reviewReason: null,
   currency: null,
   reason: "amounts",
@@ -91,8 +92,8 @@ describe("mismatchLine shows a VAT difference", () => {
 describe("mismatchLine says the real reason for a flag with no expense", () => {
   const withReason = (reason: string, over: object = {}) =>
     ({
-      expenseId: null,
-      invoiceId: null,
+      documentId: null,
+      documentKind: null,
       reviewReason: null,
       currency: null,
       documentCurrency: null,
@@ -141,7 +142,7 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
   ])(
     "says the stored review reason %s, with or without an expense",
     (reason) => {
-      for (const over of [{ expenseId: "e1" }, { expenseId: null }]) {
+      for (const over of [{ documentId: "e1" }, { documentId: null }]) {
         expect(
           mismatchLine(
             t,
@@ -157,7 +158,8 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
 
 describe("mismatchLine labels each amount with its own currency", () => {
   const mixedRow = {
-    expenseId: "e1",
+    documentId: "e1",
+    documentKind: "bill",
     reviewReason: null,
     currency: "EUR",
     documentCurrency: "USD",
@@ -189,7 +191,7 @@ describe("mismatchLine for an issued record with no owner", () => {
     expect(
       mismatchLine(
         t,
-        { ...row, expenseId: null, reason: "no_amount" } as typeof row,
+        { ...row, documentId: null, reason: "no_amount" } as typeof row,
         detail({ canonicalAmount: null, documentAmount: "50.00" }),
         undefined,
       ),

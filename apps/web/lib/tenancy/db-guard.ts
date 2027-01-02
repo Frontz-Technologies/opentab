@@ -42,9 +42,8 @@ function wrap(value: unknown): unknown {
 }
 
 /**
- * In test and dev, wraps the shared db so any use inside a command or a
- * tenant scope throws: work must go through `ctx.db`, or a dry run, a
- * rollback and row-level security would miss it. Production gets the db unchanged.
+ * Test and dev: the shared db throws inside a command or tenant scope, where a
+ * rollback and RLS would miss it.
  */
 export function guardSharedDb<T extends Db>(db: T): T {
   if (process.env.NODE_ENV === "production") return db;

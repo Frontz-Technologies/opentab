@@ -33,6 +33,7 @@ import {
 } from "@/lib/pagination";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
+import type { Kind } from "@/lib/books";
 import {
   documentIssueRows,
   type DocumentIssues,
@@ -48,10 +49,9 @@ function row(
 ): ExceptionRow {
   return {
     kind,
-    expenseId: null,
+    documentId: null,
+    documentKind: null,
     relatedDocumentId: null,
-    invoiceId: null,
-    creditNoteId: null,
     inboxItemId: null,
     flagId: null,
     flagKind: null,
@@ -66,7 +66,7 @@ const isCandidate = (
 ): c is NonNullable<FlagDetail["candidates"]>[number] => {
   const { type, id, differences } = (c ?? {}) as Record<string, unknown>;
   return (
-    (type === "expense" || type === "invoice" || type === "credit_note") &&
+    (type === "purchase" || type === "invoice" || type === "credit_note") &&
     typeof id === "string" &&
     Array.isArray(differences)
   );
@@ -122,9 +122,8 @@ const newestFirst = (date: AnyColumn | SQL, id: AnyColumn) => [
 function purchaseExceptions(fromDocument: DocumentIssues): ExceptionRow[] {
   const purchaseRow = (kind: ExceptionKind, i: IssueRow) =>
     row(kind, {
-      expenseId: i.id,
       documentId: i.id,
-      documentKind: i.kind as "bill" | "supplier_credit",
+      documentKind: i.kind as Kind,
       date: i.date,
     });
   return [
@@ -144,7 +143,11 @@ function purchaseExceptions(fromDocument: DocumentIssues): ExceptionRow[] {
 /** External invoices with no file. */
 function invoiceExceptions(missing: IssueRow[]): ExceptionRow[] {
   return missing.map((i) =>
-    row("issued_missing_pdf", { invoiceId: i.id, date: i.date }),
+    row("issued_missing_pdf", {
+      documentId: i.id,
+      documentKind: i.kind as Kind,
+      date: i.date,
+    }),
   );
 }
 

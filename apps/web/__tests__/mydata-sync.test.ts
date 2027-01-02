@@ -38,14 +38,23 @@ const { dbHolder, m } = vi.hoisted(() => ({
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
     fx: vi.fn(),
+    // The first `free` turns are given, the next `busy` ones time out.
+    turn: { free: 0, busy: 0 },
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (m.turn.free-- <= 0 && m.turn.busy-- > 0) {
+        throw new real.OrgLockTimeoutError();
+      }
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
@@ -91,7 +100,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { setStartDate } = await import(`${base}/start-date`);
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -230,18 +239,14 @@ describe("runMydataSync", () => {
   });
 
   it("AC-2: a run that stops after the source row is completed by the next run, with no second expense", async () => {
-    // The check that a rate exists passes; reading it for the bill then fails.
-    m.fx
-      .mockResolvedValueOnce({ rate: 1.1 })
-      .mockRejectedValueOnce(new Error("rates unavailable"));
+    // No rate yet: the row is stored and stays to be settled.
+    m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     let [row] = await rows();
     expect(row.documentId).toBeNull();
     expect(await expenseRows()).toHaveLength(0);
-    expect((await counts()).failed).toEqual([
-      { mark: mark(1), code: "record_failed" },
-    ]);
+    expect((await counts()).failed).toEqual([]);
     // The row exists, so the baseline moved on.
     expect((await cursor())?.baselineMark).toBe(mark(1));
 
@@ -265,7 +270,7 @@ describe("runMydataSync", () => {
     // row, as if the link step never ran. The key stops a second expense.
     await db()
       .update(inboxItems)
-      .set({ documentId: null, status: 1 })
+      .set({ documentId: null, status: 1, toBeSettled: true })
       .where(eq(inboxItems.orgId, orgId));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -317,6 +322,7 @@ describe("runMydataSync", () => {
       direction: "transmitted" as const,
       startDate: `${YEAR}-01-01`,
       dryRun: false,
+      records: records(orgId),
       counts: emptyCounts(),
     };
     await dispatchInvoice(ctx, inv(7, { type: "5.1" }));
@@ -324,10 +330,9 @@ describe("runMydataSync", () => {
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
-    expect(own.status).toBe(3);
-    expect(own.ignoreReason).toBe("issued_here");
+    expect(own).toMatchObject({ status: 2, documentId: cn });
     expect(other.status).toBe(1);
-    expect(ctx.counts.ignored.issued_here).toBe(1);
+    expect(ctx.counts.linked).toBe(1);
   });
 
   it("AC-7: self-recorded types stay unmatched and are never drafted; unused and unknown types and events are ignored", async () => {
@@ -491,7 +496,7 @@ describe("runMydataSync", () => {
       .where(eq(documents.id, exp.id));
     await db()
       .update(inboxItems)
-      .set({ documentId: null, status: 1 })
+      .set({ documentId: null, status: 1, toBeSettled: true })
       .where(eq(inboxItems.orgId, orgId));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
@@ -612,6 +617,7 @@ describe("runMydataSync", () => {
       direction: "received" as const,
       startDate: `${YEAR}-01-01`,
       dryRun: false,
+      records: records(orgId),
       counts: emptyCounts(),
     });
 
@@ -1031,5 +1037,97 @@ describe("setStartDate", () => {
       ok: false,
       reason: "no_credentials",
     });
+  });
+});
+
+describe("a run that meets a busy turn", () => {
+  const DOUBLED = [{ net: "200.00", vat: "48.00", cat: "1" }];
+
+  beforeEach(async () => {
+    orgId = await seedOrg(db(), `mydata-busy-${++slugCounter}`);
+    m.turn.free = 0;
+    m.turn.busy = 0;
+    m.fx.mockReset().mockResolvedValue({ rate: 1.1 });
+    m.requestPage.mockReset();
+    m.transmitted.mockReset().mockResolvedValue(page([]));
+    m.loadMydataConfig.mockResolvedValue(production);
+  });
+
+  it("does not move past a correction it could not store, and counts no failure", async () => {
+    const nameless = { issuerVat: null };
+    m.requestPage.mockResolvedValueOnce(page([inv(1, nameless)]));
+    await sync();
+    const corrected = () =>
+      page([inv(1, { ...nameless, lines: DOUBLED }), inv(2)]);
+    m.requestPage.mockResolvedValueOnce(corrected());
+    m.turn.busy = 1;
+    await sync();
+
+    expect((await counts()).failed).toEqual([]);
+    expect((await cursor())?.baselineMark).toBe(mark(1));
+    expect((await cursor())?.attempts).toEqual({});
+    const first = (await rows()).find((r) => r.externalRef === mark(1));
+    expect(first?.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(corrected());
+    await sync();
+    const stored = (await rows()).find((r) => r.externalRef === mark(1));
+    expect(stored?.amount).toBe("248.00");
+  });
+
+  it("counts a purchase that waits for its supplier as left for you, not failed", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+
+    expect(await counts()).toMatchObject({ failed: [], unmatched: 1 });
+  });
+
+  it("books a supplier named alone, all else as before", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+    expect((await rows())[0]!.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    await sync();
+
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await rows())[0]!.buildFailure).toBeNull();
+  });
+
+  it("books a corrected record that was stuck on its supplier, after a busy turn", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+    expect((await rows())[0]!.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
+    // Its booking is busy, so nothing of it is stored and it is read again.
+    m.turn.free = 1;
+    m.turn.busy = 1;
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+  });
+
+  it("settles a cancelled record of a type never drafted as a live run does", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { type: "3.1", cancelledByMark: mark(70) })]),
+    );
+    // The row is stored; the settle is busy, so the next run's repair does it.
+    m.turn.free = 1;
+    m.turn.busy = 1;
+    await sync();
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+
+    const [row] = await rows();
+    expect(row!.status).toBe(1);
+    const cards = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(cards.map((c) => c.kind)).toEqual(["cancelled_in_source"]);
   });
 });

@@ -36,7 +36,7 @@ checked with an accountant.
 ## Greek freelancer (all amounts net of VAT, EUR)
 
 Revenue is the invoice total minus VAT, minus credit notes (net), for invoices
-that are sent, paid or published, by issue date. Drafts and
+that are sent or paid, by issue date. Drafts and
 cancelled invoices do not count here (a cancelled invoice credited in full is a
 special case this fixture does not cover).
 
@@ -95,7 +95,7 @@ Per client, net, with the credit note taken off Nea Techni IKE:
 Open invoices as (client, total, balance, due date):
 Alpha Foods 1000 / 400 / 20 Apr; Alpha Foods 900 / 900 / 1 Mar;
 Beta Labs 500 / 500 / 20 Jun; Beta Labs 800 / 300 / 30 May;
-Gamma Studio 250 / 250 / 15 Jul; Gamma Studio 600 / 600 / 14 Aug (published);
+Gamma Studio 250 / 250 / 15 Jul; Gamma Studio 600 / 600 / 14 Aug;
 Delta Oy 120 / 120 / no date. Not open: a paid 700 (balance 0) and a draft of 400.
 
 ### Prompt 3, who owes me (15 July 2026, UTC)

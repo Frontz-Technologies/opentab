@@ -3,9 +3,8 @@ import { OWED_KINDS, docScope, revenueCounts } from "./document-sql";
 import { rowsOf, type DbInstance } from "./sql";
 
 /**
- * True when the business reclaims VAT, so expenses show net. vat_registered
- * decides; null means detect (any issued invoice charged VAT). A missing org
- * gives false.
+ * vat_registered decides; null means detect (any issued invoice charged VAT). A
+ * missing org gives false.
  */
 export async function resolveReclaimsVat(
   orgId: string,

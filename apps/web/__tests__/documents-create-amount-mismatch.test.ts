@@ -33,22 +33,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-// PGlite has one connection, so the real advisory lock is not available.
-// This stand-in keeps its promise: one turn per organisation at a time.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => {
-  const tails = new Map<string, Promise<unknown>>();
-  return {
-    ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-    withOrgLock: <T>(orgId: string, fn: () => Promise<T>): Promise<T> => {
-      const run = (tails.get(orgId) ?? Promise.resolve()).then(fn, fn);
-      tails.set(
-        orgId,
-        run.catch(() => undefined),
-      );
-      return run;
-    },
-  };
-});
 
 import { normalizeDocumentNumber } from "@/lib/books";
 import { createBillFromRecord } from "./helpers/inbox-writers";

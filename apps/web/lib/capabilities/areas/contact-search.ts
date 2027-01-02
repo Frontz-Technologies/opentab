@@ -290,9 +290,8 @@ const notesShape = z
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /**
- * An address-shaped value (one @, no spaces, brackets, angle brackets or
- * quotes) is kept as stored: cleaning would turn `_` into a space. Anything
- * else, a sentence included, is cleaned.
+ * An address-shaped value is kept as stored: cleaning would turn `_` into a
+ * space. Anything else is cleaned.
  */
 function emailText(value: string): string {
   const plain = value.replace(INVISIBLE, "");

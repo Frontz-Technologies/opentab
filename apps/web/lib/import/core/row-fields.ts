@@ -5,10 +5,8 @@ import { cellText } from "./cell-text";
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.
 export const importDate = z.iso.date();
 
-// A document number of a file, read the one way: "INV-1 " and "INV-1" are one
-// number and a cell of only blanks is no number. The row schema and the
-// grouping (documentNumbers) must read a number the same way, or a half
-// refused document is saved.
+// The row schema and the grouping must read a number alike, or half a document
+// saves.
 export function documentNumber(max: number) {
   return z.preprocess((value) => {
     const text = cellText(value);
@@ -48,9 +46,8 @@ const roundedDiv = (num: bigint, den: bigint) =>
 export const NAME_TOO_LONG = "name-too-long";
 export const DISPLAY_NAME_MAX = 255;
 
-// Line tax and total in cents, rounded half up. Null if
-// a value is not a number; its own field reports that. Lines save after the
-// invoice, so overflow must surface in the preview.
+// Line tax and total in cents, null for a non-number. Overflow must show in
+// preview.
 export function lineAmounts(line: {
   quantity: string;
   unitPrice: string;

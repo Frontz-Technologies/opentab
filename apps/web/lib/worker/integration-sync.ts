@@ -7,7 +7,12 @@ import {
 import { enabledIntegrations } from "@/lib/country";
 import { createLogger } from "@/lib/logging";
 import type { OrgJobContext } from "@/lib/jobs";
-import { enqueueIntegrationSync, unscheduleIntegrationSync } from "@/lib/jobs";
+import {
+  enqueueIntegrationSync,
+  QUEUE,
+  unscheduleIntegrationSync,
+} from "@/lib/jobs";
+import { sourceRecords } from "./source-records";
 
 const log = createLogger("job:integration-sync");
 
@@ -22,10 +27,8 @@ export const integrationSyncPayloadSchema = z.looseObject({
 const CONTINUE_DELAY_MS = 60_000;
 
 /**
- * Runs the sync of one integration for one organisation, if it is on for that
- * organisation right now. A sync that is off is skipped and logged. When the
- * organisation has no active credential for the kind, its scheduler is removed
- * too; any other reason for being off is left to the reconcile.
+ * When the organisation has no active credential for the kind, its scheduler is
+ * removed too; any other reason for being off is left to the reconcile.
  */
 export async function processIntegrationSync(
   data: z.output<typeof integrationSyncPayloadSchema>,
@@ -60,7 +63,11 @@ export async function processIntegrationSync(
     return { status: "not_enabled" };
   }
 
-  const result = await integration.sync.run(orgId, trigger);
+  const result = await integration.sync.run(
+    orgId,
+    trigger,
+    await sourceRecords(orgId, QUEUE.INTEGRATION_SYNC),
+  );
   if (result.status === "credentials_removed") {
     await unscheduleIntegrationSync(kind, orgId);
     log.warn("integration scheduler stopped: credentials removed", {

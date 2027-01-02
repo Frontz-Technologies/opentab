@@ -42,40 +42,27 @@ const saleDraftEntries = [
   { action: "send", from: ["draft", "issued"], to: "issued" },
 ] as const satisfies readonly ActionEntry[];
 
+const chargeEntries = [
+  ...saleDraftEntries,
+  {
+    action: "record_payment",
+    from: ["issued"],
+    to: null,
+    when: hasOpenBalance,
+  },
+  {
+    action: "void",
+    from: ["issued"],
+    to: "void",
+    when: noPaymentsOrCredits,
+    blockedHint: voidBlockedHint,
+  },
+] as const satisfies readonly ActionEntry[];
+
 // One map for every act, status changes (to) and the rest (to: null).
 const MAP = {
-  invoice: [
-    ...saleDraftEntries,
-    {
-      action: "record_payment",
-      from: ["issued"],
-      to: null,
-      when: hasOpenBalance,
-    },
-    {
-      action: "void",
-      from: ["issued"],
-      to: "void",
-      when: noPaymentsOrCredits,
-      blockedHint: voidBlockedHint,
-    },
-  ],
-  debit_note: [
-    ...saleDraftEntries,
-    {
-      action: "record_payment",
-      from: ["issued"],
-      to: null,
-      when: hasOpenBalance,
-    },
-    {
-      action: "void",
-      from: ["issued"],
-      to: "void",
-      when: noPaymentsOrCredits,
-      blockedHint: voidBlockedHint,
-    },
-  ],
+  invoice: chargeEntries,
+  debit_note: chargeEntries,
   credit_note: [
     ...saleDraftEntries,
     { action: "void", from: ["issued"], to: "void" },

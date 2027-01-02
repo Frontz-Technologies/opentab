@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import {
   afterAll,
   beforeAll,
@@ -25,7 +26,6 @@ import {
 import elMessages from "../messages/el.json";
 import enMessages from "../messages/en.json";
 import esMessages from "../messages/es.json";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -36,11 +36,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -58,7 +53,6 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { settleSale } from "@/lib/inbox/settle-sale";
 import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/inbox/reconcile-types";
@@ -90,7 +84,7 @@ const sentence = (reason: string) =>
   lookup(en, `todo.decision.${reason}`) as string;
 
 const settle = (row: InboxItem) =>
-  settleSale(row.orgId, row, {
+  settleRow(row.orgId, row, {
     readSale: () => {
       throw new Error("no sale is written here");
     },
@@ -366,7 +360,7 @@ describe("every flag kind, reason and target has a card text", () => {
     for (const view of all) {
       const { reason, diffs } = wanted.get(view.flagId!)!;
       const text = textOf(view);
-      const label = `${view.flagKind} ${reason} ${view.invoiceId ? "invoice" : view.expenseId ? "expense" : view.creditNoteId ? "credit_note" : "none"} ${diffs}`;
+      const label = `${view.flagKind} ${reason} ${view.documentKind === "bill" || view.documentKind === "supplier_credit" ? "expense" : (view.documentKind ?? "none")} ${diffs}`;
       expect(text, label).not.toBe("");
       expect(text, label).not.toMatch(/todo\.|\{\w+\}/);
       if (view.flagKind === "cancelled_in_source") {

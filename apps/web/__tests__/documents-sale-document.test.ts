@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
@@ -11,14 +12,9 @@ import type { Db } from "@opentab/db";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { saleRow, seedFlag, seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -59,10 +55,9 @@ import {
 import { isAmountLocked, hasOpenAmountMismatch } from "@/lib/inbox/amount-lock";
 import { linkRowToSaleDocument } from "@/lib/inbox/link";
 import { flagDocumentSlots } from "@/lib/inbox/flag-documents";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { identityOfRow } from "@/lib/inbox/identity";
 import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
-import { settleSale } from "@/lib/inbox/settle-sale";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 const MARK = "400001234567890";
@@ -209,10 +204,14 @@ describe("sales on document: the same business gives the same answers", () => {
     await submit(a, { documentId: credit }, "400000000000001");
     await submit(b, { documentId: other }, "400000000000002");
     await inOrg(a, async (tx) => {
-      expect(await findSubmittedInvoice(tx, a, MARK)).toBe(id);
-      expect(await findSubmittedInvoice(tx, a, "400000000000001")).toBeNull();
-      expect(await findSubmittedInvoice(tx, a, "400000000000002")).toBeNull();
-      expect(await findSubmittedInvoice(tx, a, null)).toBeNull();
+      expect(await findSubmittedSale(tx, a, MARK, "invoice")).toBe(id);
+      expect(
+        await findSubmittedSale(tx, a, "400000000000001", "invoice"),
+      ).toBeNull();
+      expect(
+        await findSubmittedSale(tx, a, "400000000000002", "invoice"),
+      ).toBeNull();
+      expect(await findSubmittedSale(tx, a, null, "invoice")).toBeNull();
     });
   });
 
@@ -327,7 +326,7 @@ describe("sales on document: the same business gives the same answers", () => {
       expect(await isAmountLocked(a, foreign, tx)).toBe(false);
       expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(false);
       const targets = [bill, credit, foreign].map((id) => ({
-        type: "expense" as const,
+        type: "purchase" as const,
         id,
       }));
       const labels = await labelTargets(a, targets, tx);
@@ -375,7 +374,9 @@ describe("sales on document: the code itself scopes by organisation", () => {
         "GR",
       ),
     ).toEqual([]);
-    expect(await findSubmittedInvoice(db as unknown as Db, a, MARK)).toBeNull();
+    expect(
+      await findSubmittedSale(db as unknown as Db, a, MARK, "invoice"),
+    ).toBeNull();
     expect(
       await linkRowToSaleDocument(db as unknown as Db, a, {
         kind: "invoice",
@@ -387,7 +388,7 @@ describe("sales on document: the code itself scopes by organisation", () => {
     expect(await isAmountLocked(a, foreign, db)).toBe(false);
     expect(await isAmountLocked(a, foreignBill, db)).toBe(false);
     expect(
-      await labelTargets(a, [{ type: "expense", id: foreignBill }], db),
+      await labelTargets(a, [{ type: "purchase", id: foreignBill }], db),
     ).toEqual([]);
     const [after] = await db
       .select()
@@ -405,7 +406,7 @@ describe("sales on document: the code itself scopes by organisation", () => {
       flagDocumentSlots(db as unknown as Db, a, ids);
     expect((await slots([foreignFlag.id])).size).toBe(0);
     expect((await slots([ownFlag.id])).get(ownFlag.id)).toMatchObject({
-      invoiceId: own,
+      documentId: own,
     });
   });
 });
@@ -428,8 +429,7 @@ describe("cards over document", () => {
     const cards = await inOrg(a, async (tx) =>
       describeExceptions(a, await listExceptions(a, {}, tx)),
     );
-    const by = (id: string) =>
-      cards.find((c) => c.invoiceId === id || c.creditNoteId === id)?.amount;
+    const by = (id: string) => cards.find((c) => c.documentId === id)?.amount;
     expect(by(inv)).toBe("124.00");
     expect(by(cn)).toBe("124.00");
   });
@@ -520,12 +520,12 @@ describe("settleSale on a document", () => {
       throw new Error("built");
     });
     const outcome = await inOrg(a, () =>
-      settleSale(a, row, { readSale: build }),
+      settleRow(a, row, { readSale: build }),
     );
     expect(outcome).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      invoiceId: doc,
+      documentId: doc,
     });
     expect(build).not.toHaveBeenCalled();
     const [after] = await db
@@ -542,7 +542,7 @@ describe("settleSale on a document", () => {
     const { a } = await twoOrgs();
     const doc = await seedSaleDocument(db, a);
     const row = await saleRow(db, a, { amount: "130.00" });
-    const outcome = await inOrg(a, () => settleSale(a, row, {}));
+    const outcome = await inOrg(a, () => settleRow(a, row, {}));
     expect(outcome.kind).toBe("flagged");
     const [flag] = await db
       .select()
@@ -560,7 +560,7 @@ describe("N-5: siblings of a record booked to a sale document", () => {
     a: string,
     row: Awaited<ReturnType<typeof saleRow>>,
     build: () => never,
-  ) => inOrg(a, () => settleSale(a, row, { readSale: build }));
+  ) => inOrg(a, () => settleRow(a, row, { readSale: build }));
   const bookTo = (rowId: string, documentId: string) =>
     db
       .update(inboxItems)
@@ -632,9 +632,7 @@ describe("N-2: the client's tax ID carries its country", () => {
     const build = vi.fn((): never => {
       throw new Error("built");
     });
-    const first = await inOrg(a, () =>
-      settleSale(a, bare, { readSale: build }),
-    );
+    const first = await inOrg(a, () => settleRow(a, bare, { readSale: build }));
     expect(first.kind).not.toBe("linked");
     const [untouched] = await db
       .select()
@@ -646,9 +644,9 @@ describe("N-2: the client's tax ID carries its country", () => {
       documentNumber: "A 0040",
     });
     const second = await inOrg(a, () =>
-      settleSale(a, prefixed, { readSale: build }),
+      settleRow(a, prefixed, { readSale: build }),
     );
-    expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
+    expect(second).toMatchObject({ kind: "linked", documentId: doc });
   });
 
   it("the SQL candidate search reads the country too", async () => {
@@ -696,8 +694,8 @@ describe("N-8: a card shows a bill's gross, signed", () => {
       labelTargets(
         a,
         [
-          { type: "expense", id: bill },
-          { type: "expense", id: credit },
+          { type: "purchase", id: bill },
+          { type: "purchase", id: credit },
         ],
         tx,
       ),

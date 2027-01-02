@@ -27,12 +27,6 @@ const { dbHolder, afterMatch } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 // Lets a test change the invoice between the decision and the link.
 vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
@@ -69,7 +63,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 );
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { ingestSourceRecord } = await import("../lib/inbox");
+const { ingestSourceRecord } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 
 let teardown: () => Promise<void>;
@@ -125,7 +119,7 @@ describe("issued document matches an invoice that exists", () => {
       orgId,
       issued(30, { series: "A", aa: "0030" }),
     );
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: csv.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: csv.id });
     expect(await invoiceRows()).toHaveLength(1);
     const [row] = await db()
       .select()
@@ -153,7 +147,7 @@ describe("issued document matches an invoice that exists", () => {
         summary: { totalWithheldAmount: "200.00" },
       }),
     );
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: mine.id });
   });
 
   it("links when the invoice holds the amount after withholding", async () => {
@@ -172,7 +166,7 @@ describe("issued document matches an invoice that exists", () => {
         summary: { totalWithheldAmount: "200.00" },
       }),
     );
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: mine.id });
   });
 
   it("links by the bare number when the series is not part of the local number", async () => {
@@ -186,7 +180,7 @@ describe("issued document matches an invoice that exists", () => {
       orgId,
       issued(32, { series: "INV", aa: "INV-0032" }),
     );
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: mine.id });
   });
 
   it("raises number_conflict, and creates nothing, for the same number with another total", async () => {
@@ -340,7 +334,7 @@ describe("a cancelled and a live invoice with the same number", () => {
       vat: "24.00",
     });
     const outcome = await ingest(orgId, issued(50, { aa: "0050" }));
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: live.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: live.id });
   });
 });
 

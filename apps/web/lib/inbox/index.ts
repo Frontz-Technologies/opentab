@@ -2,7 +2,7 @@
  * Ingests source records into inbox_item, links them to bills and
  * invoices, and raises flags. Read and link only: nothing here issues an
  * invoice or submits anything to a tax system, and there is no network access.
- * Ingests of
+ * Writes of
  * one org take turns. A connector must catch each record's error so a batch
  * goes on: ZodError is permanent, skip; OrgLockTimeoutError wrote no row,
  * retry later; any other error may follow a store, so retry and expect
@@ -14,13 +14,28 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
+export { ingestSourceRecord } from "./ingest";
 export {
-  ingestSourceRecord,
-  isLegitimatelyUnmatched,
-  resumeSourceRecord,
-} from "./ingest";
+  priceCorrection,
+  documentOf,
+  priceStoredRow,
+  settleInTurn,
+  type Pricing,
+} from "./settle";
+export { noteBuildFailure } from "./build-failure";
+export {
+  CANCEL_IN_PAYLOAD,
+  cancelInTurn,
+  cancelPending,
+  decidingCard,
+  flagCancelled,
+} from "./cancel-source";
 export type { IngestOptions } from "./ingest";
-export { refreshStoredRow } from "./refresh-stored-row";
+export {
+  askUnstored,
+  correctInTurn,
+  type RefreshRecord,
+} from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { writeSourceSale } from "./source-sale";
@@ -77,6 +92,7 @@ export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions } from "./search";
 export { describeExceptions } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
+export type { CardTarget } from "./card-target";
 export type { CardButton } from "./card-actions";
 export { groupKey } from "./group-exceptions";
 export {
@@ -95,9 +111,12 @@ export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
 export type { CardSubject, FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
+export type { RowWrites } from "./ingest";
 export { sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
 export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
+export { linkSentRecord } from "./link";
+export { raiseNumberConflict } from "./create-flag";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";
@@ -108,7 +127,6 @@ export {
   listNotInvoiceSources,
   listWaitingSources,
   claimUnsettledSources,
-  markSourceSettled,
   releaseUnsettledTries,
   NOT_INVOICE_REASON,
 } from "./staged";
@@ -136,3 +154,4 @@ export type {
 export type { SourceChange } from "./bill-source";
 export { companyToday, companyZone } from "./company-day";
 export { pdfLinkOf } from "./stored-payload";
+export { settleableRows } from "./settleable";

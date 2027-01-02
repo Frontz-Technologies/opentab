@@ -34,8 +34,7 @@ function checklist(
     unmatched: [],
     exceptions: Array.from({ length: exceptionCount }, (_, i) => ({
       kind: "expense_missing_category",
-      expenseId: `e-${i}`,
-      invoiceId: null,
+      documentId: `e-${i}`,
       inboxItemId: null,
       flagId: null,
       date: "2026-03-10",
@@ -70,8 +69,7 @@ describe("ChecklistSection", () => {
     const c = checklist(0);
     const row = (kind: string, i: number) => ({
       kind,
-      expenseId: kind.startsWith("expense_") ? `e-${i}` : null,
-      invoiceId: null,
+      documentId: kind.startsWith("expense_") ? `e-${i}` : null,
       inboxItemId: null,
       flagId: null,
       date: "2026-03-10",
@@ -99,8 +97,7 @@ describe("ChecklistSection", () => {
     const c = checklist(20);
     const hidden = (kind: string) => ({
       kind,
-      expenseId: "e-both",
-      invoiceId: null,
+      documentId: "e-both",
       inboxItemId: null,
       flagId: null,
       date: "2026-03-10",

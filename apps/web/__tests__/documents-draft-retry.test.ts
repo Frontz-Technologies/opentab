@@ -14,10 +14,6 @@ const { dbHolder, linkFail } = vi.hoisted(() => ({
   linkFail: { times: 0 },
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -55,7 +51,7 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
 
 describe("drafting a received record is safe to retry", () => {
   let teardown: () => Promise<void>;

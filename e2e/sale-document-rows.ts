@@ -74,7 +74,7 @@ async function insertDocument(
        status, number, contact_id, counterparty_name, issue_date, due_date,
        currency_code, exchange_rate, amounts_mode, line_net_total,
        tax_exclusive_total, vat_total, tax_inclusive_total, payable_total,
-       paid_total, issued_at, reason)
+       paid_total, issued_at, reason, number_key)
     values
       (${orgId}, ${sale.kind}, 'sale',
        ${sale.kind === "invoice" ? "380" : "381"},
@@ -88,7 +88,7 @@ async function insertDocument(
        ${sale.totals.gross}, ${sale.totals.payable},
        ${sale.paid?.amount ?? "0.00"},
        ${sale.status === "issued" ? new Date().toISOString() : null},
-       ${sale.kind === "credit_note" ? "return" : null})
+       ${sale.kind === "credit_note" ? "return" : null}, ${sale.number})
     returning id`;
   return doc.id as string;
 }

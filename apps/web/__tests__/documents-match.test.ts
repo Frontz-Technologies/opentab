@@ -19,12 +19,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -34,13 +28,10 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  ingestSourceRecord,
-  normalizeTaxId,
-  reconcileDocument,
-} from "@/lib/inbox";
+import { normalizeTaxId, reconcileDocument } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { identityOfRow } from "@/lib/inbox/identity";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("normalizeDocumentNumber", () => {
@@ -188,7 +179,7 @@ describe("stored rows against the books", () => {
 
     expect(result).toEqual({
       kind: "link",
-      target: { type: "expense", id: expense.id },
+      target: { type: "purchase", id: expense.id },
       via: "number_amount",
     });
   });
@@ -234,7 +225,7 @@ describe("stored rows against the books", () => {
     expect(await decisionOf(orgId, doc.id)).toMatchObject({
       kind: "review",
       reason: "values_differ",
-      candidates: [{ type: "expense", id: expense.id }],
+      candidates: [{ type: "purchase", id: expense.id }],
     });
   });
 
@@ -251,7 +242,7 @@ describe("stored rows against the books", () => {
 
     expect(await decisionOf(orgId, doc.id)).toEqual({
       kind: "new",
-      suggestion: { expenseId: expense.id },
+      suggestion: { documentId: expense.id },
     });
   });
 
@@ -359,19 +350,30 @@ describe("stored rows against the books", () => {
     });
 
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, "400001234567890"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgId,
+        "400001234567890",
+        "invoice",
+      ),
     ).toBe(invoice.id);
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, "400009999999999"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgId,
+        "400009999999999",
+        "invoice",
+      ),
     ).toBeNull();
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, null),
+      await findSubmittedSale(dbHolder.current, orgId, null, "invoice"),
     ).toBeNull();
     expect(
-      await findSubmittedInvoice(
+      await findSubmittedSale(
         dbHolder.current,
         crypto.randomUUID(),
         "400001234567890",
+        "invoice",
       ),
     ).toBeNull();
   });
@@ -393,7 +395,7 @@ describe("stored rows against the books", () => {
 
       expect(await decisionOf(orgId, doc.id)).toEqual({
         kind: "link",
-        target: { type: "expense", id: expense.id },
+        target: { type: "purchase", id: expense.id },
         via: "number_amount",
       });
     });
@@ -430,7 +432,7 @@ describe("stored rows against the books", () => {
 
       expect(await decisionOf(orgId, doc.id)).toMatchObject({
         kind: "review",
-        candidates: [{ type: "expense", id: expense.id }],
+        candidates: [{ type: "purchase", id: expense.id }],
       });
     });
 
@@ -451,8 +453,8 @@ describe("stored rows against the books", () => {
         kind: "review",
         reason: "several",
         candidates: expect.arrayContaining([
-          { type: "expense", id: older.id },
-          { type: "expense", id: newer.id },
+          { type: "purchase", id: older.id },
+          { type: "purchase", id: newer.id },
         ]),
       });
     });
@@ -490,7 +492,7 @@ describe("stored rows against the books", () => {
 
       expect(await decisionOf(orgId, doc.id)).toEqual({
         kind: "link",
-        target: { type: "expense", id: farther.id },
+        target: { type: "purchase", id: farther.id },
         via: "number_amount",
       });
     });
@@ -544,7 +546,7 @@ describe("stored rows against the books", () => {
         }),
       ).toEqual({
         kind: "link",
-        target: { type: "expense", id: farther.id },
+        target: { type: "purchase", id: farther.id },
         via: "number_amount",
       });
     });
@@ -594,7 +596,7 @@ describe("stored rows against the books", () => {
         }),
       ).toEqual({
         kind: "link",
-        target: { type: "expense", id: fillable.id },
+        target: { type: "purchase", id: fillable.id },
         via: "number_amount",
       });
     });
@@ -645,7 +647,7 @@ describe("stored rows against the books", () => {
         }),
       ).toEqual({
         kind: "link",
-        target: { type: "expense", id: farther.id },
+        target: { type: "purchase", id: farther.id },
         via: "number_amount",
       });
     });
@@ -660,7 +662,7 @@ describe("stored rows against the books", () => {
 
       expect(await decisionOf(orgId, doc.id)).toMatchObject({
         kind: "review",
-        candidates: [{ type: "expense", id: expense.id }],
+        candidates: [{ type: "purchase", id: expense.id }],
       });
     });
   });
@@ -699,7 +701,7 @@ describe("ingestSourceRecord linking", () => {
       documentNumber: "TPY 0012",
     });
 
-    expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: expense.id });
     const [doc] = await dbHolder.current
       .select()
       .from(inboxItems)

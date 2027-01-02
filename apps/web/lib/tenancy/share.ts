@@ -6,10 +6,8 @@ import { appDb } from "./pool";
 export type SharedPackage = { packageId: string; orgId: string };
 
 /**
- * Finds the package behind a share link's token hash. A visitor has no
- * organisation yet, so this is the one lookup that runs without a scope: the
- * database function `resolve_share_package` returns the two ids and nothing
- * else. Read and claim the package afterwards with `inOrg` for `orgId`.
+ * The one lookup without a scope: a visitor has no organisation yet. Read the
+ * package with `inOrg` afterwards.
  */
 export async function resolveSharePackage(
   tokenHash: string,

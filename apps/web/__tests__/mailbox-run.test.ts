@@ -52,7 +52,6 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...real,
-    withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
     takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
       if (turn.busy) throw new real.OrgLockTimeoutError();
       return real.takeOrgTurn(...args);

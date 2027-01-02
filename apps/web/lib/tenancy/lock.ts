@@ -2,10 +2,8 @@ import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 
 /**
- * Takes a transaction-long lock for one organisation and one kind of work, so
- * a read, a decision and a write on it cannot interleave with another save.
- * Works with no row yet. Released at commit or rollback; call it first, and
- * never keep it across a network call.
+ * One org, one kind of work, until commit. Call it first and never hold it
+ * across a network call.
  */
 export async function lockOrgWork(
   db: Db,

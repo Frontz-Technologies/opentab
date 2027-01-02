@@ -30,16 +30,12 @@ vi.mock("@/lib/db", async () =>
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
-import { ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import type { z } from "zod";
 import { testOrg } from "@opentab/db/test-utils";

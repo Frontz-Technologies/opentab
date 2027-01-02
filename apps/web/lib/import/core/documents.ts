@@ -28,10 +28,8 @@ export function documentNumbers(
 }
 
 /**
- * Makes each numbered invoice or credit note all-or-nothing. An unticked row
- * skips the whole document; its numbers join `skipped`. A blocked row blocks
- * all its rows, naming the bad row. Call again after each step that can block a
- * row; rows without a document number stand alone.
+ * A numbered document is all or nothing: an unticked row skips all its rows, a
+ * blocked row blocks them. Call again after each step that can block a row.
  */
 export function blockIncompleteGroups(
   rows: Row[],
@@ -121,9 +119,8 @@ export function blockMixedCurrencies(
 }
 
 /**
- * Refuses a whole document whose line taxes sum past the money limit: that sum
- * is stored in one column after the lines save. Unnumbered rows are single-line;
- * the line check covers them.
+ * Line taxes are stored summed in one column, so the sum must fit the money
+ * limit.
  */
 export function blockOverflowingTax(
   rows: Row[],

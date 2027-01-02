@@ -11,7 +11,6 @@ import {
 /**
  * Counting rules over the `document` table, written over the kind lists and
  * signs of lib/books/basis.ts. Every fragment reads the table as alias `d`.
- * Kinds, statuses and signs are code constants, never user input.
  */
 
 const quoted = (values: readonly string[]): SQL =>
@@ -31,10 +30,8 @@ const uncoveredIds = (orgId: string): SQL => sql`ARRAY(SELECT t.id
     AND NOT ${fullyCreditedSql("t")})`;
 
 /**
- * The part (0 to 1) of a credit note `d` that belongs to documents that still count:
- * its link amounts to a void document not credited in full, as a part of the credit's
- * own total, drop out. Links without any amount count whole when any target counts;
- * a credit without links counts whole.
+ * The part (0 to 1) of credit `d` that still counts: links to a void document
+ * not fully credited drop out.
  */
 const creditShare = (orgId: string): SQL => {
   const out = sql`l.to_document_id = ANY(${uncoveredIds(orgId)})`;
@@ -57,9 +54,8 @@ export const signSql = (org: string): SQL =>
   )} ELSE 0 END)`;
 
 /**
- * Net base-currency amount: the lines without VAT. A purchase adds its other taxes
- * and fees (a cost); a sale does not (stamp duty and fees are no revenue).
- * Withholding is never deducted.
+ * Net of VAT, in base currency. Other taxes are a purchase cost, never sale
+ * revenue; withholding is never deducted.
  */
 export const docNet: SQL = sql.raw(
   "(d.tax_exclusive_total + CASE WHEN d.direction = 'purchase' THEN d.other_tax_total ELSE 0 END) * d.exchange_rate",
@@ -96,12 +92,8 @@ export function docScope(
 }
 
 /**
- * The lines of one document and the VAT row of one line, as two lateral lookups
- * over the tables read as aliases `l` and `t`. Each document looks up only its
- * own lines, each line only its own VAT row. The `OFFSET 0` in each lookup is
- * what keeps the planner from turning it into a join over all lines of the
- * organisation when the statistics are stale (a fresh bulk import has none):
- * without it the planner may start from every line instead of the document.
+ * `OFFSET 0` stops the planner flattening the lateral into a join over all
+ * lines when statistics are stale.
  */
 export const docLineVat: SQL = sql`CROSS JOIN LATERAL (
     SELECT x.org_id, x.document_id, x.id, x.net_amount
@@ -114,9 +106,8 @@ export const docLineVat: SQL = sql`CROSS JOIN LATERAL (
       AND y.line_id = l.id AND y.tax_type = 'vat' OFFSET 0) t ON true`;
 
 /**
- * Revenue rule: an issued document counts; a void invoice counts only when issued
- * credits cover it; a credit counts by its share (zero when every document it
- * credits is void and not covered).
+ * Revenue rule: an issued document counts; a void invoice counts only when
+ * issued credits cover it; a credit counts by its share (`creditShare`).
  */
 export const revenueCounts = (org: string): SQL => sql`(
   (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND ${signSql(org)} <> 0)

@@ -82,17 +82,17 @@ export async function lockingSource(
  */
 export async function hasOpenAmountMismatch(
   orgId: string,
-  expenseId: string,
+  documentId: string,
   reader: Reader,
 ): Promise<boolean> {
-  if (!isUuid(expenseId)) return false;
+  if (!isUuid(documentId)) return false;
   const [flag] = await reader
     .select({ id: documentFlags.id })
     .from(documentFlags)
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.documentId, expenseId),
+        eq(documentFlags.documentId, documentId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),

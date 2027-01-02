@@ -15,12 +15,9 @@ function num(value: unknown): string {
   return Number(value).toString();
 }
 /**
- * The key of an imported document; the kind is in it because one unique index
- * covers invoices and credit notes. Every field of the row is in the key,
- * because a field left out makes two different rows one and shifts nth between
- * two files. DE and EL with the same digits give one key on purpose, so that
- * "EL123456789" and "123456789" stay one. The name counts as written, because
- * contacts are also told apart by their spelling.
+ * Every field of the row is in the key: without one, two different rows become
+ * one and `nth` shifts between two files. DE and EL with the same digits share
+ * a key on purpose.
  */
 export function saleImportKey(
   orgId: string,
@@ -156,10 +153,8 @@ export function saleDocument(args: {
 const UNSTOREABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /**
- * The name of the first field of any line whose string value holds a control
- * character the database refuses; null when every cell is storable. The
- * database refuses a NUL byte, so the row is refused with a readable text
- * before any query.
+ * The database refuses a NUL byte, so such a row is refused with a readable
+ * text before any query.
  */
 export function unreadableField(group: SaleGroup): string | null {
   for (const line of group.lines) {

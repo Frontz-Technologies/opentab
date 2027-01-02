@@ -223,7 +223,7 @@ describe("exceptions and issues over document", () => {
     const byId = new Map(biz.map((x) => [x.id, x]));
     expect(rows.length).toBeGreaterThan(3);
     for (const r of rows) {
-      const x = byId.get((r.expenseId ?? r.invoiceId) as string)!;
+      const x = byId.get(r.documentId as string)!;
       expect(x.type).not.toBe("credit_note");
       if (x.type !== "invoice") expect(x.state).not.toBe("void");
       expect(x.state).not.toBe("deleted");
@@ -256,10 +256,10 @@ describe("the query plan", () => {
     await db.execute(sql`
       insert into document (org_id, kind, direction, type_code, origin, issuer, status,
         number, issue_date, currency_code, exchange_rate, amounts_mode, counterparty_name,
-        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total, number_key)
       select ${big}::uuid, 'bill', 'purchase', '380', 'manual', 'external', 'booked',
         'B-' || g, date '2025-01-01' + (g % 700), 'EUR', 1, 'computed', 'Supplier ' || (g % 50),
-        10, 10, 10, 10
+        10, 10, 10, 10, 'B-' || g
       from generate_series(1, 20000) g`);
     await db.execute(sql`analyze document`);
     const filters = {
@@ -301,10 +301,10 @@ describe("the query plan", () => {
     await db.execute(sql`
       insert into document (org_id, kind, direction, type_code, origin, issuer, status,
         number, issue_date, currency_code, exchange_rate, amounts_mode, counterparty_name,
-        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total, number_key)
       select ${big}::uuid, 'bill', 'purchase', '380', 'manual', 'external', 'booked',
         'B-' || g, date '2025-01-01' + (g % 700), 'EUR', 1, 'computed', 'S',
-        10, 10, 10, 10
+        10, 10, 10, 10, 'B-' || g
       from generate_series(1, 20000) g`);
     await db.execute(sql`
       insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)

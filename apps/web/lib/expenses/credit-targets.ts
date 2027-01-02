@@ -41,12 +41,6 @@ const booked = (db: Db, orgId: string, only?: string) =>
     .orderBy(desc(documents.issueDate), desc(documents.id))
     .limit(NEWEST);
 
-/**
- * The booked bills a new supplier credit can lower, newest first, each with
- * what it can still take: its payable total less the credits it has. A paid
- * bill is among them; the money then comes back from the supplier. `billId`,
- * the bill the form was opened from, is listed however old it is.
- */
 export async function creditTargets(db: Db, orgId: string, billId?: string) {
   const rows = await booked(db, orgId);
   if (billId && !rows.some((r) => r.id === billId)) {

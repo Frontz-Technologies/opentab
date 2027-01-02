@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { monthRange, type MonthChecklist } from "@/lib/accountant-package";
+import { cardHref } from "../documents/card-href";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const DOCUMENT_HREF = {
@@ -28,9 +29,8 @@ const SHOWN_EXCEPTION_KINDS = [
 const MAX_REVIEW_ROWS = 20;
 
 function exceptionHref(row: MonthChecklist["exceptions"][number]) {
-  if (row.expenseId) return `/expenses/${row.expenseId}`;
-  if (row.invoiceId) return `/invoices/${row.invoiceId}`;
-  return null;
+  // A credit note's row has no link here.
+  return row.documentKind === "credit_note" ? null : cardHref(row);
 }
 
 /** A source record has no page of its own: send the user to the Inbox. */
@@ -70,7 +70,7 @@ export async function ChecklistSection({
   const hiddenExpenseRows = hiddenRows.filter((r) =>
     r.kind.startsWith("expense_"),
   );
-  const hiddenExpenses = new Set(hiddenExpenseRows.map((r) => r.expenseId))
+  const hiddenExpenses = new Set(hiddenExpenseRows.map((r) => r.documentId))
     .size;
   const hiddenInbox = hiddenRows.length - hiddenExpenseRows.length;
   const shownUnmatched = unmatched.slice(0, MAX_REVIEW_ROWS);
@@ -200,7 +200,7 @@ export async function ChecklistSection({
                 const href = exceptionHref(row);
                 return (
                   <li
-                    key={`${row.kind}-${row.expenseId ?? row.invoiceId ?? row.inboxItemId ?? row.flagId}-${i}`}
+                    key={`${row.kind}-${row.documentId ?? row.inboxItemId ?? row.flagId}-${i}`}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-container px-3 py-2 text-sm text-on-surface"
                   >
                     <span>{t(`exception.${row.kind}`)}</span>

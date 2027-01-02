@@ -19,7 +19,6 @@ import { prepareReceivedFromRow } from "@/lib/country";
 import {
   bookRecordForSupplier,
   linkInboxItemToBill,
-  OrgLockTimeoutError,
   planRecordWithoutSupplier,
   saveBillForInboxItem,
   type InboxBillResult,
@@ -32,9 +31,9 @@ import {
 import type { HandlerContext } from "../core/context";
 import { defineCapability } from "../core/define";
 import { CapabilityError, reasonError } from "../core/errors";
+import { busy } from "./inbox";
 import { createContact } from "./contact";
 import { recordDocumentActivity } from "./documents/activity";
-import { translate } from "./documents/errors";
 import { kindOf } from "./documents/kind-of";
 import { lookUpRate } from "./documents/rate";
 
@@ -146,12 +145,6 @@ function answered(out: InboxBillResult): Answer {
   }
   return out as Answer;
 }
-
-/** A turn that did not come is an answer, not an error. */
-const busy = (e: unknown) => {
-  if (e instanceof OrgLockTimeoutError) return { kind: "busy" as const };
-  throw translate(e, "bill");
-};
 
 /** The gross total a bill would be booked with: what an existing one is compared by. */
 function grossOf(

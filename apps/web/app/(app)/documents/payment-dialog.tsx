@@ -20,6 +20,7 @@ import {
   recordInvoicePayment,
 } from "@/app/(app)/invoices/sale-actions";
 import { useRefusal } from "@/components/forms/use-refusal";
+import { randomUUID } from "@/lib/random-uuid";
 import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing/client";
 import { checkAmount } from "@/app/(app)/invoices/sale-payment-check";
 
@@ -47,12 +48,12 @@ export function PaymentDialog(p: Props) {
   const [rate, setRate] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  const [attempt, setAttempt] = useState(() => randomUUID());
   // The first try may have been saved: a new key could then pay twice, the old one is refused for other input.
   const [unsure, setUnsure] = useState(false);
   const edit = (set: (v: string) => void) => (v: string) => {
     set(v);
-    if (!unsure) setAttempt(crypto.randomUUID());
+    if (!unsure) setAttempt(randomUUID());
   };
 
   // A rate the person typed always wins over a looked-up one.

@@ -40,11 +40,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;
@@ -79,10 +74,11 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { documentTaxIdKey, ingestSourceRecord } = await import("@/lib/inbox");
+const { documentTaxIdKey } = await import("@/lib/inbox");
+const { ingestSourceRecord, leaveUnsettled } = await import("./helpers/ingest");
 const { getRevenue } = await import("../lib/reports/queries");
 
 const production = {
@@ -106,6 +102,8 @@ const credit = (n: number, spec: InvoiceSpec = {}) =>
 async function park(
   direction: "received" | "transmitted",
   doc: ReturnType<typeof invoice>,
+  /** False for a type that is not built: its row is decided at once. */
+  built = true,
 ) {
   const outcome = await ingestSourceRecord(
     orgId,
@@ -113,6 +111,7 @@ async function park(
     { manualOnly: true },
   );
   expect(outcome.kind).toBe("unmatched");
+  if (built) await leaveUnsettled(orgId, outcome.inboxItemId);
 }
 
 const sourceRows = () =>
@@ -255,8 +254,8 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
   });
 
   it("types that are not built stay parked", async () => {
-    await park("received", credit(1, { type: "13.31" }));
-    await park("transmitted", credit(2, { type: "8.5" }));
+    await park("received", credit(1, { type: "13.31" }), false);
+    await park("transmitted", credit(2, { type: "8.5" }), false);
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     expect(await creditRows()).toHaveLength(0);
@@ -298,6 +297,7 @@ describe("a cancellation reaching a parked credit note", () => {
         direction: "received",
         startDate: "2000-01-01",
         dryRun: false,
+        records: records(orgId),
         counts: emptyCounts(),
       },
       {
@@ -311,7 +311,7 @@ describe("a cancellation reaching a parked credit note", () => {
 
   it("is applied by the repair step for a built type, and flagged at once for another", async () => {
     await park("received", credit(1));
-    await park("received", credit(2, { type: "13.31" }));
+    await park("received", credit(2, { type: "13.31" }), false);
     await cancel(1);
     await cancel(2);
     const flags = await db()
@@ -335,7 +335,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
     const { emptyCounts } = await import(`${base}/counts`);
     const { emptyCursor } = await import(`${base}/cursor`);
     await park("transmitted", credit(1));
-    await park("transmitted", credit(2, { type: "8.5" }));
+    await park("transmitted", credit(2, { type: "8.5" }), false);
     for (const n of [1, 2]) {
       await applyCancellation(
         {
@@ -343,6 +343,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
           direction: "transmitted",
           startDate: "2000-01-01",
           dryRun: false,
+          records: records(orgId),
           counts: emptyCounts(),
         },
         {

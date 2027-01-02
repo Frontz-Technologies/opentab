@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import {
   afterAll,
   beforeAll,
@@ -22,7 +23,6 @@ import {
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { purchasesOf } from "./helpers/purchase-view";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
@@ -43,10 +43,6 @@ vi.mock("@/lib/inbox/source-sale", () => ({
   writeSourceSale: async (_db: unknown, _org: string, row: InboxItem) => ({
     documentId: row.kind === "credit_note" ? "built-credit" : "built-invoice",
   }),
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 // Lets a test change the invoice between the decision and the link.
 vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
@@ -79,8 +75,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { settleSale } from "@/lib/inbox/settle-sale";
-import { settleStoredRow } from "@/lib/inbox/ingest";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { resolveFlag } from "./helpers/inbox-writers";
 
@@ -93,7 +87,7 @@ const readSale = vi.fn(() => ({}) as never);
 const builders = { readSale };
 
 const settle = (row: InboxItem, options = builders) =>
-  settleSale(row.orgId, row, options as never);
+  settleRow(row.orgId, row, options as never);
 const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, { kind: "credit_note", amount: "50.00", ...over });
 const flags = (org = orgId) =>
@@ -122,7 +116,7 @@ describe("settleSale: invoices", () => {
     expect(await settle(row)).toEqual({
       kind: "created_invoice",
       inboxItemId: row.id,
-      invoiceId: "built-invoice",
+      documentId: "built-invoice",
     });
     expect(readSale).toHaveBeenCalledTimes(1);
     expect(await flags()).toHaveLength(0);
@@ -134,7 +128,7 @@ describe("settleSale: invoices", () => {
     expect(await settle(row)).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
@@ -195,7 +189,7 @@ describe("settleSale: invoices", () => {
     const row2 = await saleRow(db(), org2);
     expect(await settle(row2)).toMatchObject({
       kind: "linked",
-      invoiceId: live.id,
+      documentId: live.id,
     });
   });
 
@@ -209,7 +203,7 @@ describe("settleSale: invoices", () => {
     const second = await saleRow(db(), orgId, { sourceUid: "UID-X" });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect((await rowOf(second.id)).linkMethod).toBe("uid");
 
@@ -240,7 +234,7 @@ describe("settleSale: invoices", () => {
     });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
   });
 
@@ -251,7 +245,7 @@ describe("settleSale: invoices", () => {
     });
     expect(await settle(row)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
   });
 
@@ -336,7 +330,7 @@ describe("settleSale: invoices", () => {
     const again = await saleRow(db(), orgId);
     expect(await settle(again, ignore)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     const other = await saleRow(db(), orgId, { amount: "130.00" });
     expect(await settle(other, ignore)).toMatchObject({ kind: "flagged" });
@@ -356,7 +350,7 @@ describe("settleSale: invoices", () => {
 
   it("SS-9b an issued record without a currency waits for review", async () => {
     const row = await saleRow(db(), orgId, { currency: null });
-    await expect(settleSale(orgId, row, builders)).resolves.toMatchObject({
+    await expect(settleRow(orgId, row, builders)).resolves.toMatchObject({
       kind: "unmatched",
     });
     expect(readSale).not.toHaveBeenCalled();
@@ -381,7 +375,7 @@ describe("settleSale: invoices", () => {
     const equal = await seedInvoice(db(), org2, { number: "A-0040" });
     expect(await settle(await saleRow(db(), org2))).toMatchObject({
       kind: "linked",
-      invoiceId: equal.id,
+      documentId: equal.id,
     });
   });
 
@@ -423,11 +417,9 @@ describe("settleSale: invoices", () => {
     ).toBe(1);
   });
 
-  it("SS-16 a sale never becomes a purchase, and a purchase is refused", async () => {
+  it("SS-16 a sale never becomes a purchase", async () => {
     await settle(await saleRow(db(), orgId));
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
-    const purchase = await saleRow(db(), orgId, { direction: "purchase" });
-    await expect(settle(purchase)).rejects.toThrow(/Only a sale/);
   });
 
   it("SS-17 a double click on a card resolves it once", async () => {
@@ -456,9 +448,9 @@ describe("settleSale: invoices", () => {
       documentId: inv.id,
       externalId: "MARK-OWN-1",
     });
-    expect(await settleStoredRow(orgId, row, builders)).toMatchObject({
+    expect(await settleRow(orgId, row, builders)).toMatchObject({
       kind: "linked",
-      invoiceId: inv.id,
+      documentId: inv.id,
     });
     expect((await rowOf(row.id)).linkMethod).toBe("mark");
   });
@@ -549,7 +541,7 @@ describe("settleSale: credit notes", () => {
     expect(await settle(row)).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
       documentId: cn.id,
@@ -612,7 +604,7 @@ describe("settleSale: credit notes", () => {
     expect(await settle(row)).toEqual({
       kind: "created_credit_note",
       inboxItemId: row.id,
-      creditNoteId: "built-credit",
+      documentId: "built-credit",
     });
   });
 
@@ -625,7 +617,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toMatchObject({
       kind: "linked",
-      creditNoteId: live.id,
+      documentId: live.id,
     });
   });
 
@@ -655,7 +647,7 @@ describe("settleSale: credit notes", () => {
     const second = await credit({ sourceUid: "UID-C1" });
     expect(await settle(second)).toMatchObject({
       kind: "linked",
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     expect((await rowOf(second.id)).linkMethod).toBe("uid");
   });
@@ -684,7 +676,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row, manual as never)).toMatchObject({
       kind: "linked",
-      creditNoteId: cn.id,
+      documentId: cn.id,
     });
     const other = await credit({ documentNumberNormalized: "Z9" });
     expect(await settle(other, manual as never)).toMatchObject({

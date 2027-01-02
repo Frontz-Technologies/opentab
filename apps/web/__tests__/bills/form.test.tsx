@@ -230,7 +230,7 @@ describe("a new expense", () => {
       items: [
         {
           id: "e1",
-          type: "expense",
+          type: "purchase",
           number: "A1",
           day: "2026-12-14",
           amount: "124.00",
@@ -263,7 +263,7 @@ describe("a new expense", () => {
           items: [
             {
               id: "e1",
-              type: "expense",
+              type: "purchase",
               number: "A1",
               day: "2026-12-14",
               amount: "124.00",
@@ -519,7 +519,7 @@ describe("a supplier credit", () => {
       items: [
         {
           id: "c1",
-          type: "expense",
+          type: "purchase",
           number: "C1",
           day: "2026-12-14",
           amount: "124.00",

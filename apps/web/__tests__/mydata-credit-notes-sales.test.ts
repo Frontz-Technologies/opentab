@@ -46,11 +46,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;
@@ -85,7 +80,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { getOutputVat, getRevenue } = await import("../lib/reports/queries");
 const { documentTaxIdKey } = await import("@/lib/inbox");
@@ -409,7 +404,7 @@ describe("AC-2: the same credit note counts once", () => {
     expect(await creditRows()).toHaveLength(2);
   });
 
-  it("a credit note OpenTab submitted itself is ignored, not built again", async () => {
+  it("a credit note OpenTab submitted itself is linked, not built again", async () => {
     const own = await seedTyped({ number: "CN-1" });
     await db()
       .insert(countryIntegrationSubmissions)
@@ -425,8 +420,8 @@ describe("AC-2: the same credit note counts once", () => {
     await sync();
     expect(await creditRows()).toHaveLength(1);
     expect((await sourceRows())[0]).toMatchObject({
-      status: INBOX_ITEM_STATUS.IGNORED,
-      ignoreReason: "issued_here",
+      status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: own,
     });
   });
 });

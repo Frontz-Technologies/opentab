@@ -78,7 +78,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
         contact_id, counterparty_name, issue_date, due_date,
         currency_code, exchange_rate, amounts_mode,
         line_net_total, tax_exclusive_total, vat_total, tax_inclusive_total,
-        payable_total, paid_total, number
+        payable_total, paid_total, number, number_key
       )
       select ${orgId}, 'invoice', 'sale', '380', 'manual', 'opentab', 'issued',
         c.id, c.display_name,
@@ -86,7 +86,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
         make_date(2026, (i % 12) + 1, 1 + (i % 28)) + 30,
         'EUR', 1, 'recorded',
         100.00, 100.00, 24.00, 124.00, 124.00, 0.00,
-        'INV-' || lpad(i::text, 5, '0')
+        'INV-' || lpad(i::text, 5, '0'), 'INV-' || lpad(i::text, 5, '0')
       from generate_series(0, 4999) as g(i)
       join c on c.rn = (i % 500) + 1
     `);
@@ -102,7 +102,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
         contact_id, counterparty_name, issue_date, due_date,
         currency_code, exchange_rate, amounts_mode,
         line_net_total, tax_exclusive_total, vat_total, tax_inclusive_total,
-        payable_total, paid_total, number, reason
+        payable_total, paid_total, number, reason, number_key
       )
       select ${orgId}, 'credit_note', 'sale', '381', 'manual', 'opentab', 'issued',
         c.id, c.display_name,
@@ -110,7 +110,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
         null,
         'EUR', 1, 'recorded',
         10.00, 10.00, 2.40, 12.40, 12.40, 0.00,
-        'CN-' || lpad(i::text, 5, '0'), 'correction'
+        'CN-' || lpad(i::text, 5, '0'), 'correction', 'CN-' || lpad(i::text, 5, '0')
       from generate_series(0, 499) as g(i)
       join c on c.rn = i + 1
     `);

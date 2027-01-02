@@ -50,10 +50,6 @@ vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
     raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
   };
 });
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -96,7 +92,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 
 const production = {
   aadeUserId: "user1",
@@ -185,7 +181,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(expense.total).toBe("-1000.00");
 
     const prepare = vi.fn();
-    const { ingestSourceRecord } = await import("@/lib/inbox");
+    const { ingestSourceRecord } = await import("./helpers/ingest");
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -202,7 +198,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       { prepare },
     );
 
-    expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: expense.id });
     expect(prepare).not.toHaveBeenCalled();
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -357,13 +353,13 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
 
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect(result.expenseId).not.toBe(typed.id);
+    expect(result.documentId).not.toBe(typed.id);
     const all = await expenseRows();
     expect(all).toHaveLength(2);
     expect(all.find((e) => e.id === typed.id)).toEqual(typedBefore);
     const [row] = await sourceRows();
     expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
-    expect(row.documentId).toBe(result.expenseId);
+    expect(row.documentId).toBe(result.documentId);
     expect((await flagRows())[0].status).toBe("resolved");
   });
 
@@ -476,7 +472,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       expect(first.kind).toBe("created");
       const second = await resolve(f2.id);
       if (first.kind !== "created") throw new Error("expected created");
-      expect(second).toEqual({ kind: "linked", expenseId: first.expenseId });
+      expect(second).toEqual({ kind: "linked", documentId: first.documentId });
       expect(await expenseRows()).toHaveLength(before + 1);
       for (const row of await sourceRows()) {
         expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);

@@ -22,7 +22,6 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { refreshStoredRow } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -50,11 +49,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 // The records seeded here carry no payload, so the country has no lines to offer.
 vi.mock("@/lib/country", async (importOriginal) => {
   const { fillOf } = await import("./helpers/documents-fixtures");
@@ -73,6 +67,7 @@ import {
   ignoreInboxItem,
   resolveInboxFlag,
 } from "@/app/(app)/documents/actions";
+import { refreshStoredRow } from "./helpers/ingest";
 
 /** One card button. */
 const answer = (flagId: string, action: string, extra: object = {}) =>
@@ -187,7 +182,7 @@ describe("documents page actions", () => {
       .where(
         eq(
           documents.id,
-          (result as { data: { expenseId: string } }).data.expenseId,
+          (result as { data: { documentId: string } }).data.documentId,
         ),
       );
     expect(bill.payableTotal).toBe("124.00");
@@ -523,7 +518,7 @@ describe("documents page actions", () => {
       .returning();
     expect(await create(doc.id)).toMatchObject({
       ok: true,
-      data: { kind: "linked", expenseId: typed.id },
+      data: { kind: "linked", documentId: typed.id },
     });
   });
 

@@ -9,9 +9,6 @@ const boundaries = require("eslint-plugin-boundaries");
 const realDateSelectors = require("./eslint-rules/real-date-selectors.cjs");
 const { layerPolicies } = require("./lib-layers.cjs");
 
-// Modules on the strict-list get the boundary rule at error level.
-// Add a module here when its migration to the deep-module pattern lands.
-// See docs/CONVENTIONS.md "Module Structure" (added in a later task).
 // Kept out of tenancy's index; opentab-db/no-shared-db-import lists who may import them.
 const TENANCY_GUARDED_ENTRIES = {
   from: { type: "lib-module" },
@@ -23,52 +20,6 @@ const TENANCY_GUARDED_ENTRIES = {
     },
   },
 };
-
-const STRICT_LIB_MODULES = [
-  "logging",
-  "security",
-  "sentry",
-  "storage",
-  "fx",
-  "net-safety",
-  "ai-threads",
-  "inbox",
-  "accountant-package",
-  "mailbox",
-  "mcp",
-  "document-fetch",
-  "dashboard-widgets",
-  "permissions",
-  "capabilities",
-  "books",
-  "tenancy",
-  "rate-limit",
-  "ai-usage",
-  "redis",
-  "contacts",
-  "text-search",
-  "company",
-  "files",
-  "document-files",
-  "assistant",
-  "geo",
-  "reports",
-  "activities",
-  "validation",
-  "config",
-  "entities",
-  "expenses",
-  "import",
-  "ai",
-  "ai-shared",
-  "email",
-  "demo",
-  "business-lookup",
-  "backup",
-  "jobs",
-  "currency",
-  "invoicing",
-];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
 // block repeats these paths.
@@ -191,26 +142,19 @@ const eslintConfig = [
         "error",
         { default: "allow", policies: layerPolicies() },
       ],
-      // Cross-module imports must go through the module's index.ts.
-      // Warn level for all modules; strict-list modules get the same
-      // rule at error level in the next config block.
+      // Cross-module imports go through index.ts or client.ts, at any depth.
       "boundaries/dependencies": [
-        "warn",
+        "error",
         {
           default: "allow",
           rules: [
             {
-              from: { type: ["app", "components"] },
+              from: { type: ["app", "components", "lib-module"] },
               disallow: {
-                to: { type: "lib-module", internalPath: "!(index|client).ts" },
-              },
-              message:
-                "Cross-module imports must go through the module's index.ts. See docs/CONVENTIONS.md 'Module Structure'.",
-            },
-            {
-              from: { type: "lib-module" },
-              disallow: {
-                to: { type: "lib-module", internalPath: "!(index|client).ts" },
+                to: {
+                  type: "lib-module",
+                  internalPath: ["!(index|client).ts", "*/**"],
+                },
               },
               message:
                 "Cross-module imports must go through the module's index.ts. See docs/CONVENTIONS.md 'Module Structure'.",
@@ -233,32 +177,6 @@ const eslintConfig = [
     // The shadcn primitives themselves wrap native controls.
     ignores: ["components/ui/**", "__tests__/**", "e2e/**"],
     rules: { "opentab-forms/no-native-form-controls": "error" },
-  },
-  // Strict block: errors for files inside the strict-list modules.
-  {
-    files: STRICT_LIB_MODULES.flatMap((m) => [
-      `lib/${m}/**/*.ts`,
-      `lib/${m}/**/*.tsx`,
-    ]),
-    rules: {
-      "boundaries/dependencies": [
-        "error",
-        {
-          default: "allow",
-          rules: [
-            {
-              from: { type: "lib-module" },
-              disallow: {
-                to: { type: "lib-module", internalPath: "!(index|client).ts" },
-              },
-              message:
-                "Cross-module imports must go through the module's index.ts (strict module).",
-            },
-            TENANCY_GUARDED_ENTRIES,
-          ],
-        },
-      ],
-    },
   },
   // decimal.js is configured once (half up, 40 digits) in lib/books/money.ts.
   {

@@ -52,7 +52,7 @@ export async function seedOrg(
     sql`insert into document_flag (org_id, kind, inbox_item_id) select org_id, 'possible_duplicate', id from inbox_item where org_id = ${orgId}`,
   );
   const documentRes = await db.execute(
-    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}) returning id`,
+    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number, number_key) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}, ${`D-${label}`}) returning id`,
   );
   const documentId = documentRes.rows[0].id as string;
   const lineRes = await db.execute(

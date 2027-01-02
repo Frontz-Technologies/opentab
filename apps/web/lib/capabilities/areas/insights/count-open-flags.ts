@@ -29,21 +29,13 @@ export async function countOpenFlagsInPeriod(
   period: { from: string; to: string },
 ): Promise<number> {
   const flags = rows.filter((r) => r.kind === "open_flag" && r.flagId);
-  const idsOf = (
-    key: "expenseId" | "invoiceId" | "creditNoteId" | "inboxItemId",
-  ) => [
+  const idsOf = (key: "documentId" | "inboxItemId") => [
     ...new Set(flags.map((f) => f[key]).filter((id): id is string => !!id)),
   ];
   const documentDates = await issueDatesOf(
     db,
     orgId,
-    [
-      ...new Set([
-        ...idsOf("expenseId"),
-        ...idsOf("invoiceId"),
-        ...idsOf("creditNoteId"),
-      ]),
-    ],
+    idsOf("documentId"),
     BOOKED_KINDS,
   );
   const documentIds = new Set(
@@ -68,9 +60,7 @@ export async function countOpenFlagsInPeriod(
     flags
       .filter(
         (f) =>
-          (f.expenseId && documentIds.has(f.expenseId)) ||
-          (f.invoiceId && documentIds.has(f.invoiceId)) ||
-          (f.creditNoteId && documentIds.has(f.creditNoteId)) ||
+          (f.documentId && documentIds.has(f.documentId)) ||
           (f.inboxItemId && inboxItemIds.has(f.inboxItemId)),
       )
       .map((f) => f.flagId),

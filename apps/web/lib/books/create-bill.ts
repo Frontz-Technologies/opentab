@@ -15,9 +15,8 @@ import { assertPaidOn, payInFull } from "./paid-on";
 import type { Totals } from "./totals";
 
 /**
- * A repeat of a bill that was voided or deleted since is refused, not answered
- * with the row of the first. A repeat that asks for payment finds the bill paid, else
- * it is a conflict naming the bill and its state: never an answer that says ok.
+ * A repeat of a voided or deleted bill is refused, not answered with the row of
+ * the first: never an answer that says ok.
  */
 async function assertStillAsAsked(
   db: Db,
@@ -45,12 +44,8 @@ async function assertStillAsAsked(
 }
 
 /**
- * Books a supplier bill and, with `paidOn`, pays it in full that day: one
- * transaction, so a refused payment (closed period) leaves no bill. With `paid`
- * instead of a date, the proof pays it (`recordAutomaticPayment`). A supplier
- * (contact or name) is needed unless the bill is paid at once: somebody must be
- * owed. With an `importIdempotencyKey` a repeat gives the stored bill
- * (`created: false`) and records no second payment.
+ * One transaction, so a refused payment leaves no bill. A supplier is needed
+ * unless the bill is paid at once: somebody must be owed.
  */
 export async function createBill(
   db: Db,

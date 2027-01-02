@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 
+import { numberColumns } from "@/lib/books";
 import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -22,6 +23,8 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { releaseSourceRecords } from "@/lib/inbox/delete-hook";
+import { inOrg } from "@/lib/tenancy";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
   FIXTURE_DAY,
@@ -41,12 +44,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
   },
-}));
-
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
 vi.mock("@/lib/tenancy/pool", () => ({
@@ -83,8 +80,8 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
-const { ingestSourceRecord } = await import("../lib/inbox");
+const { records, runMydataSync } = await import("./helpers/sync");
+const { ingestSourceRecord, leaveUnsettled } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -409,13 +406,18 @@ describe("cancelled at the tax authority", () => {
   });
 
   it("a cancellation that reaches a stored issued row before its invoice exists is applied by the repair step, with no flag", async () => {
-    await ingestSourceRecord(orgId, toSourceRecord(issued(34), "transmitted"));
+    const stored = await ingestSourceRecord(
+      orgId,
+      toSourceRecord(issued(34), "transmitted"),
+    );
+    await leaveUnsettled(orgId, stored.inboxItemId);
     await applyCancellation(
       {
         orgId,
         direction: "transmitted",
         startDate: "2000-01-01",
         dryRun: false,
+        records: records(orgId),
         counts: emptyCounts(),
       },
       cancelEvent(34),
@@ -519,7 +521,7 @@ describe("other issued documents", () => {
     });
   });
 
-  it("a credit note OpenTab submitted itself is ignored as issued here", async () => {
+  it("a credit note OpenTab submitted itself is linked to it", async () => {
     const note = await seedSaleDocument(db(), orgId, { kind: "credit_note" });
     await db()
       .insert(countryIntegrationSubmissions)
@@ -535,8 +537,8 @@ describe("other issued documents", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOX_ITEM_STATUS.IGNORED,
-      ignoreReason: "issued_here",
+      status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: note,
     });
   });
 
@@ -562,7 +564,11 @@ describe("other issued documents", () => {
   it("a half-finished row (stored, not built) is completed once by the next run", async () => {
     // A crash after the source row and before the invoice.
     const doc = issued(46);
-    await ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"));
+    const stored = await ingestSourceRecord(
+      orgId,
+      toSourceRecord(doc, "transmitted"),
+    );
+    await leaveUnsettled(orgId, stored.inboxItemId);
     expect(await invoiceRows()).toHaveLength(0);
 
     await sync();
@@ -572,6 +578,19 @@ describe("other issued documents", () => {
     expect((await rows())[0]).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
     });
+  });
+
+  it("a sale whose document is deleted again is booked by the next run", async () => {
+    nextIssued(issued(48));
+    await sync();
+    const [sale] = await invoiceRows();
+    await inOrg({ orgId }, async (tx) => {
+      await releaseSourceRecords(tx, orgId, sale!.id);
+      await tx.delete(documents).where(eq(documents.id, sale!.id));
+    });
+
+    await sync();
+    expect(await invoiceRows()).toHaveLength(1);
   });
 
   it("a sandbox run counts what it would create and writes nothing", async () => {
@@ -605,7 +624,7 @@ describe("organisations stay apart", () => {
         origin: "manual",
         issuer: "opentab",
         status: "issued",
-        number: "A 0050",
+        ...numberColumns("A 0050"),
         contactId: theirContact.id,
         counterpartyName: "Theirs",
         counterpartyTaxId: "987654321",

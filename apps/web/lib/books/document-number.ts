@@ -1,7 +1,6 @@
 /**
- * Folds Greek capitals to Latin so `ΤΠΥ 12` (Greek) and `TPY 12` (Latin) match,
- * for look-alikes (Τ is T) and transliterations (Π is P). Look-alike wins where
- * both apply. A false match is harmless: decide.ts also checks tax ID and
+ * A look-alike (Τ is T) wins over a transliteration (Π is P), so `ΤΠΥ 12`
+ * matches `TPY 12`. A false match is harmless: decide.ts also checks tax ID and
  * total.
  */
 const GREEK_TO_LATIN: Record<string, string> = {
@@ -52,4 +51,12 @@ export function normalizeDocumentNumber(raw: string): string {
       // Only letters, their marks and digits tell numbers apart.
       .replace(/[^\p{L}\p{M}\p{N}]/gu, "")
   );
+}
+
+/** The number columns of a document; every writer of `number` sets both. */
+export function numberColumns(number: string | null | undefined) {
+  return {
+    number: number ?? null,
+    numberKey: number == null ? null : normalizeDocumentNumber(number),
+  };
 }

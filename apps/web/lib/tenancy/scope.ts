@@ -68,11 +68,9 @@ export type InOrgOptions = {
 };
 
 /**
- * Runs `fn` in one transaction whose `app.org_id` and `app.user_id` are set
- * with `set_config(..., true)`: the setting ends with the transaction, so a
- * pooled connection never carries it to the next request. Row-level security
- * reads these two settings. Never wrap a network call: keep the scope to one
- * unit of work.
+ * The settings row-level security reads end with the transaction
+ * (`set_config(..., true)`), so a pooled connection never carries them to the
+ * next request. Never wrap a network call.
  */
 export function inOrg<T>(
   identity: TenantIdentity,
@@ -83,10 +81,9 @@ export function inOrg<T>(
 }
 
 /**
- * Like `inOrg`, but sets only the user: for the lookups that run before the
- * organisation is known (session, role, consent). Row-level security then shows
- * the user their own memberships and the organisations they belong to, and no
- * organisation row of any other kind. Use `inOrg` once the organisation is known.
+ * Sets only the user, for lookups before the organisation is known: row-level
+ * security then shows their own memberships and organisations, and no other
+ * organisation row.
  */
 export function inUser<T>(
   userId: string,
