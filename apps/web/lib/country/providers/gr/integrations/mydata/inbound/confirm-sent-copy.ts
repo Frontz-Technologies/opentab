@@ -442,10 +442,7 @@ export async function answerSentCopy(
   return to === "confirmed" ? "confirmed" : "settled_cancelled";
 }
 
-/**
- * Answers our sent copy in the booking's own write, before the row is matched.
- * True when the record is that copy: it is never drafted.
- */
+/** Answers our sent copy in the booking's own write. True: the record is that copy, never drafted. */
 export async function answerOnBooking(
   db: Db,
   orgId: string,
@@ -458,10 +455,7 @@ export async function answerOnBooking(
   return true;
 }
 
-/**
- * The card, or the link the booking could not make. After the booking, which
- * stops at an open card. A void copy waits for the end of the run.
- */
+/** The card, or the link the booking could not make (it stops at an open card). A void copy waits for the run's end. */
 export async function confirmAfter(
   records: SourceRecords,
   sent: SentCopy,
