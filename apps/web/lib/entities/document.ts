@@ -5,9 +5,8 @@ import { UNIT_CODE_HELP } from "./document-line";
 import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
 
 /**
- * Input of the document capabilities, one strict set per kind (rules live in
- * lib/books). What `get` returns for a line goes back unchanged: read-only
- * keys are ignored, null means "none".
+ * One strict input set per kind (rules in lib/books). Lines from `get` go back
+ * as they are.
  */
 export const MAX_LINE_TAXES = 5;
 const MAX = {

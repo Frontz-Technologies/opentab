@@ -112,20 +112,14 @@ export interface CategoryHint {
 }
 
 /**
- * The shape sent to the model: one plain object, every field required and
- * "string or null" (the two payment texts plain strings), no optional fields. Claude 5.5 and earlier refuse
- * "Schema is too complex for compilation" when many fields are optional or
- * unions (limits: 24 optional, 16 union-typed parameters; see
- * https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models#complexity-limits).
- * Numbers a model writes anyway are coerced in normalizeExtractedData. Zod v4
- * z.toJSONSchema() cannot represent .transform(), so this stays pure data.
+ * All fields required: Claude 5.5 and earlier refuse many optional or union fields, see
+ * https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models#complexity-limits
  */
 type SchemaMode = "strict" | "tolerant";
 
 /**
- * The one field list, in two modes. "strict" is what the model is asked for:
- * every field required, string or null. "tolerant" checks a text-fallback
- * answer: numbers allowed, fields may be missing, but the shape must hold.
+ * "strict" is what the model is asked for; "tolerant" checks a text-fallback
+ * answer.
  */
 function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
   const strict = mode === "strict";
@@ -188,9 +182,8 @@ function asRecord(v: unknown): Record<string, unknown> {
 }
 
 /**
- * Turns a model's answer into string-or-null fields. Takes any parsed JSON:
- * the structured path sends strings, the text fallback may get numbers, and a
- * category outside `categoryCodes` (when given) becomes null.
+ * Turns a model answer into string-or-null fields; an unknown category code is
+ * null.
  */
 export function normalizeExtractedData(
   input: unknown,
@@ -351,19 +344,15 @@ Return ONLY valid JSON.`;
 }
 
 /**
- * One deadline for the whole read: capability lookup, structured call and text
- * fallback. A slow PDF read takes well under 30 s, so the default provider gets
- * 45 s and a refusing provider cannot hold the upload for minutes. A custom
- * endpoint gets the limit its requests already have (a slow local model).
+ * One deadline for the whole read, so a refusing provider cannot hold the
+ * upload; a slow custom endpoint gets longer.
  */
 const DEFAULT_EXTRACTION_TIMEOUT_MS = 45_000;
 /** One SDK retry (429, 5xx); the default 2 would stack on a refusing provider. */
 const EXTRACTION_MAX_RETRIES = 1;
 
-// The limit also counts a reasoning model's thinking (OpenAI's `max_output_tokens`
-// and Gemini's `maxOutputTokens` both include it). The receipt JSON is a few
-// hundred tokens, but at 2,000 a model that reasons first could stop before
-// writing any of it. Only the tokens used are billed.
+// The limit counts a reasoning model's thinking too: at 2,000 it could stop
+// before any JSON. Only used tokens are billed.
 const EXTRACTION_MAX_OUTPUT_TOKENS = 8000;
 
 /** Parses a model's text answer; throws when it is not the expected shape. */

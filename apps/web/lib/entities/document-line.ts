@@ -7,10 +7,8 @@ import {
 import { decimalInput, numberInput } from "./number-input";
 
 /**
- * The fields every document line has, and the one strict check of them. A
- * quantity, price or rate that is empty, missing or unreadable is refused: the
- * schema holds no default, so a caller that wants one passes it itself. Zero is
- * a value. Client forms import this file, which must not pull in the db schema.
+ * No default: an empty or unreadable quantity, price or rate is refused. Client
+ * forms import this: no db schema.
  */
 /** The reason code of a refused line name (empty, blank or too long). */
 export const NAME_INVALID_MESSAGE = "name_invalid";

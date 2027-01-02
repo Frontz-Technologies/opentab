@@ -21,9 +21,8 @@ function stripNoise(text: string): string {
 const THOUSANDS_OR_DECIMAL = /^[1-9]\d{0,2}([.,])\d{3}$/;
 
 /**
- * True when a value reads two ways: "1.500" in "eu" is 1.5 or 1500; refused,
- * not guessed. `strict` is on for quantities and capped columns (tax rate);
- * money has its own rule.
+ * True when a value reads two ways: "1.500" in "eu" is 1.5 or 1500; refused, not guessed.
+ * `strict` is on for quantities and capped columns (tax rate); money has its own rule.
  */
 export function isAmbiguousQuantity(
   text: string,
@@ -35,12 +34,7 @@ export function isAmbiguousQuantity(
   return match !== null && match[1] !== SEPARATORS[format].decimal;
 }
 
-/**
- * Reads a CSV cell in the user's number format into a "."-decimal string
- * ("1.234,56" in "eu" gives "1234.56"), or null if it is not a number with at
- * most `decimals` places. Never guesses: money "1.234" is 1234 in "eu", refused
- * in "us".
- */
+/** A cell in the user's format as a "." decimal, else null. Never guesses. */
 export function readImportAmount(
   text: string,
   decimals: 2 | 4,

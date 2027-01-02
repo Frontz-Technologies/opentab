@@ -18,9 +18,8 @@ import type { NumberFormat } from "@/lib/validation";
 type Row = RowResult<Record<string, unknown>>;
 
 /**
- * The most documents one call writes; a row of a contacts file is one. Fewer
- * bills: they hold the organisation's turn until the call ends, and others wait
- * 10 s for it.
+ * The most documents one call writes; a row of a contacts file is one. Fewer bills: they
+ * hold the organisation's turn until the call ends, and others wait 10 s for it.
  */
 const batchSize = (entityKey: string) => (entityKey === "expenses" ? 50 : 200);
 
@@ -36,11 +35,7 @@ const DATE_FIELD: Partial<Record<string, string>> = {
   expenses: "expenseDate",
 };
 
-/**
- * The next documents of the file after `afterRow`, a document being where its
- * first row is; a numbered document is never split. `nextRow` is the first row
- * of the last document taken, null when nothing follows.
- */
+/** The next documents after `afterRow`; a numbered document is never split. */
 function cutBatch(
   rows: Row[],
   numbers: Map<number, string | undefined>,
@@ -88,9 +83,8 @@ export interface ImportBatch {
 }
 
 /**
- * Reads the whole file, so that grouping and import keys never depend on the
- * call, then cuts this call's batch and looks up its exchange rates. Outside
- * any transaction: the rate service is called here.
+ * Reads the whole file, so grouping and keys do not depend on the batch. No
+ * transaction.
  */
 export async function planBatch(
   request: ImportRequest,
@@ -105,9 +99,8 @@ export async function planBatch(
     orgId,
     request.numberFormat,
   );
-  // A numbered invoice or credit note imports whole or not at all. Settle after
-  // every step that can block a row, so a refused document leaves no stub
-  // contact or lines; a later DB refusal keeps the stub.
+  // A numbered document imports whole or not at all. Settle after every
+  // blocking step, so a refusal leaves no stub.
   const settleDocuments = documentSettler(
     entityKey,
     fileRows,

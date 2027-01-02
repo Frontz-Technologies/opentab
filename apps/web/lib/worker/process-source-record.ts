@@ -62,8 +62,7 @@ export type SourceReadStatus =
 const SAVE_TRIES = 3;
 
 /**
- * Returns why a file may not go to the model now, or the key. The
- * organisation's own "off" wins over a deployment key: mail comes from
+ * The organisation's own "off" wins over a deployment key: mail comes from
  * strangers, so nothing leaves without consent.
  */
 async function gate(
@@ -87,11 +86,8 @@ async function gate(
 }
 
 /**
- * Reads one stored mail file with the model and settles the row. Safe to rerun:
- * stops at any row no longer waiting. Failed reading throws so the queue
- * retries; the last attempt marks failed. Logs codes only, never file names or
- * content. Mailbox or AI off, no key, or a busy turn: no failure is recorded and
- * the file stays for a later run.
+ * Safe to rerun: stops at any row no longer waiting. Failed reading throws so
+ * the queue retries; the last attempt marks failed. Logs codes only, never
  */
 export async function processSourceRecord(
   rawPayload: unknown,

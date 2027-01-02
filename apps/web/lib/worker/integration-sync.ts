@@ -22,10 +22,8 @@ export const integrationSyncPayloadSchema = z.looseObject({
 const CONTINUE_DELAY_MS = 60_000;
 
 /**
- * Runs the sync of one integration for one organisation, if it is on for that
- * organisation right now. A sync that is off is skipped and logged. When the
- * organisation has no active credential for the kind, its scheduler is removed
- * too; any other reason for being off is left to the reconcile.
+ * When the organisation has no active credential for the kind, its scheduler is
+ * removed too; any other reason for being off is left to the reconcile.
  */
 export async function processIntegrationSync(
   data: z.output<typeof integrationSyncPayloadSchema>,

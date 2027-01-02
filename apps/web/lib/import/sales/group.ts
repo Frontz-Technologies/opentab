@@ -26,10 +26,8 @@ function filled(value: unknown): value is string {
 }
 
 /**
- * Groups CSV rows into documents: rows sharing the same number field (trimmed,
- * case-insensitive) belong to one group keeping the first spelling; a row
- * without a number becomes its own group with number null. Header fields take
- * the first non-empty cell among the group's rows.
+ * Rows with the same number (trimmed, any case) are one document; a row without
+ * a number is its own.
  */
 export function groupSaleRows(
   rows: { rowNumber: number; data: Record<string, unknown> }[],
@@ -67,9 +65,8 @@ export function groupSaleRows(
 }
 
 /**
- * The first field (in the fixed comparison order) whose non-empty cells differ
- * across the group's rows; `total` compares numerically, other fields as
- * trimmed text. Null when every field agrees.
+ * The first header field whose non-empty cells differ within a group; `total`
+ * compares as a number.
  */
 export function headerConflict(group: SaleGroup): string | null {
   for (const field of CONFLICT_FIELDS) {

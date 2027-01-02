@@ -15,11 +15,8 @@ const CONNECTION_CODES =
   /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH)$/;
 
 /**
- * Whether the run stops on this error code. A driver connection code hits
- * every document, so the run stops; a SQLSTATE outside class 54 does too.
- * An error without a code, one of our own codes (ERR_INVALID_ARG_TYPE,
- * UNDEFINED_VALUE) and SQLSTATE class 54 are a fault of our code on this
- * one document.
+ * Connection and SQLSTATE errors stop the run, except class 54: that is this
+ * document.
  */
 function stopsRun(code: string | undefined): boolean {
   if (code === undefined) return false;
@@ -44,11 +41,8 @@ export class ImportStopped extends Error {
 }
 
 /**
- * Writes one document of an import in its own transaction, retrying once on a
- * duplicate, a serialization failure or a deadlock. An error without a
- * database code is a fault of our code on this one document; other codes hit
- * every document, so the run stops. A second 40001 or 40P01 also stops the
- * run; running the file again continues there.
+ * Retries once on a duplicate, serialization failure or deadlock. A database
+ * code can hit every row, so the run stops.
  */
 export async function writeImportDocument<T>(args: {
   work: OrgWork;

@@ -121,10 +121,8 @@ export function toValues(
 }
 
 /**
- * Whether a form is still the one the user chose to save as a new expense: the
- * same, or the same with lines whose rate was blank then and is filled now.
  * Only with prices that include VAT, where a rate does not change the total;
- * before VAT the total is known only with the rate, so it is checked again.
+ * before VAT the total is known only with the rate.
  */
 export function isChosenForm(chosen: BillFields, now: BillFields): boolean {
   const blanked =

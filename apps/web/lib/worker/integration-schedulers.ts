@@ -43,15 +43,8 @@ async function wantedPairs(orgId?: string): Promise<{
 }
 
 /**
- * Makes the schedulers match the credentials: one per (kind, organisation)
- * whose provider declares a sync and whose credential is active. One failing
- * pair never stops the others. BullMQ upsert requeues waiting jobs and
- * rewrites delayed ones, so only a missing scheduler, or one whose interval
- * differs from the declared one, is upserted; refresh: true (worker boot)
- * upserts all.
- *
- * A lookup that returns no credential at all removes nothing: that is as
- * likely a broken lookup as an empty install. Every removal is logged.
+ * Upsert requeues jobs, so only changed schedulers are upserted. No credential
+ * at all removes nothing (broken lookup).
  */
 export async function reconcileIntegrationSchedulers(
   opts: { refresh?: boolean } = {},

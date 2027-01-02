@@ -12,11 +12,8 @@ type NumberLimits = { min?: number; max?: number; int?: boolean };
 type Empty = "undefined" | "null";
 
 /**
- * A number, or a string that holds one. `z.coerce.number()` turns null, "" and
- * booleans into 0, which would store a price nobody sent; this refuses them.
- * The limits sit on the number arm, so the JSON schema shows them, and a
- * string is parsed first and then held to the same arm. With `empty`, null and
- * "" are no value: `undefined` (create) or `null` (update, clears the field).
+ * `z.coerce.number()` turns null, "" and booleans into 0, a price nobody sent;
+ * this refuses them.
  */
 export function numberInput<E extends Empty | undefined = undefined>({
   min,
@@ -53,9 +50,8 @@ export function numberInput<E extends Empty | undefined = undefined>({
 const GROUPED = /^\d{1,3}(?:([.,\s\u00a0\u202f'’])\d{3})+(?:(?!\1)[.,]\d+)?$/u;
 
 /**
- * Written amount text as digits with a dot: one currency sign at
- * either end; separators only as groups of three ("1 234", "1.234,50") or as
- * one decimal sign. Anything else is null, so "12€5" and "1 2" are not read.
+ * Digits with a dot: one currency sign at either end, separators as groups of
+ * three or one decimal sign, else null.
  */
 function toDotText(raw: string): string | null {
   const body = raw
@@ -71,10 +67,8 @@ function toDotText(raw: string): string | null {
 }
 
 /**
- * A written amount as a plain decimal string ("1.234,50" is "1234.5", "€10" is
- * "10"), or null. Nothing is guessed and nothing is rounded: empty, negative,
- * unreadable text and more than `max` decimals are null. A quantity written
- * "1,234" is null too: it can mean 1.234 or 1234. Zero is a value.
+ * Nothing is guessed or rounded: "1,234" as a quantity can mean 1.234 or 1234,
+ * so it is null. Zero is a value.
  */
 export function readDecimal(v: unknown, max: 2 | 4 | 6): string | null {
   let text: string;
@@ -130,9 +124,8 @@ const toDecimal =
   };
 
 /**
- * A price, rate or quantity as a decimal string, read by `readDecimal`. Same
- * refusal code as `numberInput`; its JSON schema (input side) is number or
- * string. A number above `top` is refused with `number_out_of_range`.
+ * As `numberInput` but through `readDecimal`; above `top` is
+ * `number_out_of_range`.
  */
 export function decimalInput(max: 2 | 4 | 6, top?: number): z.ZodType<string> {
   return decimalText.transform(toDecimal(max, top)) as never;

@@ -214,9 +214,7 @@ export function voidsProp(
 }
 
 /**
- * Card lines: reason, difference, amounts, then one per candidate of a
- * `several` card. Amounts and VAT stay out of the difference when the amounts
- * line shows them.
+ * Amounts and VAT stay out of the difference when the amounts line shows them.
  */
 export function cardLines(
   t: Translate,

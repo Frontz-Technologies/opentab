@@ -17,11 +17,7 @@ import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";
 import type { OrgJobContext } from "@/lib/jobs";
 
-/**
- * A cancel that answers one of these may succeed later: the copy was busy or in
- * doubt, or the call failed (no connection, a refusal). A repeated cancel is
- * safe: a copy that is already cancelled counts as done.
- */
+/** These cancel answers may succeed later, so the job is retried. */
 const WAIT_CODES = new Set([
   CANCEL_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -61,14 +57,8 @@ function logRefusals(
 }
 
 /**
- * Sends an issued document to the integrations of its country, or cancels the
- * copy of a void one. A send is never repeated by the queue: a refusal or an
- * unclear answer is the result of the job, and so is any error after the
- * attempt row was written (the row says what is known). Only an error from
- * before that row may be thrown for a retry. A cancel that meets a running
- * send throws, so it is tried again later. A send that ends voided cancels its
- * copy in the same job; when that cancel must wait, the job turns into a
- * cancel first, so a retry never sends again.
+ * A send is never repeated by the queue: a refusal or an unclear answer is the
+ * result of the job, and so is any error after the attempt row was written
  */
 export async function processSendDocument(
   data: SendDocumentPayload,

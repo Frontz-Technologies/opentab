@@ -79,9 +79,8 @@ export const createContactSchema = z
   .refine(hasContactName, { message: CONTACT_NAME_MESSAGE, path: ["company"] });
 
 /**
- * A patch: a field left out keeps its value; "" clears a text field and `null`
- * or "" clears the payment terms. The name check needs the stored row, so the
- * capability runs `hasContactName` on the merged contact.
+ * A patch: omitted keeps the value, "" or null clears. The name check needs the
+ * stored row, so the capability runs it.
  */
 export const updateContactSchema = z
   .strictObject({

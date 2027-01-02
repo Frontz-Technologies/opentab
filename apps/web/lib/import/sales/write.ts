@@ -81,9 +81,8 @@ function findNumber(
 }
 
 /**
- * Looks an invoice number up: the exact spelling wins; without one, when two
- * or more different stored invoices match in lower case the answer is
- * undefined, so the row is refused rather than linked to the first read.
+ * The exact spelling wins; several lower-case matches give undefined, so the
+ * row never links to a guess.
  */
 function findInvoice(
   numbers: NumberIndex,

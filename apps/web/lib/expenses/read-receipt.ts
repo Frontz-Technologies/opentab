@@ -54,9 +54,8 @@ function toRead(
 }
 
 /**
- * Reads a stored receipt, when the organisation has reading switched on. A
- * limit or a missing setting is told to the form, not thrown: the file is kept
- * and the person types the rest.
+ * Reads a stored receipt, when the organisation has reading switched on. A limit or a missing
+ * setting is told to the form, not thrown: the file is kept and the person types the rest.
  */
 export async function readReceipt(
   scope: FileScope,

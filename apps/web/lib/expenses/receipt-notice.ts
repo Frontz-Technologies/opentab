@@ -47,12 +47,8 @@ function differenceOf(
 }
 
 /**
- * What the form says that the printed document does not: its total is more
- * than 2 cents off, or its VAT is off by more than 2 cents plus half a cent a
- * line. Null when the form agrees. A line without a rate has no VAT yet, so
- * with prices before VAT its total is not compared, and the VAT only when
- * every line has a rate. Without lines nothing is compared, but a printed
- * total that was not taken over is still said.
+ * Totals may differ by 2 cents, VAT by 2 cents plus half a cent a line. Without
+ * every rate, less is compared.
  */
 export function receiptNoticeOf(
   input: ReceiptNoticeInput,

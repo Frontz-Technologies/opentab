@@ -22,9 +22,8 @@ export type ClaimedOutboxRow = {
 };
 
 /**
- * Lookups that run as the system role, across organisations. Each one is a
- * named function that returns routing keys or runs one maintenance statement;
- * no tenant row leaves this module. Only `lib/jobs` may use it (ESLint).
+ * Each one is a named function that returns routing keys or runs one
+ * maintenance statement; no tenant row leaves this module. Only `lib/jobs`
  */
 export const system = {
   /**
@@ -118,9 +117,8 @@ export const system = {
   },
 
   /**
-   * Which organisations have an integration on: the organisation, country and
-   * kind of each active credential, nothing from the credential itself. One
-   * organisation when `orgId` is given.
+   * Returns the organisation, country and kind of each active credential,
+   * nothing from the credential itself. One organisation when `orgId` is given.
    */
   async activeIntegrationCredentials(
     orgId?: string,

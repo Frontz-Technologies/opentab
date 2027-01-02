@@ -3,7 +3,6 @@ import { createDb, type Db } from "@opentab/db";
 let pool: Db | undefined;
 
 /**
- * The URL of the system role (`opentab_system`, bypasses row-level security).
  * Until the app runs as its own role it falls back to DATABASE_URL; enforcement
  * PR E1 removes that fallback.
  */

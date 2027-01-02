@@ -68,8 +68,7 @@ function computedFit(
 
 /**
  * Accepts imported sale lines only when they add up to the file total to the
- * cent: per-line rounding first, then per-rate grouping (or the tax-inclusive
- * split when the prices include VAT). Never fits with a tolerance.
+ * cent: per-line rounding then per-rate grouping. Never fits with a tolerance.
  */
 export function saleAmounts(
   lines: SaleLine[],

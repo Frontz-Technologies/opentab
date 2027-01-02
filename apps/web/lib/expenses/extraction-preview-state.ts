@@ -187,9 +187,8 @@ interface DiscardOutput {
 }
 
 /**
- * The switch goes back to what it was before the read only if the read changed
- * it, the user has not touched it since, and no line is left: a line that stays
- * was priced on the new basis, and 10.00 at 24% would turn into 12.40.
+ * Switched back only if the read changed it and no line is left: a kept line
+ * priced at 10.00 would turn into 12.40.
  */
 function switchAfterRemoval(
   state: CurrentFormState,

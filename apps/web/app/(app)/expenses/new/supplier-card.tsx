@@ -212,9 +212,8 @@ export function SupplierCard(props: Props) {
       <h2 className="font-headline text-lg font-semibold text-on-surface">
         {t("supplier")}
       </h2>
-      {/* The answer of the tax ID check changes what is shown here: the height
-          of the fullest state is kept, so no answer pushes Save down under the
-          pointer. */}
+      {/* The height of the fullest state is kept, so no answer pushes Save down
+          under the pointer. */}
       <div className="min-h-[12.5rem] space-y-4 sm:min-h-[9.5rem]">
         {fields.contactId ? (
           <Picked

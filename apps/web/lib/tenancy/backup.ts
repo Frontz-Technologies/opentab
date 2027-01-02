@@ -15,9 +15,8 @@ export type BackupFileRow = {
 const BACKUP_ROLE = "opentab_backup";
 
 /**
- * The login the dump and the file list use, and the role they switch to.
- * BACKUP_DATABASE_URL is used as it is (a login that can read everything).
- * Otherwise the system login (or DATABASE_URL) switches to `opentab_backup`.
+ * BACKUP_DATABASE_URL is used as is; else the system login or DATABASE_URL
+ * switches to `opentab_backup`.
  */
 export function backupConnection(): { url: string; role?: string } {
   const own = process.env.BACKUP_DATABASE_URL;
@@ -39,10 +38,8 @@ const reasonOf = (err: unknown) =>
   (err as Error).message;
 
 /**
- * Opens a repeatable-read snapshot as the backup role, with row-level security off so that a
- * login that cannot skip it fails instead of listing nothing. Lists every stored file and calls
- * `writeDump` with the snapshot id while it is open, so the dump and the file
- * list agree. Only the backup code may use it (ESLint).
+ * RLS off, so a login that cannot skip it fails instead of listing nothing.
+ * Backup code only (ESLint).
  */
 export async function withBackupSnapshot(
   writeDump: (snapshot: string) => Promise<void>,

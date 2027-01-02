@@ -25,11 +25,8 @@ const companyFields = z.object({
 });
 
 /**
- * Company details with no tax meaning, and no currency or fiscal year (those
- * are web only). A patch: a field left out keeps its value; "" clears the text
- * fields. The input is strict: any other field (tax, currency, unknown) is
- * refused and named in the issue, never dropped with ok:true. A call with no
- * field is refused too.
+ * Strict: a tax, currency or unknown field is refused by name, never dropped
+ * with ok:true. An empty call is too.
  */
 export const updateCompanySettingsSchema = companyFields
   .strict()
@@ -38,10 +35,8 @@ export const updateCompanySettingsSchema = companyFields
   });
 
 /**
- * The whole organisation form: the company details, the base currency and
- * fiscal year, the time zone, and the tax settings (tax id and office, country, VAT status
- * and period, tax profile). Only the web R3 capability takes these; the
- * company schema drops them.
+ * The whole form with base currency, fiscal year, time zone and tax. Web R3
+ * only.
  */
 export const updateOrganisationSettingsSchema = companyFields.extend({
   defaultCurrency: z
