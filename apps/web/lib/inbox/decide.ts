@@ -303,6 +303,10 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
   return suggestion ? { kind: "new", suggestion } : { kind: "new" };
 }
 
+/** A review because a value differs from the one document or record it found. */
+export const valuesDiffer = (review: Review) =>
+  review.reason === "values_differ" || review.reason === "source_differs";
+
 /**
  * Review of one sale document that does not take the record: cancelled, or
  * what differs.

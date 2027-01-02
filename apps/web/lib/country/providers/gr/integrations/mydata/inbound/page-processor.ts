@@ -50,6 +50,8 @@ async function guarded(
   run: () => Promise<void>,
   stored: () => Promise<boolean>,
   onFail?: (err: unknown) => Promise<void>,
+  /** The MARK of the record, when `mark` is an event's. */
+  record = mark,
 ): Promise<void> {
   if (isExhausted(state.cursor, mark)) {
     addFailed(ctx.counts, mark, "gave_up");
@@ -59,6 +61,7 @@ async function guarded(
     await run();
     state.cursor = clearAttempt(state.cursor, mark);
   } catch (err) {
+    ctx.tried.add(record);
     // A busy turn: nothing is wrong with the record, so read it again.
     if (err instanceof OrgLockTimeoutError) {
       state.partial = true;
@@ -123,6 +126,8 @@ async function noteRejected(
   const isDocument = r.list === "invoices" || r.list === "cancelledInvoices";
   if (r.mark && isDocument) state.cursor = noteReplay(state.cursor, r.mark);
   if (r.mark && r.list === "invoices") {
+    // It may correct a waiting record: that one is not booked as it was.
+    ctx.tried.add(r.mark);
     await keepDamaged(ctx, r.mark, r.issueDate ?? undefined);
   }
 }
@@ -143,6 +148,8 @@ export async function processPage(
       event.cancellationMark,
       () => applyCancellation(ctx, event, state.cursor),
       async () => false,
+      undefined,
+      event.invoiceMark,
     );
   };
 

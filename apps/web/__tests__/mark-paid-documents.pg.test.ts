@@ -77,6 +77,7 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
             startDate: "2000-01-01",
             dryRun: false,
             records: records(org.id),
+            tried: new Set<string>(),
             counts: emptyCounts(),
           },
           parsedInvoice(

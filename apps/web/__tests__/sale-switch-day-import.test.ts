@@ -152,6 +152,7 @@ const syncCtx = () => ({
   startDate: "2000-01-01",
   dryRun: false,
   records: records(ORG),
+  tried: new Set<string>(),
   counts: emptyCounts(),
 });
 const syncedDoc = async () => {

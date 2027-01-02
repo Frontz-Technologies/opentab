@@ -55,6 +55,8 @@ export interface RecordContext {
   dryRun: boolean;
   counts: SyncCounts;
   records: SourceRecords;
+  /** MARKs this run's pages stored new or failed on: not booked again after them. */
+  tried: Set<string>;
 }
 
 /** A correction that stored nothing: only another read of the record repeats it. */
@@ -340,6 +342,7 @@ export async function dispatchInvoice(
     : policy.action === "ignore"
       ? (policy.reason ?? null)
       : null;
+  ctx.tried.add(invoice.mark);
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },

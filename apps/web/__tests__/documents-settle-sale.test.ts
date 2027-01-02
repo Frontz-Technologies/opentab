@@ -314,7 +314,7 @@ describe("settleSale: invoices", () => {
     expect(await settle(next)).toMatchObject({ kind: "created_invoice" });
   });
 
-  it("SS-8 manualOnly links but never builds; ignoreIfUnmatched ignores only a miss", async () => {
+  it("SS-8 manualOnly links but never builds; ignoreIfUnmatched ignores a miss or another value", async () => {
     const row = await saleRow(db(), orgId);
     expect(
       await settle(row, { ...builders, manualOnly: true } as never),
@@ -333,8 +333,8 @@ describe("settleSale: invoices", () => {
       documentId: inv.id,
     });
     const other = await saleRow(db(), orgId, { amount: "130.00" });
-    expect(await settle(other, ignore)).toMatchObject({ kind: "flagged" });
-    expect((await rowOf(other.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+    expect(await settle(other, ignore)).toMatchObject({ kind: "ignored" });
+    expect((await rowOf(other.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
   });
 
   it("SS-9 a record in another currency stays unmatched, or is flagged for a currency difference", async () => {

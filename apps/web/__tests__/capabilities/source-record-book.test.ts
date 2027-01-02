@@ -356,6 +356,7 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
   startDate: "2026-01-01",
   dryRun: false,
   counts: emptyCounts(),
+  tried: new Set(),
   records: books
     ? records(orgId)
     : {

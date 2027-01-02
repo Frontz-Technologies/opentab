@@ -157,6 +157,53 @@ function sameAccount(config: MyDataConfig, cursor: MydataCursor): boolean {
   );
 }
 
+/**
+ * Books what was still waiting, after the pages: a correction or cancellation
+ * among them counts first. False when another run moved the cursor.
+ */
+async function bookWaiting(run: RunState): Promise<boolean> {
+  const { orgId, dir, ctx, cursor } = run;
+  if (ctx.dryRun) return true;
+  const next = await completeUnfinished(
+    ctx.records,
+    orgId,
+    cursor,
+    ctx.counts,
+    dir.direction,
+    undefined,
+    ctx.tried,
+  );
+  if (next === cursor) return true;
+  return inOrg({ orgId }, (tx) =>
+    saveCursor(
+      tx,
+      orgId,
+      dir.connector,
+      { ...next, rev: cursor.rev + 1 },
+      run.expectedRev,
+    ),
+  );
+}
+
+/** The pages, then the waiting records, unless a follow-up run is still to read. */
+async function pagesThenWaiting(run: RunState): Promise<MydataSyncResult> {
+  let result: MydataSyncResult;
+  try {
+    result = await runPages(run);
+  } catch (err) {
+    // The waiting records are booked all the same; the run keeps the page's error.
+    await bookWaiting(run).catch(() => undefined);
+    throw err;
+  }
+  const ended =
+    result.status === "partial" ||
+    (result.status === "completed" && !result.more);
+  if (ended && !(await bookWaiting(run))) {
+    return { status: "superseded", more: false };
+  }
+  return result;
+}
+
 /** Fetches and stores pages until the chain ends or the page cap is reached. */
 async function runPages(run: RunState): Promise<MydataSyncResult> {
   const loop: PageLoop = { seen: new Set(), restarted: false };
@@ -239,7 +286,7 @@ async function runDirection(
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
   // Sync now retries given-up records.
-  let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
+  const cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
   // A resumed chain adds to its stored counts, else the last run would hide a
   // record an earlier run set aside.
   const earlierInChain = usableContinuation(cursor, Date.now())
@@ -255,19 +302,11 @@ async function runDirection(
     dryRun,
     counts,
     records,
+    tried: new Set(),
   };
 
   try {
-    if (!dryRun) {
-      cursor = await completeUnfinished(
-        records,
-        orgId,
-        cursor,
-        counts,
-        dir.direction,
-      );
-    }
-    let result = await runPages({
+    let result = await pagesThenWaiting({
       orgId,
       dir,
       ctx,

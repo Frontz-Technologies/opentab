@@ -64,6 +64,7 @@ async function storedSale() {
       startDate: "2000-01-01",
       dryRun: false,
       records: records(org.id),
+      tried: new Set<string>(),
       counts: emptyCounts(),
     },
     parsedInvoice(mark, { counterpartVat: "987654321", aa: String(n) }),

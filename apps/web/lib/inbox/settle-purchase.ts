@@ -23,6 +23,7 @@ import {
 } from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
+import { valuesDiffer } from "./decide";
 import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
@@ -71,10 +72,8 @@ export function reviewFlagOf(decision: Review): {
 } | null {
   const target = firstPurchase(decision.candidates);
   if (!target) return null;
-  const differs =
-    decision.reason === "values_differ" || decision.reason === "source_differs";
   return {
-    kind: differs
+    kind: valuesDiffer(decision)
       ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
       : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
     target,
@@ -281,6 +280,15 @@ export async function settlePurchaseIn(
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
+  // A cancelled record that differs was replaced: nothing for a person to decide.
+  if (
+    decision.kind === "review" &&
+    options.ignoreIfUnmatched &&
+    valuesDiffer(decision)
+  ) {
+    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
+    return { kind: "ignored", inboxItemId: row.id };
+  }
   const card = await flagDecision(db, orgId, row, decision);
   if (card) return card;
 

@@ -76,6 +76,7 @@ const ctx = () => ({
   startDate: "2000-01-01",
   dryRun: false,
   records: records(orgId),
+  tried: new Set<string>(),
   counts: emptyCounts(),
 });
 /** What the authority returns for our own A 40, 124.00 on 2026-03-10, as OpenTab sends it. */
