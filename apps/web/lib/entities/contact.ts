@@ -90,9 +90,6 @@ export const updateContactSchema = z
   })
   .partial();
 
-export type ContactCreateInput = z.infer<typeof createContactSchema>;
-export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
-
 /** A text of at most `max` characters; the refusal carries a code the screen words. */
 const bounded = (max: number) => z.string().max(max, "text_too_long");
 

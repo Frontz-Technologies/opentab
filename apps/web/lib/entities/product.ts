@@ -62,6 +62,3 @@ export const updateProductSchema = z
       .transform((v) => (v === undefined ? undefined : isOn(v))),
   })
   .partial();
-
-export type ProductCreateInput = z.infer<typeof createProductSchema>;
-export type ProductUpdateInput = z.infer<typeof updateProductSchema>;

@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Receipt, Send, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   acceptQuote,
   convertQuote,
@@ -18,6 +17,7 @@ import {
 import type { SaleDetail } from "../../invoices/sale-load";
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import { useRefusal } from "@/components/forms/use-refusal";
+import { actionButton } from "@/app/(app)/documents/action-button";
 
 /** The buttons of a quote read from `document`; each acts on the version the page was read at. */
 export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
@@ -80,18 +80,7 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
       },
     );
 
-  const button = (
-    on: boolean,
-    label: string,
-    icon: React.ReactNode,
-    go: () => void,
-  ) =>
-    on && (
-      <Button size="sm" variant="outline" disabled={pending} onClick={go}>
-        {icon}
-        {label}
-      </Button>
-    );
+  const button = actionButton(pending);
 
   return (
     <div className="flex flex-wrap gap-2">

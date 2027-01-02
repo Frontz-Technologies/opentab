@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { CheckCircle2, FileCheck2, Send, Trash2, Undo2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { saleActionsOf } from "../sale-screen-actions";
 import type { SaleDetail } from "../sale-load";
 import { SALE_SCREENS, type IssuedSaleKind } from "../sale-screen";
@@ -13,6 +12,7 @@ import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import { CancelDialog } from "./cancel-dialog";
 import { saleButtons } from "./sale-buttons";
 import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
+import { actionButton } from "@/app/(app)/documents/action-button";
 
 /** The toast and confirm keys of the send button and the delete toast, per kind. */
 function barTexts(kind: IssuedSaleKind) {
@@ -81,18 +81,7 @@ export function SaleActionsBar(p: {
     });
     router.push(screen.path);
   };
-  const button = (
-    on: boolean,
-    label: string,
-    icon: React.ReactNode,
-    go: () => void,
-  ) =>
-    on && (
-      <Button size="sm" variant="outline" disabled={pending} onClick={go}>
-        {icon}
-        {label}
-      </Button>
-    );
+  const button = actionButton(pending);
 
   return (
     <div className="flex flex-wrap gap-2">

@@ -24,5 +24,3 @@ export const testAiConnectionSchema = z.strictObject({
   chatModel: z.string().max(100).nullable().optional(),
   extractionModel: z.string().max(100).nullable().optional(),
 });
-
-export type AiSettingsInput = z.input<typeof updateAiSettingsSchema>;

@@ -30,7 +30,6 @@ export type {
 export {
   CAPABILITY_ERROR_CODES,
   CapabilityError,
-  issuesFromZod,
   reasonError,
   toErrorDto,
 } from "./core/errors";
@@ -57,7 +56,6 @@ export {
   createProposals,
   editProposal,
   outcomeOf,
-  proposalOutcomes,
   withProposalOutcomes,
   propose,
   runProposal,

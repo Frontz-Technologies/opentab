@@ -1,8 +1,12 @@
-import { and, asc, eq } from "drizzle-orm";
-import { contacts, expenseCategories, expenseGroups } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
+import { contacts } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { getCountryProvider } from "@/lib/country";
-import { ensureCategoriesSeeded } from "@/lib/expenses";
+import {
+  ensureCategoriesSeeded,
+  listExpenseCategories,
+  listExpenseGroups,
+} from "@/lib/expenses";
 import { inOrg } from "@/lib/tenancy";
 
 /** What the expense form offers to choose from, new or edit. */
@@ -18,21 +22,10 @@ export async function loadFormLists(
         .where(eq(contacts.orgId, org.id))
         .orderBy(contacts.displayName)
         .then((rows) => rows.map(withVatNumber));
-      const groups = await db
-        .select()
-        .from(expenseGroups)
-        .where(eq(expenseGroups.active, true))
-        .orderBy(asc(expenseGroups.sortOrder));
-      const categories = await db
-        .select()
-        .from(expenseCategories)
-        .where(
-          and(
-            eq(expenseCategories.orgId, org.id),
-            eq(expenseCategories.active, true),
-          ),
-        )
-        .orderBy(asc(expenseCategories.sortOrder));
+      const groups = await listExpenseGroups(db);
+      const categories = await listExpenseCategories(db, org.id, {
+        activeOnly: true,
+      });
       return { suppliers, groups, categories };
     },
   );

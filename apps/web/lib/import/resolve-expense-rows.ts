@@ -1,7 +1,5 @@
-import { and, eq } from "drizzle-orm";
-import { expenseCategories } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { ensureCategoriesSeeded } from "@/lib/expenses";
+import { ensureCategoriesSeeded, listExpenseCategories } from "@/lib/expenses";
 import type { RowResult } from "./core/types";
 
 type Row = RowResult<Record<string, unknown>>;
@@ -20,19 +18,9 @@ export async function resolveExpenseRows(
 ): Promise<Row[]> {
   // The default categories are created on first use elsewhere in the app.
   await ensureCategoriesSeeded(orgId, countryCode, db);
-  const categories = await db
-    .select({
-      id: expenseCategories.id,
-      code: expenseCategories.code,
-      name: expenseCategories.name,
-    })
-    .from(expenseCategories)
-    .where(
-      and(
-        eq(expenseCategories.orgId, orgId),
-        eq(expenseCategories.active, true),
-      ),
-    );
+  const categories = await listExpenseCategories(db, orgId, {
+    activeOnly: true,
+  });
   const byCode = new Map(categories.map((c) => [lower(c.code), c.id]));
   const byName = new Map(categories.map((c) => [lower(c.name), c.id]));
 

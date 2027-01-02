@@ -12,6 +12,3 @@ export const chatRequestSchema = z
   .strict();
 
 export const threadIdSchema = z.object({ id: z.string().uuid() }).strict();
-
-export type ChatRequest = z.infer<typeof chatRequestSchema>;
-export type ThreadIdInput = z.infer<typeof threadIdSchema>;

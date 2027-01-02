@@ -47,6 +47,4 @@ export const testMailboxSchema = z.strictObject({
 });
 
 export type SaveMailboxInput = z.input<typeof saveMailboxSchema>;
-export type SaveMailboxData = z.output<typeof saveMailboxSchema>;
 export type TestMailboxInput = z.input<typeof testMailboxSchema>;
-export type TestMailboxData = z.output<typeof testMailboxSchema>;

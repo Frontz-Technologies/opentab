@@ -32,7 +32,7 @@ const base = {
 } as const;
 
 /** A turn that did not come is an answer, not an error. */
-const busy = (e: unknown) => {
+export const busy = (e: unknown) => {
   if (e instanceof OrgLockTimeoutError) return { kind: "busy" as const };
   throw translate(e, "bill");
 };
