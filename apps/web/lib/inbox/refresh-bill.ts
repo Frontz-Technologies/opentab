@@ -117,7 +117,9 @@ function differencesFrom(document: Document, row: InboxItem): Difference[] {
     ours: string | null,
     theirs: string,
   ) => found.push({ field, ours, theirs });
-  if (number && !sameNumber(number, document.number)) {
+  // Our own number reads back as series and number; another one is a number card.
+  const own = document.issuer === "opentab";
+  if (!own && number && !sameNumber(number, document.number)) {
     add("number", document.number, number);
   }
   if (date && date !== document.issueDate) {

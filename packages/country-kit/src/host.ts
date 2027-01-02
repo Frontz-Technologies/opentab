@@ -94,7 +94,14 @@ export type CreditOutcome =
   { kind: "linked" | "unchanged" | "busy" } | { kind: "refused"; code: string };
 
 export type CancelResult = {
-  kind: "voided" | "waiting" | "carded" | "unchanged" | "failed" | "busy";
+  kind:
+    | "voided"
+    | "waiting"
+    | "carded"
+    | "answered"
+    | "unchanged"
+    | "failed"
+    | "busy";
 };
 
 /** The books as a sync writes them, bound to one organisation. */

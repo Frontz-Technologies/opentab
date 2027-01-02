@@ -2,7 +2,7 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   inboxItems,
@@ -20,6 +20,7 @@ import {
   type IngestOptions,
   type IngestOutcome,
   isDamagedRow,
+  CANCEL_IN_PAYLOAD,
 } from "@/lib/inbox";
 import type { MydataCursor } from "./cursor";
 import { isExhausted } from "./cursor-advance";
@@ -86,6 +87,9 @@ export const writesWith = (records: SourceRecords): RowWrites => ({
     const out = await records.correct(id, record, manualOnly).catch(() => {
       throw new CorrectionFailed();
     });
+    if (out.kind === "refused" && out.code === "not_stored") {
+      throw new CorrectionFailed();
+    }
     return outcomeOf(out);
   },
 });
@@ -200,9 +204,7 @@ export async function findSourceRow(
         status: inboxItems.status,
         documentId: inboxItems.documentId,
         reviewReason: inboxItems.reviewReason,
-        cancelledByMark: sql<
-          string | null
-        >`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`,
+        cancelledByMark: CANCEL_IN_PAYLOAD,
       })
       .from(inboxItems)
       .where(
@@ -244,19 +246,28 @@ async function dispatchKnown(
   sent: SentCopy,
 ): Promise<void> {
   const { direction, counts } = ctx;
-  const settled = await writesWith(ctx.records).correct(
-    known.id,
-    { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    manualOnly,
-  );
+  const mark = invoice.cancelledByMark;
+  const follow = async (booked: IngestOutcome | null) => {
+    // Before the cancellation, whose card would not name our document.
+    await confirmAfter(ctx.records, sent, known.id, booked);
+    // An ignored row is not refreshed, and keeps a cancellation all the same.
+    if (mark) await cancelRecord(ctx.records, known.id, mark);
+  };
+  let settled: IngestOutcome | null;
+  try {
+    settled = await writesWith(ctx.records).correct(
+      known.id,
+      { ...toSourceRecord(invoice, direction), kind: policy.kind },
+      manualOnly,
+    );
+  } catch (e) {
+    // A correction that fails, or gives up, does not lose the cancellation.
+    if (mark) await follow(null).catch(() => undefined);
+    throw e;
+  }
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
-  // Before the cancellation, whose card would not name our document.
-  await confirmAfter(ctx.records, sent, known.id, settled);
-  // An ignored row is not refreshed, and keeps a cancellation all the same.
-  if (invoice.cancelledByMark) {
-    await cancelRecord(ctx.records, known.id, invoice.cancelledByMark);
-  }
+  await follow(settled);
 }
 
 /** Our own sent copy that this record confirms, contradicts or cancels. */

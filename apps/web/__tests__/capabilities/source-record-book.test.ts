@@ -300,6 +300,29 @@ describe(NAME, () => {
     },
   );
 
+  it("corrects no record of another organisation", async () => {
+    const { inboxItemId } = await stored({});
+    const record = sourceRecord({ amount: "733.00" });
+    const res = await execute(
+      "apply_source_correction",
+      { inboxItemId, record },
+      await job(OTHER),
+    );
+    expect(res).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("cancels no record of another organisation, and audits no repeat", async () => {
+    const input = await stored();
+    await execute(NAME, input, await job());
+    const cancel = "apply_source_cancellation";
+    const other = await execute(cancel, input, await job(OTHER));
+    expect(other).toMatchObject({ ok: false, error: { code: "not_found" } });
+    const audited = (await rows()).length;
+    const idle = await execute(cancel, input, await job());
+    expect(idle).toMatchObject({ ok: true, data: { kind: "unchanged" } });
+    expect(await rows()).toHaveLength(audited);
+  });
+
   it("does not find another organisation's record", async () => {
     const input = await stored();
     const res = await execute(NAME, input, await job(OTHER));
