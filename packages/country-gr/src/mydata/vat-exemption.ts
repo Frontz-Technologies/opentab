@@ -23,8 +23,9 @@ export interface InboundVatExemption {
 }
 
 /**
- * Code 7 covers several art. 22 exemptions, so it keeps a text. OSS and IOSS
- * are O; any other code is E with the raw `mydata:<n>`, never an error.
+ * A listed code gives its category and VATEX code, but 7 covers several art. 22
+ * exemptions, so it keeps a text. OSS and IOSS are O; any other code is E with
+ * the raw `mydata:<n>`, never an error.
  */
 export function fromMyDataExemptionCode(code: number): InboundVatExemption {
   const raw = `mydata:${code}`;
