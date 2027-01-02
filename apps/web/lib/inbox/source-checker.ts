@@ -1,5 +1,6 @@
 import type { Document, InboxItem } from "@opentab/db/schema";
 import { billSourceChange, type SourceChange } from "./bill-source";
+import { sameMoney } from "./draft-expense";
 import type { AfterLink } from "./missing-vat";
 import type { ExceptionRow } from "./types";
 
@@ -18,6 +19,10 @@ export function sourceChecker(
     if (row.flagKind !== "amount_mismatch" || !doc) return null;
     const bill = row.expenseId ? billById.get(row.expenseId) : undefined;
     if (!bill) return null;
+    // A read that could not be stored: the card is ahead of the record.
+    const asked = (row.flagDetail as { documentAmount?: string } | null)
+      ?.documentAmount;
+    if (asked && !sameMoney(asked, doc.amount)) return null;
     let fill = null;
     try {
       fill = afterLink?.prepare(doc) ?? null;

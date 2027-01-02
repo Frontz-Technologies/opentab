@@ -86,6 +86,9 @@ export const writesWith = (records: SourceRecords): RowWrites => ({
     const out = await records.correct(id, record, manualOnly).catch(() => {
       throw new CorrectionFailed();
     });
+    if (out.kind === "refused" && out.code === "not_stored") {
+      throw new CorrectionFailed();
+    }
     return outcomeOf(out);
   },
 });

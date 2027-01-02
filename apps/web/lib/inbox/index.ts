@@ -23,7 +23,11 @@ export {
 } from "./settle";
 export { noteBuildFailure } from "./build-failure";
 export type { IngestOptions } from "./ingest";
-export { correctInTurn, type RefreshRecord } from "./refresh-stored-row";
+export {
+  askUnstored,
+  correctInTurn,
+  type RefreshRecord,
+} from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { writeSourceSale } from "./source-sale";

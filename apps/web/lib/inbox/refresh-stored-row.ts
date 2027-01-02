@@ -202,6 +202,33 @@ export type Correction =
   | { kind: "settle" }
   | Extract<IngestOutcome, { kind: "flagged" }>;
 
+const countryOf = async (db: Db, orgId: string) => {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
+  return org.countryCode;
+};
+
+/** The card for a read that could not be stored; the row stays as it was. */
+export async function askUnstored(
+  db: Db,
+  orgId: string,
+  id: string,
+  record: RefreshRecord,
+): Promise<void> {
+  await takeOrgTurn(db, orgId);
+  const document = await lockDocumentOfRow(db, orgId, id);
+  const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
+  const [row] = await db.select().from(inboxItems).where(own);
+  if (!document || !row) return;
+  const changes = changesOf(row, record, await countryOf(db, orgId));
+  if (!changes) return;
+  const next = { ...row, ...changes.set } as InboxItem;
+  await followOnDocument(db, orgId, document, row, next, undefined);
+}
+
 /** Stores a re-read myDATA record on its row and asks about what it changed. */
 export async function correctInTurn(
   db: Db,
@@ -218,15 +245,11 @@ export async function correctInTurn(
   const document = await lockDocumentOfRow(db, orgId, id);
   const [row] = await db.select().from(inboxItems).where(own).for("update");
   if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return unchanged;
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  if (!org) throw new Error("Organisation not found");
+  const orgCountry = await countryOf(db, orgId);
   const matchOnly = manualOnly ?? row.manualOnly;
-  const changes = changesOf(row, record, org.countryCode);
+  const changes = changesOf(row, record, orgCountry);
   if (!changes && matchOnly === row.manualOnly) return unchanged;
-  const again = settlesAgain(row, record, org.countryCode, manualOnly);
+  const again = settlesAgain(row, record, orgCountry, manualOnly);
   const [updated] = await db
     .update(inboxItems)
     .set({

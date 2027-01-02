@@ -98,6 +98,7 @@ const { processPage } = await import(`${base}/page-processor`);
 const { recordAttempt } = await import(`${base}/cursor-advance`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
+const { describeExceptions } = await import("./helpers/inbox-readers");
 const { cardLines } = await import("@/app/(app)/documents/todo-list");
 const { getPdfStateForExpense } = await import("@/lib/document-fetch");
 
@@ -902,5 +903,118 @@ describe("a corrected read of a booked record", () => {
     expect(await bills()).toMatchObject([
       { issueDate: "2026-03-11", payableTotal: "248.00" },
     ]);
+  });
+
+  const refuseAmount = async () => {
+    await db().execute(
+      sql.raw(`create or replace function refuse_amount() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_amount before update on inbox_item
+        for each row when (new.amount is distinct from old.amount)
+        execute function refuse_amount()`),
+    );
+    return () => db().execute(sql`drop trigger refuse_amount on inbox_item`);
+  };
+
+  it("raises a card for a correction it cannot store, with no values button", async () => {
+    await read(record());
+    const allow = await refuseAmount();
+    await read(record(doubled));
+    await allow();
+    expect(await row()).toMatchObject({ amount: "124.00" });
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", detailJson: { documentAmount: "248.00" } },
+    ]);
+    const [view] = await describeExceptions(
+      orgId,
+      await listExceptions(orgId),
+      fillMissingVat,
+    );
+    expect(view!.buttons).not.toContain("use_source");
+  });
+
+  it("asks nothing about the number of our own sale, and no card is left", async () => {
+    const ours = { series: "A", aa: "A 40" };
+    const sale = async (spec: InvoiceSpec) => {
+      m.transmitted.mockResolvedValueOnce(page([record(spec)]));
+      await sync();
+    };
+    await sale(ours);
+    await db()
+      .update(documents)
+      .set({
+        number: "A 40",
+        issuer: "opentab",
+        origin: "manual",
+        integration: null,
+      })
+      .where(eq(documents.orgId, orgId));
+    await sale({ ...ours, ...doubled });
+    const amountCards = async () =>
+      (await cards()).filter((c) => c.kind === "amount_mismatch");
+    const [card] = await amountCards();
+    const { differences } = card!.detailJson as {
+      differences: { field: string }[];
+    };
+    expect(differences.map((d) => d.field)).toEqual(["vat"]);
+    await sale(ours);
+    expect(await amountCards()).toEqual([]);
+  });
+
+  it("takes the new number on 'Use myDATA values', on a paid bill too", async () => {
+    await read(record({ paymentTypes: ["7"] }));
+    await read(record({ ...doubled, aa: "7", paymentTypes: ["7"] }));
+    const [card] = await cards();
+    const userId = `paid-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+    const [before] = await bills();
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "resolved" });
+
+    const [after] = await bills();
+    expect(after!.number).not.toBe(before!.number);
+    expect(after).toMatchObject({
+      payableTotal: "248.00",
+      paidTotal: before!.paidTotal === "0.00" ? "0.00" : "248.00",
+    });
+  });
+
+  it("refuses a new day in a closed period and changes nothing", async () => {
+    await read(record());
+    await close();
+    await read(record({ ...doubled, date: "2026-03-11" }));
+    const [card] = await cards();
+    const userId = `closed-${slug}`;
+    await db()
+      .insert(users)
+      .values({ id: userId, name: "Person", email: `${userId}@example.com` });
+    const before = await bills();
+
+    expect(
+      await resolveFlag(orgId, card!.id, "use_source", fillMissingVat, {
+        userId,
+        expected: {
+          expenseTotal: "124.00",
+          expenseVat: "24.00",
+          recordTotal: "248.00",
+          recordVat: "48.00",
+        },
+      }),
+    ).toEqual({ kind: "unsupported", reason: "build_period_closed" });
+    expect(await bills()).toEqual(before);
   });
 });

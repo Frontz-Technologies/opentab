@@ -3,8 +3,10 @@ import { z, ZodError } from "zod";
 import { and, eq } from "drizzle-orm";
 import { inboxItems, type InboxItem } from "@opentab/db/schema";
 import { FileGoneError, KINDS } from "@/lib/books";
+import { createLogger, scrubText } from "@/lib/logging";
 import { sourceSettleOptions } from "@/lib/country";
 import {
+  askUnstored,
   attachSourceFile,
   BuildError,
   correctInTurn,
@@ -73,7 +75,17 @@ export const attachSourceDocument = defineCapability({
   },
 });
 
+const log = createLogger("source-record");
+
+/** What failed, under a database wrapper: that one names the query's values. */
+const causeOf = (e: unknown) => {
+  const real = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+  return scrubText(String(real));
+};
+
 const id = z.uuid();
+/** The read is not on its row: the sync holds the page. */
+const NOT_STORED = "not_stored";
 const item = { inboxItemId: id };
 const document = { documentKind: z.enum(KINDS).optional() };
 
@@ -164,6 +176,9 @@ async function settle(
             ? "record_failed"
             : null;
     if (!row?.externalRef || !code) throw e;
+    if (code === "record_failed") {
+      log.warn("booking failed", { orgId, inboxItemId, error: causeOf(e) });
+    }
     await noteBuildFailure(db, orgId, row.source, row.externalRef, e);
     return { kind: "refused" as const, code };
   }
@@ -274,19 +289,33 @@ export const applySourceCorrection = defineCapability({
       : recordAudit(inboxItemId, out),
   handler: (ctx, { inboxItemId, record, manualOnly }, pricing) =>
     written(ctx, inboxItemId, () =>
-      // One write: a booking that cannot run now stores nothing either.
       ctx.db.transaction(async (tx) => {
-        const stored = await correctInTurn(
-          tx,
-          ctx.principal.orgId,
-          inboxItemId,
-          record,
-          manualOnly,
-          sourceSettleOptions,
-        );
-        return stored.kind === "settle"
-          ? settle(ctx, tx, inboxItemId, pricing, true)
-          : stored;
+        const { orgId } = ctx.principal;
+        try {
+          // One write: a booking that cannot run now stores nothing either.
+          return await tx.transaction(async (inner) => {
+            const stored = await correctInTurn(
+              inner,
+              orgId,
+              inboxItemId,
+              record,
+              manualOnly,
+              sourceSettleOptions,
+            );
+            return stored.kind === "settle"
+              ? settle(ctx, inner, inboxItemId, pricing, true)
+              : stored;
+          });
+        } catch (e) {
+          if (e instanceof OrgLockTimeoutError) throw e;
+          log.warn("record not stored", {
+            orgId,
+            inboxItemId,
+            error: causeOf(e),
+          });
+          await askUnstored(tx, orgId, inboxItemId, record);
+          return { kind: "refused" as const, code: NOT_STORED };
+        }
       }),
     ),
 });
