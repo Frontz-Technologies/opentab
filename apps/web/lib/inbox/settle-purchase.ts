@@ -23,6 +23,7 @@ import {
 } from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
+import { wasReplaced } from "./cancel-source";
 import { valuesDiffer } from "./decide";
 import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
@@ -137,8 +138,7 @@ async function flagDecision(
   { ignoreIfUnmatched }: IngestOptions,
 ): Promise<IngestOutcome | null> {
   if (decision.kind === "review") {
-    // A cancelled record that differs was replaced: nothing for a person to decide.
-    if (ignoreIfUnmatched && valuesDiffer(decision)) {
+    if (ignoreIfUnmatched && (await wasReplaced(db, orgId, row.id, decision))) {
       await ignoreStillUnmatched(db, orgId, row.id, ignoreIfUnmatched);
       return { kind: "ignored", inboxItemId: row.id };
     }

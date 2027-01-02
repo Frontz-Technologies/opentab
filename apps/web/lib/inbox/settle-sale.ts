@@ -6,7 +6,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { candidatesOf, createFlag } from "./create-flag";
-import { reviewValues, saleAgrees, valuesDiffer } from "./decide";
+import { wasReplaced } from "./cancel-source";
+import { reviewValues, saleAgrees } from "./decide";
 import { identityOfRow } from "./identity";
 import { identityOfSale, type SaleFields } from "./identity-sale";
 import {
@@ -150,12 +151,12 @@ export async function settleSaleIn(
   }
   const identity = identityOfRow(row);
   const decision = await reconcileDocument(db, orgId, identity);
-  // A cancelled record that differs was replaced: nothing for a person to decide.
-  const replaced =
-    decision.kind === "review" &&
-    !!options.ignoreIfUnmatched &&
-    valuesDiffer(decision);
-  if (decision.kind === "review" && !replaced) {
+  if (decision.kind === "review") {
+    const { ignoreIfUnmatched } = options;
+    if (ignoreIfUnmatched && (await wasReplaced(db, orgId, row.id, decision))) {
+      await ignoreStillUnmatched(db, orgId, row.id, ignoreIfUnmatched);
+      return { kind: "ignored", inboxItemId: row.id };
+    }
     return raiseSaleFlag(db, orgId, row, decision);
   }
   const linked =

@@ -157,6 +157,11 @@ function sameAccount(config: MyDataConfig, cursor: MydataCursor): boolean {
   );
 }
 
+/** Code stored as the run's error: the error code, never a message. */
+function errorCodeOf(err: unknown): string {
+  return err instanceof MydataInboundError ? err.code : "sync_failed";
+}
+
 /**
  * Books what was still waiting, after the pages: a correction or cancellation
  * among them counts first. False when another run moved the cursor.
@@ -192,7 +197,12 @@ async function pagesThenWaiting(run: RunState): Promise<MydataSyncResult> {
     result = await runPages(run);
   } catch (err) {
     // The waiting records are booked all the same; the run keeps the page's error.
-    await bookWaiting(run).catch(() => undefined);
+    await bookWaiting(run).catch((e: unknown) =>
+      log.warn("waiting records not booked", {
+        orgId: run.orgId,
+        code: errorCodeOf(e),
+      }),
+    );
     throw err;
   }
   const ended =
@@ -252,11 +262,6 @@ async function runPages(run: RunState): Promise<MydataSyncResult> {
     }
   }
   return { status: "completed", more: true };
-}
-
-/** Code stored as the run's error: the error code, never a message. */
-function errorCodeOf(err: unknown): string {
-  return err instanceof MydataInboundError ? err.code : "sync_failed";
 }
 
 async function runDirection(

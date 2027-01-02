@@ -20,6 +20,7 @@ import {
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import type { BookOutcome, SourceRecords } from "@opentab/country-kit";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 import { closePeriod } from "./books/writer-fixtures";
 import {
   invoice,
@@ -219,6 +220,23 @@ describe("a correction read in the same run", () => {
     expect(await booked()).toEqual([]);
   });
 
+  it("keeps a waiting record whose cancellation met a busy turn", async () => {
+    await waiting();
+    next("received", [[], { cancelledInvoices: [cancel(1)] }]);
+    await sync({ cancel: vi.fn(async () => ({ kind: "busy" as const })) });
+    expect(await booked()).toEqual([]);
+  });
+
+  it("saves what the waiting step changed under a new revision", async () => {
+    await waiting();
+    const rev = async () =>
+      ((await state())?.cursorJson as { rev: number }).rev;
+    const before = await rev();
+    await sync({ book: refused("document_refused") });
+    // One save for the page, one for the waiting step.
+    expect(await rev()).toBe(before + 2);
+  });
+
   it("counts one attempt for a record that fails", async () => {
     await waiting();
     const book = refused("document_refused");
@@ -305,3 +323,16 @@ describe.each(["received", "transmitted"] as const)(
     });
   },
 );
+
+describe("a cancelled record that nothing replaced", () => {
+  it("with another amount than a typed bill keeps its cards", async () => {
+    await seedBill(db(), orgId, {
+      supplierInvoiceNumber: "A 7",
+      contactVatNumber: "123456789",
+      expenseDate: "2026-01-10",
+    });
+    next("received", [[{ ...doc(1, "200.00"), cancelledByMark: mark(901) }]]);
+    await sync();
+    expect((await openCards()).map((c) => c.kind)).toContain("amount_mismatch");
+  });
+});
