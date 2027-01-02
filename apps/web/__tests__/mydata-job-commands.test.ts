@@ -64,6 +64,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${base}/mapper`);
+const { linkStoredCredits } = await import(`${base}/credit-links`);
+const { records } = await import("./helpers/sync");
 const { ingestSourceRecord } = await import("@/lib/inbox");
 const { contextForJob, execute } = await import("@/lib/capabilities");
 const { QUEUE } = await import("@/lib/jobs");
@@ -361,6 +363,29 @@ describe("book_source_record on our own sent copy", () => {
       });
     },
   );
+
+  it("links no second time the credit note we made ourselves", async () => {
+    const parent = await own({ number: "A 39" });
+    await attempt(parent.id, {
+      status: STATUS.CONFIRMED,
+      externalId: "400000000000039",
+    });
+    const doc = await own({ kind: "credit_note" });
+    await attempt(doc.id, { status: STATUS.CONFIRMED });
+    const inboxItemId = await storedInboxItem(
+      { type: "5.1", correlated: ["400000000000039"] },
+      false,
+    );
+    await run("book_source_record", { inboxItemId });
+
+    const linkCredit = vi.fn(records(orgId).linkCredit);
+    await linkStoredCredits(orgId, { ...records(orgId), linkCredit });
+    expect(linkCredit).not.toHaveBeenCalled();
+    expect(await run("link_source_credit", { inboxItemId })).toMatchObject({
+      ok: true,
+      data: { kind: "unchanged" },
+    });
+  });
 
   it("never drafts a record that carries our MARK and differs", async () => {
     const doc = await own();
