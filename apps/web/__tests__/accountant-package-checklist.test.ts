@@ -158,8 +158,8 @@ describe("getMonthChecklist", () => {
     ]);
     const checklist = await getMonthChecklist(flagOrg.orgId, PERIOD);
     const flags = checklist.exceptions.filter((e) => e.kind === "open_flag");
-    expect(
-      flags.map((f) => f.expenseId ?? f.invoiceId ?? f.inboxItemId).sort(),
-    ).toEqual([inMonth.id, inv.id, srcIn.id].sort());
+    expect(flags.map((f) => f.documentId ?? f.inboxItemId).sort()).toEqual(
+      [inMonth.id, inv.id, srcIn.id].sort(),
+    );
   });
 });

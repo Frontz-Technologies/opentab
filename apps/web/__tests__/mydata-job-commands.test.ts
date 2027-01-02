@@ -341,18 +341,18 @@ describe("confirm_sent_document on a cancelled record", () => {
 describe("book_source_record on our own sent copy", () => {
   // With no confirm before it, as a repair or a run that died books the row.
   it.each([
-    ["invoice", "1.1", "invoiceId"],
-    ["credit_note", "5.1", "creditNoteId"],
+    ["invoice", "1.1"],
+    ["credit_note", "5.1"],
   ] as const)(
     "answers a stated %s and links it, with no card and no draft",
-    async (kind, type, key) => {
+    async (kind, type) => {
       const doc = await own({ kind, taxId: null });
       await attempt(doc.id);
       const inboxItemId = await storedInboxItem({ type }, false);
 
       expect(await run("book_source_record", { inboxItemId })).toMatchObject({
         ok: true,
-        data: { kind: "linked", [key]: doc.id },
+        data: { kind: "linked", documentId: doc.id },
       });
       expect((await subs())[0]).toMatchObject({ status: STATUS.CONFIRMED });
       expect(await row()).toMatchObject({ documentId: doc.id });

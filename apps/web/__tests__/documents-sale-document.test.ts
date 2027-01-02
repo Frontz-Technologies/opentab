@@ -326,7 +326,7 @@ describe("sales on document: the same business gives the same answers", () => {
       expect(await isAmountLocked(a, foreign, tx)).toBe(false);
       expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(false);
       const targets = [bill, credit, foreign].map((id) => ({
-        type: "expense" as const,
+        type: "purchase" as const,
         id,
       }));
       const labels = await labelTargets(a, targets, tx);
@@ -388,7 +388,7 @@ describe("sales on document: the code itself scopes by organisation", () => {
     expect(await isAmountLocked(a, foreign, db)).toBe(false);
     expect(await isAmountLocked(a, foreignBill, db)).toBe(false);
     expect(
-      await labelTargets(a, [{ type: "expense", id: foreignBill }], db),
+      await labelTargets(a, [{ type: "purchase", id: foreignBill }], db),
     ).toEqual([]);
     const [after] = await db
       .select()
@@ -406,7 +406,7 @@ describe("sales on document: the code itself scopes by organisation", () => {
       flagDocumentSlots(db as unknown as Db, a, ids);
     expect((await slots([foreignFlag.id])).size).toBe(0);
     expect((await slots([ownFlag.id])).get(ownFlag.id)).toMatchObject({
-      invoiceId: own,
+      documentId: own,
     });
   });
 });
@@ -429,8 +429,7 @@ describe("cards over document", () => {
     const cards = await inOrg(a, async (tx) =>
       describeExceptions(a, await listExceptions(a, {}, tx)),
     );
-    const by = (id: string) =>
-      cards.find((c) => c.invoiceId === id || c.creditNoteId === id)?.amount;
+    const by = (id: string) => cards.find((c) => c.documentId === id)?.amount;
     expect(by(inv)).toBe("124.00");
     expect(by(cn)).toBe("124.00");
   });
@@ -526,7 +525,7 @@ describe("settleSale on a document", () => {
     expect(outcome).toEqual({
       kind: "linked",
       inboxItemId: row.id,
-      invoiceId: doc,
+      documentId: doc,
     });
     expect(build).not.toHaveBeenCalled();
     const [after] = await db
@@ -647,7 +646,7 @@ describe("N-2: the client's tax ID carries its country", () => {
     const second = await inOrg(a, () =>
       settleRow(a, prefixed, { readSale: build }),
     );
-    expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
+    expect(second).toMatchObject({ kind: "linked", documentId: doc });
   });
 
   it("the SQL candidate search reads the country too", async () => {
@@ -695,8 +694,8 @@ describe("N-8: a card shows a bill's gross, signed", () => {
       labelTargets(
         a,
         [
-          { type: "expense", id: bill },
-          { type: "expense", id: credit },
+          { type: "purchase", id: bill },
+          { type: "purchase", id: credit },
         ],
         tx,
       ),

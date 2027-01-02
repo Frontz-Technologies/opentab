@@ -176,7 +176,7 @@ describe("the tax record fills in the VAT of a mailed bill", () => {
 
     const out = await ingest(org, sync(), { afterLink: fill });
 
-    expect(out).toMatchObject({ kind: "linked", expenseId: bill.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: bill.id });
     const [after] = await billsOf(org);
     expect(after).toMatchObject({
       lineNetTotal: "100.00",
@@ -423,7 +423,6 @@ describe("what the screens ask about a bill", () => {
     const rows = await listExceptions(org);
     const category = rows.find((r) => r.kind === "expense_missing_category");
     expect(category).toMatchObject({
-      expenseId: bill.id,
       documentId: bill.id,
     });
   });

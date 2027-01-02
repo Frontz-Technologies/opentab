@@ -92,6 +92,7 @@ export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions } from "./search";
 export { describeExceptions } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
+export type { CardTarget } from "./card-target";
 export type { CardButton } from "./card-actions";
 export { groupKey } from "./group-exceptions";
 export {

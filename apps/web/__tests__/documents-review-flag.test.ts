@@ -19,7 +19,7 @@ const rev = (
   differences,
 });
 
-const expense = (id: string): Target => ({ type: "expense", id });
+const expense = (id: string): Target => ({ type: "purchase", id });
 const source = (id: string): Target => ({ type: "source", id });
 
 describe("reviewFlagOf", () => {
@@ -31,7 +31,7 @@ describe("reviewFlagOf", () => {
       reviewFlagOf(rev("values_differ", [expense("e1")], differences)),
     ).toEqual({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      target: { type: "expense", id: "e1" },
+      target: { type: "purchase", id: "e1" },
       differences,
       reason: "values_differ",
       candidates: [],
@@ -47,7 +47,7 @@ describe("reviewFlagOf", () => {
   it("R-3 several is a possible_duplicate on the first expense", () => {
     const flag = reviewFlagOf(rev("several", [expense("e1"), expense("e2")]));
     expect(flag?.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
-    expect(flag?.target).toEqual({ type: "expense", id: "e1" });
+    expect(flag?.target).toEqual({ type: "purchase", id: "e1" });
     expect(flag?.reason).toBe("several");
   });
 
@@ -70,7 +70,7 @@ describe("reviewFlagOf", () => {
   it("R-7 several with a source then an expense targets the expense", () => {
     const flag = reviewFlagOf(rev("several", [source("s1"), expense("e2")]));
     expect(flag?.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
-    expect(flag?.target).toEqual({ type: "expense", id: "e2" });
+    expect(flag?.target).toEqual({ type: "purchase", id: "e2" });
   });
 
   it.each(["no_date", "series", "no_tax_id"] as const)(

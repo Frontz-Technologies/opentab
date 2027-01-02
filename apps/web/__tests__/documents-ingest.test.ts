@@ -195,7 +195,7 @@ describe("ingestSourceRecord", () => {
     );
     if (outcome.kind !== "created") throw new Error("expected created");
 
-    expect(await billOf(orgId, outcome.expenseId)).toMatchObject({
+    expect(await billOf(orgId, outcome.documentId)).toMatchObject({
       origin: "integration",
       integration: "mydata",
       total: "62.00",
@@ -241,10 +241,12 @@ describe("ingestSourceRecord", () => {
       }),
     );
 
-    const currencyOf = async (outcome: { expenseId?: string }) =>
-      (await billOf(orgUsd, outcome.expenseId as string)).currencyCode;
-    expect(await currencyOf(noCurrency as { expenseId: string })).toBe("USD");
-    expect(await currencyOf(withCurrency as { expenseId: string })).toBe("GBP");
+    const currencyOf = async (outcome: { documentId?: string }) =>
+      (await billOf(orgUsd, outcome.documentId as string)).currencyCode;
+    expect(await currencyOf(noCurrency as { documentId: string })).toBe("USD");
+    expect(await currencyOf(withCurrency as { documentId: string })).toBe(
+      "GBP",
+    );
   });
 
   it("drafts a CHF company's receipt without a currency in CHF", async () => {
@@ -264,7 +266,7 @@ describe("ingestSourceRecord", () => {
       sourceRecord({ currency: null }),
     );
     if (outcome.kind !== "created") throw new Error("expected created");
-    expect((await billOf(orgChf.id, outcome.expenseId)).currencyCode).toBe(
+    expect((await billOf(orgChf.id, outcome.documentId)).currencyCode).toBe(
       "CHF",
     );
   });
@@ -280,11 +282,11 @@ describe("ingestSourceRecord", () => {
     const created = await ingestSourceRecord(orgId, record);
     if (created.kind !== "created") throw new Error("expected created");
     const key = expect.stringContaining(`${orgId}/files/`);
-    expect(await purchaseFiles(dbHolder.current, created.expenseId)).toEqual([
+    expect(await purchaseFiles(dbHolder.current, created.documentId)).toEqual([
       { storageKey: key, sha256: sha, provenance: "original" },
     ]);
 
-    await voidedByPerson(dbHolder.current, orgId, created.expenseId);
+    await voidedByPerson(dbHolder.current, orgId, created.documentId);
 
     const [doc] = await dbHolder.current
       .select()
@@ -405,7 +407,7 @@ describe("ingestSourceRecord", () => {
     );
 
     if (outcome.kind !== "created") throw new Error("expected created");
-    const bill = await billOf(orgFx, outcome.expenseId);
+    const bill = await billOf(orgFx, outcome.documentId);
     expect(Number(bill.exchangeRate)).toBe(0.9);
   });
 
@@ -431,23 +433,23 @@ describe("ingestSourceRecord", () => {
       throw new Error("expected created");
     }
 
-    expect(await billOf(orgSrc, fromMydata.expenseId)).toMatchObject({
+    expect(await billOf(orgSrc, fromMydata.documentId)).toMatchObject({
       origin: "integration",
       integration: "mydata",
     });
-    expect(await billOf(orgSrc, fromMailbox.expenseId)).toMatchObject({
+    expect(await billOf(orgSrc, fromMailbox.documentId)).toMatchObject({
       origin: "mailbox",
     });
 
     // A mailbox expense without a file is still a source-record expense:
     // it shows as received_missing_pdf and its foundIn has no "opentab".
     const kinds = (await listExceptions(orgSrc))
-      .filter((e) => e.expenseId === fromMailbox.expenseId)
+      .filter((e) => e.documentId === fromMailbox.documentId)
       .map((e) => e.kind);
     expect(kinds).toContain("received_missing_pdf");
     expect(kinds).not.toContain("expense_missing_receipt");
     const doc = (await allDocuments(orgSrc)).find(
-      (r) => r.id === fromMailbox.expenseId,
+      (r) => r.id === fromMailbox.documentId,
     );
     expect(doc?.foundIn).toEqual(["mailbox"]);
   });
@@ -485,7 +487,7 @@ describe("ingestSourceRecord", () => {
     );
     if (created.kind !== "created") throw new Error("expected created");
 
-    await voidedByPerson(dbHolder.current, orgC, created.expenseId);
+    await voidedByPerson(dbHolder.current, orgC, created.documentId);
     const [doc] = await dbHolder.current
       .select()
       .from(inboxItems)
@@ -552,7 +554,7 @@ describe("ingestSourceRecord", () => {
       }),
     );
 
-    expect(outcome).toMatchObject({ kind: "linked", invoiceId: invoice.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: invoice.id });
     const [doc] = await dbHolder.current
       .select()
       .from(inboxItems)
@@ -582,8 +584,8 @@ describe("ingestSourceRecord", () => {
       sourceRecord({ source: "mailbox", externalRef: "FILE-2", file }),
     );
 
-    expect(first).toMatchObject({ kind: "linked", expenseId: expense.id });
-    expect(second).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(first).toMatchObject({ kind: "linked", documentId: expense.id });
+    expect(second).toMatchObject({ kind: "linked", documentId: expense.id });
     expect(await purchaseFiles(dbHolder.current, expense.id)).toEqual([
       {
         sha256: sha,

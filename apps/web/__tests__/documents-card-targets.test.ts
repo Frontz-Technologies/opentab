@@ -90,7 +90,7 @@ describe("a flag names its credit note", () => {
     const { cardHref } = await import("@/app/(app)/documents/card-href");
     const [view] = await describeExceptions(orgId, await listExceptions(orgId));
     expect(view).toMatchObject({
-      creditNoteId: cn.id,
+      documentId: cn.id,
       number: "A 0040",
       counterparty: "Fictional Client",
       amount: "60.00",

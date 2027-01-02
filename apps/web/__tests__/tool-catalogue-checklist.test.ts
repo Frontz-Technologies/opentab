@@ -99,6 +99,17 @@ describe("get_accountant_checklist", () => {
     expect(out.noDocuments).toBe(false);
   });
 
+  it("names the document of an exception by one id and its kind", async () => {
+    const out = await run(ctxFor(db, ORG_A), { month: "2026-06" });
+    const named = out.exceptions.rows.filter((r: Out) => r.documentId);
+    expect(named.length).toBeGreaterThan(0);
+    for (const row of named) expect(row.documentKind).toBeTruthy();
+    for (const row of out.exceptions.rows) {
+      expect(row).not.toHaveProperty("expenseId");
+      expect(row).not.toHaveProperty("invoiceId");
+    }
+  });
+
   it("defaults to last month in the user's time zone", async () => {
     const athens = ctxFor(db, ORG_A, "2026-06-30T21:30:00Z", "Europe/Athens");
     expect((await run(athens)).period).toBe("2026-06");

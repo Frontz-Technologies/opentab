@@ -61,15 +61,7 @@ async function flagsInMonth(
   ];
   const sourceIds = ids((r) => r.inboxItemId);
   const sourceDate = sourceDateSql(await companyZone(db, orgId));
-  // A card of a document carries its id in the slot of its kind; a bill's is
-  // the expense slot.
-  const documentIds = [
-    ...new Set([
-      ...ids((r) => r.expenseId),
-      ...ids((r) => r.invoiceId),
-      ...ids((r) => r.creditNoteId),
-    ]),
-  ];
+  const documentIds = ids((r) => r.documentId);
   const [sourceDates, byDocument] = await Promise.all([
     sourceIds.length === 0
       ? []
@@ -86,9 +78,7 @@ async function flagsInMonth(
   const bySource = dateOf(sourceDates);
   return rows.filter((r) => {
     const date =
-      [r.expenseId, r.invoiceId, r.creditNoteId]
-        .map((id) => (id ? byDocument.get(id) : undefined))
-        .find(Boolean) ||
+      (r.documentId && byDocument.get(r.documentId)) ||
       (r.inboxItemId && bySource.get(r.inboxItemId)) ||
       null;
     return date !== null && date >= from && date <= to;

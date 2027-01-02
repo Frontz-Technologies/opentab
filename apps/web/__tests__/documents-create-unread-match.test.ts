@@ -190,7 +190,7 @@ describe("create expense from an unread file that may already be a bill", () => 
 
     const result = await createBillFromRecord(orgId, row.id);
 
-    expect(result).toEqual({ kind: "exists", expenseId: existing.id });
+    expect(result).toEqual({ kind: "exists", documentId: existing.id });
     expect(await billsOf(orgId)).toHaveLength(1);
     const linked = await rowOf(row.id);
     expect(linked).toMatchObject({

@@ -112,7 +112,7 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(prepare).toHaveBeenCalledTimes(1);
     const bills = await purchasesOf(dbHolder.current, orgId);
     expect(
-      bills.find((r) => r.id === (out as { expenseId: string }).expenseId),
+      bills.find((r) => r.id === (out as { documentId: string }).documentId),
     ).toMatchObject({ number: "PREPARED" });
   });
 

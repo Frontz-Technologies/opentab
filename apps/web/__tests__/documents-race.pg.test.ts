@@ -939,7 +939,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           reason: "no_date" as const,
         };
         const target = {
-          type: "expense" as const,
+          type: "purchase" as const,
           id: flag.relatedDocumentId!,
         };
         const ids = await Promise.all([

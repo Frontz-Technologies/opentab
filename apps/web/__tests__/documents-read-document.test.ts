@@ -223,7 +223,7 @@ describe("exceptions and issues over document", () => {
     const byId = new Map(biz.map((x) => [x.id, x]));
     expect(rows.length).toBeGreaterThan(3);
     for (const r of rows) {
-      const x = byId.get((r.expenseId ?? r.invoiceId) as string)!;
+      const x = byId.get(r.documentId as string)!;
       expect(x.type).not.toBe("credit_note");
       if (x.type !== "invoice") expect(x.state).not.toBe("void");
       expect(x.state).not.toBe("deleted");

@@ -309,7 +309,7 @@ describe("stage and complete a mailbox file", () => {
     const expense = await seedBill(db(), orgE);
     const id = await stage(orgE, "regenerated");
     const outcome = await completeSourceRecord(orgE, id, read());
-    expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(outcome).toMatchObject({ kind: "linked", documentId: expense.id });
     expect(await expenseCount(orgE)).toBe(1);
   });
 

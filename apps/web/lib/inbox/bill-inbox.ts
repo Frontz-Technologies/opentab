@@ -142,12 +142,12 @@ export async function matchingBill(
   });
   // Without a number a match is only a suggestion; a person still sees it first.
   if (decision.kind === "new") {
-    return decision.suggestion?.expenseId ?? null;
+    return decision.suggestion?.documentId ?? null;
   }
   const targets =
     decision.kind === "link" ? [decision.target] : decision.candidates;
-  const found = targets.find((t) => t.type === "expense");
-  return found?.type === "expense" ? found.id : null;
+  const found = targets.find((t) => t.type === "purchase");
+  return found?.type === "purchase" ? found.id : null;
 }
 
 /** Books, links and attaches in one transaction; a refusal leaves the item as it was. */

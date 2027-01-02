@@ -499,7 +499,7 @@ describe("settling a stored purchase row, production paths", () => {
       }),
       { manualOnly: true },
     );
-    expect(credit).toMatchObject({ kind: "linked", expenseId: typed.id });
+    expect(credit).toMatchObject({ kind: "linked", documentId: typed.id });
   });
 
   it("P-11 a sale is unchanged: linked to its invoice, built, or a review card", async () => {
@@ -554,7 +554,7 @@ describe("settling a stored purchase row, production paths", () => {
       orgId,
       sourceRecord({ externalRef: "400000000000555" }),
     );
-    expect(out).toMatchObject({ kind: "linked", invoiceId: inv.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: inv.id });
     expect(await expensesOf(orgId)).toHaveLength(0);
   });
 

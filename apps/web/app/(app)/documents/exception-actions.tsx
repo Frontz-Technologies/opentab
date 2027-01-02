@@ -36,8 +36,8 @@ export interface ExceptionActionsProps {
   flagId: string | null;
   /** The buttons of an open flag, decided on the server (`cardButtons`). */
   buttons: CardButton[];
-  expenseId: string | null;
-  /** Of the expense a fix row is about. */
+  documentId: string | null;
+  /** Of the bill a fix row is about. */
   documentKind?: "bill" | "supplier_credit";
   inboxItemId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
@@ -278,7 +278,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   };
 
-  const { flagId, expenseId, inboxItemId, undo } = props;
+  const { flagId, documentId, inboxItemId, undo } = props;
   const buttons: RowButton[] = [];
   if (undo) {
     buttons.push({
@@ -293,11 +293,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       buttons.push(flagButton(button, flagId));
     }
   }
-  if (props.kind === "expense_missing_vat" && expenseId) {
+  if (props.kind === "expense_missing_vat" && documentId) {
     buttons.push({
       label: t("action.markNoVat"),
-      onClick: () =>
-        run(() => confirmNoVat({ documentId: expenseId }), t("result.done")),
+      onClick: () => run(() => confirmNoVat({ documentId }), t("result.done")),
     });
   }
   if (props.kind === "unprocessed_source_record" && inboxItemId) {
@@ -329,7 +328,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     if (call) run(call, t(done));
   }
 
-  const extras = hasRowExtras(props.kind, expenseId);
+  const extras = hasRowExtras(props.kind, documentId);
   const nameable = nameableRecord(props);
   if (buttons.length === 0 && !props.draftBlockedBy && !extras) return null;
 
@@ -338,7 +337,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       <div className="flex flex-wrap gap-2">
         <RowExtras
           kind={props.kind}
-          expenseId={expenseId}
+          documentId={documentId}
           documentKind={props.documentKind}
           categories={props.categories ?? []}
         />

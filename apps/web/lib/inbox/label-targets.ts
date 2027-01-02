@@ -7,7 +7,7 @@ import type { Target } from "./reconcile-types";
 
 /** What a person needs to recognise a document a decision points at. */
 export interface TargetLabel {
-  type: "expense" | "source";
+  type: "purchase" | "source";
   id: string;
   number: string | null;
   day: string | null;
@@ -29,18 +29,18 @@ export async function labelTargets(
 ): Promise<TargetLabel[]> {
   const idsOf = (type: string) =>
     targets.flatMap((t) => (t.type === type ? [t.id] : []));
-  const expenseIds = idsOf("expense");
+  const purchaseIds = idsOf("purchase");
   const sourceIds = idsOf("source");
-  if (expenseIds.length === 0 && sourceIds.length === 0) return [];
+  if (purchaseIds.length === 0 && sourceIds.length === 0) return [];
 
-  const documentRows = expenseIds.length
+  const documentRows = purchaseIds.length
     ? await db
         .select()
         .from(documents)
         .where(
           and(
             eq(documents.orgId, orgId),
-            inArray(documents.id, expenseIds),
+            inArray(documents.id, purchaseIds),
             inArray(documents.kind, [...PURCHASE_KINDS]),
           ),
         )
@@ -56,8 +56,8 @@ export async function labelTargets(
 
   const labels = new Map<string, TargetLabel>();
   for (const d of documentRows) {
-    labels.set(`expense:${d.id}`, {
-      type: "expense",
+    labels.set(`purchase:${d.id}`, {
+      type: "purchase",
       id: d.id,
       number: d.number,
       day: d.issueDate,

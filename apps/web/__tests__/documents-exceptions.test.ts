@@ -107,8 +107,7 @@ describe("listExceptions", () => {
 
   const kindsFor = async (
     match: {
-      expenseId?: string;
-      invoiceId?: string;
+      documentId?: string;
       inboxItemId?: string;
     },
     period?: { from?: string; to?: string },
@@ -116,8 +115,7 @@ describe("listExceptions", () => {
     (await listExceptions(orgId, { period }))
       .filter(
         (r) =>
-          (match.expenseId && r.expenseId === match.expenseId) ||
-          (match.invoiceId && r.invoiceId === match.invoiceId) ||
+          (match.documentId && r.documentId === match.documentId) ||
           (match.inboxItemId && r.inboxItemId === match.inboxItemId),
       )
       .map((r) => r.kind);
@@ -125,23 +123,23 @@ describe("listExceptions", () => {
   it("a complete expense is not listed", async () => {
     const expense = await completeExpense();
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_receipt appears and disappears when a receipt is added", async () => {
     const expense = await bill();
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([
+    expect(await kindsFor({ documentId: expense.id })).toEqual([
       "expense_missing_receipt",
     ]);
 
     await attach(expense.id);
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_category appears and disappears when a category is set", async () => {
     const expense = await completeExpense({ categoryId: null });
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([
+    expect(await kindsFor({ documentId: expense.id })).toEqual([
       "expense_missing_category",
     ]);
 
@@ -150,12 +148,12 @@ describe("listExceptions", () => {
       .set({ categoryId })
       .where(and(eq(documents.id, expense.id), eq(documents.orgId, orgId)));
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_vat lists a domestic zero-VAT expense and drops it once VAT is set", async () => {
     const expense = await completeExpense(noVat);
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([
+    expect(await kindsFor({ documentId: expense.id })).toEqual([
       "expense_missing_vat",
     ]);
 
@@ -164,7 +162,7 @@ describe("listExceptions", () => {
       vat: "24.00",
     });
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_vat never lists a foreign supplier", async () => {
@@ -178,7 +176,7 @@ describe("listExceptions", () => {
       counterpartyCountry: "DE",
     });
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_vat lists a domestic contact and an unknown country", async () => {
@@ -197,35 +195,35 @@ describe("listExceptions", () => {
     });
     const b = await completeExpense({ ...noVat, contactId: unknown.id });
 
-    expect(await kindsFor({ expenseId: a.id })).toEqual([
+    expect(await kindsFor({ documentId: a.id })).toEqual([
       "expense_missing_vat",
     ]);
-    expect(await kindsFor({ expenseId: b.id })).toEqual([
+    expect(await kindsFor({ documentId: b.id })).toEqual([
       "expense_missing_vat",
     ]);
   });
 
   it("mark no VAT removes the row permanently", async () => {
     const expense = await completeExpense(noVat);
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([
+    expect(await kindsFor({ documentId: expense.id })).toEqual([
       "expense_missing_vat",
     ]);
 
     await confirmNoVat(orgId, expense.id);
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("received_missing_pdf lists a mydata expense without a file, not expense_missing_receipt", async () => {
     const expense = await bill({ fromTaxOffice: true });
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([
+    expect(await kindsFor({ documentId: expense.id })).toEqual([
       "received_missing_pdf",
     ]);
 
     await attach(expense.id);
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("issued_missing_pdf lists an external invoice without a file", async () => {
@@ -244,10 +242,10 @@ describe("listExceptions", () => {
       external: true,
     });
     const [own] = await insertInvoices(dbHolder.current, values);
-    expect(await kindsFor({ invoiceId: external.id })).toEqual([
+    expect(await kindsFor({ documentId: external.id })).toEqual([
       "issued_missing_pdf",
     ]);
-    expect(await kindsFor({ invoiceId: own.id })).toEqual([]);
+    expect(await kindsFor({ documentId: own.id })).toEqual([]);
 
     const [file] = await dbHolder.current
       .insert(files)
@@ -268,7 +266,7 @@ describe("listExceptions", () => {
       provenance: "original",
     });
 
-    expect(await kindsFor({ invoiceId: external.id })).toEqual([]);
+    expect(await kindsFor({ documentId: external.id })).toEqual([]);
   });
 
   it("issued_missing_pdf skips an imported external invoice, still lists a synced one", async () => {
@@ -300,8 +298,8 @@ describe("listExceptions", () => {
       })
       .returning();
 
-    expect(await kindsFor({ invoiceId: imported.id })).toEqual([]);
-    expect(await kindsFor({ invoiceId: synced.id })).toEqual([
+    expect(await kindsFor({ documentId: imported.id })).toEqual([]);
+    expect(await kindsFor({ documentId: synced.id })).toEqual([
       "issued_missing_pdf",
     ]);
   });
@@ -334,12 +332,12 @@ describe("listExceptions", () => {
 
     expect(
       await kindsFor(
-        { expenseId: expense.id },
+        { documentId: expense.id },
         { from: "2025-01-01", to: "2025-01-31" },
       ),
     ).toEqual(["expense_missing_receipt"]);
     expect(
-      await kindsFor({ expenseId: expense.id }, { from: "2025-02-01" }),
+      await kindsFor({ documentId: expense.id }, { from: "2025-02-01" }),
     ).toEqual([]);
   });
 
@@ -349,7 +347,7 @@ describe("listExceptions", () => {
       .insert(documentFlags)
       .values({ orgId, kind: "possible_duplicate", documentId: expense.id })
       .returning();
-    expect(await kindsFor({ expenseId: expense.id })).toEqual(["open_flag"]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual(["open_flag"]);
 
     await dbHolder.current
       .update(documentFlags)
@@ -359,7 +357,7 @@ describe("listExceptions", () => {
       );
     await confirmNoVat(orgId, expense.id);
 
-    expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
+    expect(await kindsFor({ documentId: expense.id })).toEqual([]);
   });
 
   it("lists each group newest first, with the id as the tie-break", async () => {
@@ -392,6 +390,6 @@ describe("listExceptions", () => {
     const rows = await listExceptions(orderOrg);
 
     const receipts = rows.filter((r) => r.kind === "expense_missing_receipt");
-    expect(receipts.map((r) => r.expenseId)).toEqual(expected);
+    expect(receipts.map((r) => r.documentId)).toEqual(expected);
   });
 });

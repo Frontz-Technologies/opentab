@@ -243,7 +243,7 @@ describe("writeRow", () => {
         kind: "review",
         decision: {
           reason: "values_differ",
-          candidates: [{ type: "expense", id: e1.id }],
+          candidates: [{ type: "purchase", id: e1.id }],
           differences,
         },
       });
@@ -274,7 +274,7 @@ describe("writeRow", () => {
       expect(res).toMatchObject({
         kind: "review",
         decision: {
-          candidates: [{ type: "expense", id: (first as { id: string }).id }],
+          candidates: [{ type: "purchase", id: (first as { id: string }).id }],
           differences,
         },
       });

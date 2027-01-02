@@ -1,11 +1,24 @@
-/** Where the title of a card links: the expense, else the invoice, else the credit note. */
-export function cardHref(row: {
-  expenseId: string | null;
-  invoiceId: string | null;
-  creditNoteId: string | null;
-}): string | null {
-  if (row.expenseId) return `/expenses/${row.expenseId}`;
-  if (row.invoiceId) return `/invoices/${row.invoiceId}`;
-  if (row.creditNoteId) return `/credit-notes/${row.creditNoteId}`;
-  return null;
+import type { CardTarget } from "@/lib/inbox";
+
+const BASE = {
+  bill: "expenses",
+  supplier_credit: "expenses",
+  invoice: "invoices",
+  credit_note: "credit-notes",
+} as const;
+
+/** Where the title of a card links: its document's page. */
+export function cardHref({
+  documentId,
+  documentKind,
+}: CardTarget): string | null {
+  const base = BASE[documentKind as keyof typeof BASE];
+  return documentId && base ? `/${base}/${documentId}` : null;
+}
+
+/** The target when it is a bill or supplier credit: only those take a fix. */
+export function purchaseOf({ documentId, documentKind }: CardTarget) {
+  return documentKind === "bill" || documentKind === "supplier_credit"
+    ? { documentId, documentKind }
+    : null;
 }

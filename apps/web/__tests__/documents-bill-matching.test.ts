@@ -64,7 +64,7 @@ describe("purchase candidates on document", () => {
     const id = await bill(org);
     expect(await reconcile(org)).toMatchObject({
       kind: "link",
-      target: { type: "expense", id },
+      target: { type: "purchase", id },
     });
   });
 

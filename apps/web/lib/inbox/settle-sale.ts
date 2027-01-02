@@ -132,8 +132,8 @@ async function linkSaleRow(
     return raiseSaleFlag(db, orgId, row, refused);
   }
   return docType === "invoice"
-    ? { kind: "linked", inboxItemId: row.id, invoiceId: target.id }
-    : { kind: "linked", inboxItemId: row.id, creditNoteId: target.id };
+    ? { kind: "linked", inboxItemId: row.id, documentId: target.id }
+    : { kind: "linked", inboxItemId: row.id, documentId: target.id };
 }
 
 /**
@@ -183,7 +183,7 @@ export async function settleSaleIn(
     ? {
         kind: "created_credit_note",
         inboxItemId: row.id,
-        creditNoteId: documentId,
+        documentId: documentId,
       }
-    : { kind: "created_invoice", inboxItemId: row.id, invoiceId: documentId };
+    : { kind: "created_invoice", inboxItemId: row.id, documentId: documentId };
 }

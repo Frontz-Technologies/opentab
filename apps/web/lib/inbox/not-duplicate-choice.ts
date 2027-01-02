@@ -4,7 +4,7 @@ export type NotDuplicateChoice =
   | { kind: "new" }
   | {
       kind: "link";
-      target: { type: "expense"; id: string };
+      target: { type: "purchase"; id: string };
       via: "uid" | "mark";
     };
 
@@ -14,17 +14,17 @@ export type NotDuplicateChoice =
  */
 export function chooseForNotDuplicate(
   decision: Decision,
-  rejectedExpenseId: string | null,
+  rejectedDocumentId: string | null,
 ): NotDuplicateChoice {
   if (
     decision.kind === "link" &&
-    decision.target.type === "expense" &&
+    decision.target.type === "purchase" &&
     decision.via !== "number_amount" &&
-    decision.target.id !== rejectedExpenseId
+    decision.target.id !== rejectedDocumentId
   ) {
     return {
       kind: "link",
-      target: { type: "expense", id: decision.target.id },
+      target: { type: "purchase", id: decision.target.id },
       via: decision.via,
     };
   }

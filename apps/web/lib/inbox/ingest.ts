@@ -223,7 +223,7 @@ export async function ingestSourceRecord(
 /** What another record's write made of a new row before its own settle. */
 async function settledMeanwhile(
   orgId: string,
-  { id, kind }: StoredRow,
+  { id }: StoredRow,
 ): Promise<IngestOutcome> {
   const [row] = await inOrg({ orgId }, (db) =>
     db
@@ -237,8 +237,5 @@ async function settledMeanwhile(
   const documentId =
     row?.status === INBOX_ITEM_STATUS.MATCHED ? row.documentId : null;
   if (!documentId) return { kind: "duplicate", inboxItemId: id };
-  const linked = { kind: "linked", inboxItemId: id } as const;
-  if (kind === "invoice") return { ...linked, invoiceId: documentId };
-  if (kind === "credit_note") return { ...linked, creditNoteId: documentId };
-  return { ...linked, expenseId: documentId };
+  return { kind: "linked", inboxItemId: id, documentId };
 }

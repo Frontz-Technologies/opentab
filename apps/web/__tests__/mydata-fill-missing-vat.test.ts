@@ -397,7 +397,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillMissingVat,
     });
-    expect(result).toEqual({ kind: "exists", expenseId: mine.id });
+    expect(result).toEqual({ kind: "exists", documentId: mine.id });
     const { expense: after, items } = await expense(orgId);
     expect(after.taxAmount).toBe("24.00");
     expect(items.map((i) => i.taxRate)).toEqual(["24.00"]);

@@ -52,19 +52,17 @@ export interface CountryHost {
 
 /** What a stored source record became: ids only. */
 export type SourceOutcome =
-  | { kind: "created"; inboxItemId: string; expenseId: string }
-  | { kind: "created_invoice"; inboxItemId: string; invoiceId: string }
+  | { kind: "created"; inboxItemId: string; documentId: string }
+  | { kind: "created_invoice"; inboxItemId: string; documentId: string }
   | {
       kind: "created_credit_note";
       inboxItemId: string;
-      creditNoteId: string;
+      documentId: string;
     }
   | {
       kind: "linked";
       inboxItemId: string;
-      expenseId?: string;
-      invoiceId?: string;
-      creditNoteId?: string;
+      documentId?: string;
     }
   | { kind: "flagged"; inboxItemId: string; flagIds: string[] }
   | { kind: "duplicate"; inboxItemId: string }

@@ -360,7 +360,7 @@ describe("every flag kind, reason and target has a card text", () => {
     for (const view of all) {
       const { reason, diffs } = wanted.get(view.flagId!)!;
       const text = textOf(view);
-      const label = `${view.flagKind} ${reason} ${view.invoiceId ? "invoice" : view.expenseId ? "expense" : view.creditNoteId ? "credit_note" : "none"} ${diffs}`;
+      const label = `${view.flagKind} ${reason} ${view.documentKind === "bill" || view.documentKind === "supplier_credit" ? "expense" : (view.documentKind ?? "none")} ${diffs}`;
       expect(text, label).not.toBe("");
       expect(text, label).not.toMatch(/todo\.|\{\w+\}/);
       if (view.flagKind === "cancelled_in_source") {

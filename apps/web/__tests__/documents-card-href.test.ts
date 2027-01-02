@@ -3,15 +3,12 @@ import { cardHref } from "@/app/(app)/documents/card-href";
 
 describe("cardHref", () => {
   it.each([
-    [{ expenseId: null, invoiceId: null, creditNoteId: null }, null],
-    [
-      { expenseId: null, invoiceId: null, creditNoteId: "c1" },
-      "/credit-notes/c1",
-    ],
-    [{ expenseId: null, invoiceId: "i1", creditNoteId: "c1" }, "/invoices/i1"],
-    [{ expenseId: "e1", invoiceId: "i1", creditNoteId: "c1" }, "/expenses/e1"],
-    [{ expenseId: "e1", invoiceId: null, creditNoteId: null }, "/expenses/e1"],
-  ])("%j -> %s", (row, expected) => {
+    [{ documentId: null, documentKind: null }, null],
+    [{ documentId: "c1", documentKind: "credit_note" }, "/credit-notes/c1"],
+    [{ documentId: "i1", documentKind: "invoice" }, "/invoices/i1"],
+    [{ documentId: "e1", documentKind: "bill" }, "/expenses/e1"],
+    [{ documentId: "s1", documentKind: "supplier_credit" }, "/expenses/s1"],
+  ] as const)("%j -> %s", (row, expected) => {
     expect(cardHref(row)).toBe(expected);
   });
 });

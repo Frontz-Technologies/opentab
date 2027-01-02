@@ -61,7 +61,7 @@ const outcome = <const K extends readonly [string, ...string[]]>(kinds: K) =>
   z.object({
     kind: z.enum(kinds),
     /** The bill that was made or linked. */
-    expenseId: z.uuid().optional(),
+    documentId: z.uuid().optional(),
     /** Why a card was raised. */
     reason: z.string().optional(),
   });
@@ -180,7 +180,7 @@ export const createBillFromInboxRecord = defineCapability({
   ]).extend({ documentKind: z.enum(KINDS).optional() }),
   cause: ({ inboxItemId }) => inboxItemId,
   audit: (_input, out) => ({
-    entityId: out.expenseId ?? null,
+    entityId: out.documentId ?? null,
     entity: out.documentKind,
   }),
   prepare: (input, orgId) =>
@@ -199,8 +199,8 @@ export const createBillFromInboxRecord = defineCapability({
       return {
         kind:
           out.kind === "exists" ? ("linked" as const) : ("created" as const),
-        expenseId: out.expenseId,
-        documentKind: await kindOf(ctx, out.expenseId),
+        documentId: out.documentId,
+        documentKind: await kindOf(ctx, out.documentId),
       };
     } catch (e) {
       return busy(e);

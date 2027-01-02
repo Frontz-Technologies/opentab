@@ -13,7 +13,7 @@ const facts = (over: Partial<CardFacts> = {}): CardFacts => ({
   flagKind: "amount_mismatch",
   reason: "values_differ",
   direction: "purchase",
-  ownExpense: true,
+  ownBill: true,
   canUseSource: true,
   ...over,
 });
@@ -25,7 +25,7 @@ describe("cardButtons", () => {
   });
 
   it("amount_mismatch without an expense: mark as done", () => {
-    expect(cardButtons(facts({ ownExpense: false }))).toEqual(["mark_done"]);
+    expect(cardButtons(facts({ ownBill: false }))).toEqual(["mark_done"]);
   });
 
   it("possible_duplicate with an expense", () => {
@@ -35,12 +35,12 @@ describe("cardButtons", () => {
   });
 
   it("several never links", () => {
-    for (const ownExpense of [true, false]) {
+    for (const ownBill of [true, false]) {
       const buttons = cardButtons(
         facts({
           flagKind: "possible_duplicate",
           reason: "several",
-          ownExpense,
+          ownBill,
         }),
       );
       expect(buttons).toEqual(["not_duplicate", "mark_done"]);
@@ -53,7 +53,7 @@ describe("cardButtons", () => {
         facts({
           flagKind: "possible_duplicate",
           reason: "no_date",
-          ownExpense: false,
+          ownBill: false,
         }),
       ),
     ).toEqual(["mark_done"]);
@@ -66,9 +66,9 @@ describe("cardButtons", () => {
       "number_conflict",
       "source_review",
     ]) {
-      for (const ownExpense of [true, false]) {
+      for (const ownBill of [true, false]) {
         expect(
-          cardButtons(facts({ flagKind, direction: "sale", ownExpense })),
+          cardButtons(facts({ flagKind, direction: "sale", ownBill })),
         ).toEqual(["mark_done"]);
       }
     }
@@ -128,7 +128,7 @@ describe("one action per button", () => {
         facts({
           flagKind: "possible_duplicate",
           reason: "values_differ",
-          ownExpense: false,
+          ownBill: false,
         }),
       ),
     ).toEqual(["mark_done"]);
@@ -140,7 +140,7 @@ describe("one action per button", () => {
         facts({
           flagKind: "possible_duplicate",
           reason: "values_differ",
-          ownExpense: true,
+          ownBill: true,
         }),
       ),
     ).toEqual(["not_duplicate", "is_duplicate"]);
@@ -156,13 +156,13 @@ describe("one action per button", () => {
     ]) {
       for (const reason of ["several", "values_differ", "no_date"]) {
         for (const direction of ["purchase", "sale"] as const) {
-          for (const expenseId of [null, "e1"]) {
+          for (const documentId of [null, "e1"]) {
             for (const target of [null, "e1", "e2"]) {
               const card = cardFactsOf(
-                { kind, reason, expenseId },
+                { kind, reason, documentId },
                 {
                   direction,
-                  target: { expenseId: target },
+                  target: { documentId: target },
                   canUseSource: true,
                 },
               );
@@ -178,15 +178,15 @@ describe("one action per button", () => {
   });
 
   it("cardFactsOf: the row's match is not the flag's own expense", () => {
-    const own = (expenseId: string | null, target: string | null) =>
+    const own = (documentId: string | null, target: string | null) =>
       cardFactsOf(
-        { kind: "possible_duplicate", reason: "no_date", expenseId },
+        { kind: "possible_duplicate", reason: "no_date", documentId },
         {
           direction: "purchase",
-          target: { expenseId: target },
+          target: { documentId: target },
           canUseSource: false,
         },
-      ).ownExpense;
+      ).ownBill;
     expect(own("e1", "e1")).toBe(true);
     expect(own(null, "e1")).toBe(false);
     expect(own("e1", null)).toBe(false);
@@ -214,7 +214,7 @@ describe("one action per button", () => {
     const card = facts({
       flagKind: "possible_duplicate",
       reason: "no_date",
-      ownExpense: true,
+      ownBill: true,
     });
     expect(allowsAction(card, "duplicate")).toBe(true);
     expect(allowsAction(card, "dismiss")).toBe(false);

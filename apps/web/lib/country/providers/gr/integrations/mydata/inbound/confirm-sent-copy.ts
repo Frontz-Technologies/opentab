@@ -470,7 +470,7 @@ export async function confirmAfter(
   if (
     sent.kind === "confirmed" &&
     booked?.kind === "linked" &&
-    (booked.invoiceId ?? booked.creditNoteId) === sent.documentId
+    booked.documentId === sent.documentId
   ) {
     return;
   }

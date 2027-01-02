@@ -77,7 +77,7 @@ describe("a purchase whose tax ID cannot be read", () => {
       booked: [],
       pool: [
         {
-          target: { type: "expense", id: "e1" },
+          target: { type: "purchase", id: "e1" },
           identity: purchase(stored),
         },
       ],

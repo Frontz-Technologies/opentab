@@ -123,7 +123,7 @@ describe(NAME, () => {
     const input = await stored();
     const first = await execute(NAME, input, await job());
     expect(first).toMatchObject({ ok: true, data: { kind: "created" } });
-    const data = first.ok ? (first.data as { expenseId: string }) : null;
+    const data = first.ok ? (first.data as { documentId: string }) : null;
 
     const again = await execute(NAME, input, await job());
     expect(again).toMatchObject({ ok: true, data: { kind: "unchanged" } });
@@ -132,7 +132,7 @@ describe(NAME, () => {
       {
         capability: NAME,
         entity: "bill",
-        entityId: data!.expenseId,
+        entityId: data!.documentId,
         causeInboxItemId: input.inboxItemId,
         causeJob: QUEUE.PROCESS_SOURCE_RECORD,
         outcome: "ok",

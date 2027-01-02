@@ -96,7 +96,7 @@ describe("a record that states the VAT", () => {
 
   const missingVat = async (expenseId: string) =>
     (await listExceptions(orgId)).some(
-      (r) => r.kind === "expense_missing_vat" && r.expenseId === expenseId,
+      (r) => r.kind === "expense_missing_vat" && r.documentId === expenseId,
     );
 
   it("stating VAT 0 keeps the expense off the missing-VAT list and cannot be confirmed", async () => {

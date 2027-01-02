@@ -99,7 +99,7 @@ describe("check_bill_match", () => {
           items: [
             {
               id: made.data.id,
-              type: "expense",
+              type: "purchase",
               number: "M-1",
               day: "2026-07-14",
               amount: "100.00",
@@ -136,7 +136,7 @@ describe("check_bill_match", () => {
         ctxFor(db),
       );
       if (!out.ok) throw new Error(out.error.message);
-      return { type: "expense" as const, id: (out.data as { id: string }).id };
+      return { type: "purchase" as const, id: (out.data as { id: string }).id };
     };
     const differs = { field: "number", ours: "TPY12", theirs: "TPY13" };
     /** What the check answers for a decision of the matching rules. */

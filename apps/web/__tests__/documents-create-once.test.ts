@@ -94,12 +94,12 @@ describe("create expense from a document: one expense per invoice", () => {
     expect(a.kind).toBe("created");
     expect(b).toEqual({
       kind: "exists",
-      expenseId: a.kind === "created" ? a.expenseId : "",
+      documentId: a.kind === "created" ? a.documentId : "",
     });
     expect(await billsOf(org)).toHaveLength(1);
     const row = await rowOf(second.id);
     expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
-    expect(row.documentId).toBe(a.kind === "created" ? a.expenseId : "");
+    expect(row.documentId).toBe(a.kind === "created" ? a.documentId : "");
     expect(row.linkMethod).toBe("vat_number_amount");
   });
 
@@ -110,7 +110,7 @@ describe("create expense from a document: one expense per invoice", () => {
 
     const result = await createBillFromRecord(org, doc.id);
 
-    expect(result).toEqual({ kind: "exists", expenseId: typed.id });
+    expect(result).toEqual({ kind: "exists", documentId: typed.id });
     expect(await billsOf(org)).toHaveLength(1);
   });
 
@@ -127,8 +127,8 @@ describe("create expense from a document: one expense per invoice", () => {
     // One makes the bill, the other finds it.
     expect([a.kind, b.kind].sort()).toEqual(["created", "exists"]);
     expect(await billsOf(org)).toHaveLength(1);
-    if ("expenseId" in a && "expenseId" in b) {
-      expect(a.expenseId).toBe(b.expenseId);
+    if ("documentId" in a && "documentId" in b) {
+      expect(a.documentId).toBe(b.documentId);
     }
   });
 
@@ -141,7 +141,7 @@ describe("create expense from a document: one expense per invoice", () => {
 
     expect(result.kind).toBe("created");
     if (result.kind === "created") {
-      expect(result.expenseId).not.toBe(theirs.id);
+      expect(result.documentId).not.toBe(theirs.id);
     }
     expect(await billsOf(org)).toHaveLength(1);
     expect(await billsOf(otherOrgId)).toHaveLength(1);

@@ -109,7 +109,7 @@ describe("the same bill from the tax office and by mail", () => {
     expect(rows).toHaveLength(1);
     expect(outcome).toMatchObject({
       kind: "linked",
-      expenseId: rows[0].id,
+      documentId: rows[0].id,
     });
     expect(attachments).toHaveLength(1);
     expect(attachments[0].sha256).toBe(sha);
@@ -129,7 +129,7 @@ describe("the same bill from the tax office and by mail", () => {
     const { rows, attachments } = await state(orgId);
 
     expect(rows).toHaveLength(1);
-    expect(tax).toMatchObject({ kind: "linked", expenseId: rows[0].id });
+    expect(tax).toMatchObject({ kind: "linked", documentId: rows[0].id });
     expect(attachments).toHaveLength(1);
     expect(attachments[0].sha256).toBe(sha);
   });

@@ -128,7 +128,7 @@ describe("settlePurchase", () => {
       ),
     });
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
-    return out.expenseId;
+    return out.documentId;
   }
 
   /** A negative expense of a supplier credit note, number CN-1. */
@@ -180,7 +180,7 @@ describe("settlePurchase", () => {
     const prepare = preparing(org);
     expect(await settle(org, r2, { prepare })).toMatchObject({
       kind: "linked",
-      expenseId: e1,
+      documentId: e1,
     });
     expect((await reread(r2.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
@@ -241,7 +241,7 @@ describe("settlePurchase", () => {
     });
     expect(await settle(org, r3)).toMatchObject({
       kind: "linked",
-      expenseId: e2.id,
+      documentId: e2.id,
     });
     expect((await reread(r3.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     const r4 = await storedRow(db(), org, {
@@ -388,7 +388,7 @@ describe("settlePurchase", () => {
     const prepare = preparing(org, "-50.00", "0.00");
     expect(await settle(org, c, { prepare })).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
     expect((await reread(c.id)).linkMethod).toBe(
       INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
@@ -471,7 +471,7 @@ describe("settlePurchase", () => {
     });
     expect(await settleRow(org, m, {})).toMatchObject({
       kind: "linked",
-      expenseId: e,
+      documentId: e,
     });
     expect((await reread(m.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect((await counts(org)).expenses).toBe(1);
@@ -493,7 +493,7 @@ describe("settlePurchase", () => {
     const b = await storedRow(db(), other, { sourceUid: uid() });
     expect(await settle(other, b, { manualOnly: true })).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
 
     const third = await newOrg();
@@ -524,7 +524,7 @@ describe("settlePurchase", () => {
     const c = await storedRow(db(), o3, { sourceUid: uid() });
     expect(await settle(o3, c, ignore)).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
 
     const o4 = await newOrg();
@@ -649,7 +649,7 @@ describe("settlePurchase", () => {
     });
     expect(await settle(other, r2)).toMatchObject({
       kind: "linked",
-      expenseId: e.id,
+      documentId: e.id,
     });
   });
 
@@ -666,7 +666,7 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
-    expect(flag.documentId).toBe((out as { expenseId: string }).expenseId);
+    expect(flag.documentId).toBe((out as { documentId: string }).documentId);
 
     const o2 = await newOrg();
     const r2 = await storedRow(db(), o2, { sourceUid: uid() });
@@ -715,7 +715,7 @@ describe("settlePurchase", () => {
 
     it("S-20 equal values link to the first expense", async () => {
       const { org, e1, first, second, out } = await backstop(false, "124.00");
-      expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
+      expect(out).toMatchObject({ kind: "linked", documentId: e1 });
       expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
@@ -740,7 +740,7 @@ describe("settlePurchase", () => {
 
     it("S-20c a credit note with equal values links: the plan's sign is the basis", async () => {
       const { org, e1, first, second, out } = await backstop(true, "50.00");
-      expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
+      expect(out).toMatchObject({ kind: "linked", documentId: e1 });
       expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);

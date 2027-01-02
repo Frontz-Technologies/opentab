@@ -11,12 +11,12 @@ describe("chooseForNotDuplicate", () => {
   it("C-2: link via uid to a non-rejected expense is kept", () => {
     const decision: Decision = {
       kind: "link",
-      target: { type: "expense", id: "E2" },
+      target: { type: "purchase", id: "E2" },
       via: "uid",
     };
     expect(chooseForNotDuplicate(decision, "E1")).toEqual({
       kind: "link",
-      target: { type: "expense", id: "E2" },
+      target: { type: "purchase", id: "E2" },
       via: "uid",
     });
   });
@@ -24,12 +24,12 @@ describe("chooseForNotDuplicate", () => {
   it("C-3: link via mark to a non-rejected expense is kept", () => {
     const decision: Decision = {
       kind: "link",
-      target: { type: "expense", id: "E2" },
+      target: { type: "purchase", id: "E2" },
       via: "mark",
     };
     expect(chooseForNotDuplicate(decision, "E1")).toEqual({
       kind: "link",
-      target: { type: "expense", id: "E2" },
+      target: { type: "purchase", id: "E2" },
       via: "mark",
     });
   });
@@ -37,7 +37,7 @@ describe("chooseForNotDuplicate", () => {
   it("C-4: link via uid to the rejected expense becomes new", () => {
     const decision: Decision = {
       kind: "link",
-      target: { type: "expense", id: "E1" },
+      target: { type: "purchase", id: "E1" },
       via: "uid",
     };
     expect(chooseForNotDuplicate(decision, "E1")).toEqual({ kind: "new" });
@@ -46,7 +46,7 @@ describe("chooseForNotDuplicate", () => {
   it("C-5: link via number_amount becomes new", () => {
     const decision: Decision = {
       kind: "link",
-      target: { type: "expense", id: "E2" },
+      target: { type: "purchase", id: "E2" },
       via: "number_amount",
     };
     expect(chooseForNotDuplicate(decision, "E1")).toEqual({ kind: "new" });
@@ -66,8 +66,8 @@ describe("chooseForNotDuplicate", () => {
       kind: "review",
       reason: "several",
       candidates: [
-        { type: "expense", id: "E2" },
-        { type: "expense", id: "E3" },
+        { type: "purchase", id: "E2" },
+        { type: "purchase", id: "E3" },
       ],
       differences: [],
     };
@@ -78,7 +78,7 @@ describe("chooseForNotDuplicate", () => {
     const decision: Decision = {
       kind: "review",
       reason: "source_differs",
-      candidates: [{ type: "expense", id: "E2" }],
+      candidates: [{ type: "purchase", id: "E2" }],
       differences: [],
     };
     expect(chooseForNotDuplicate(decision, "E1")).toEqual({ kind: "new" });
@@ -87,12 +87,12 @@ describe("chooseForNotDuplicate", () => {
   it("C-9: with no rejected expense a uid link is kept", () => {
     const decision: Decision = {
       kind: "link",
-      target: { type: "expense", id: "E1" },
+      target: { type: "purchase", id: "E1" },
       via: "uid",
     };
     expect(chooseForNotDuplicate(decision, null)).toEqual({
       kind: "link",
-      target: { type: "expense", id: "E1" },
+      target: { type: "purchase", id: "E1" },
       via: "uid",
     });
   });

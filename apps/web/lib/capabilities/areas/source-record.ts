@@ -91,26 +91,29 @@ const item = { inboxItemId: id };
 const document = { documentKind: z.enum(KINDS).optional() };
 
 const booked = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("created"), ...item, ...document, expenseId: id }),
+  z.object({
+    kind: z.literal("created"),
+    ...item,
+    ...document,
+    documentId: id,
+  }),
   z.object({
     kind: z.literal("created_invoice"),
     ...item,
     ...document,
-    invoiceId: id,
+    documentId: id,
   }),
   z.object({
     kind: z.literal("created_credit_note"),
     ...item,
     ...document,
-    creditNoteId: id,
+    documentId: id,
   }),
   z.object({
     kind: z.literal("linked"),
     ...item,
     ...document,
-    expenseId: id.optional(),
-    invoiceId: id.optional(),
-    creditNoteId: id.optional(),
+    documentId: id.optional(),
   }),
   z.object({ kind: z.literal("flagged"), ...item, flagIds: z.array(id) }),
   z.object({ kind: z.enum(["duplicate", "ignored", "unmatched"]), ...item }),

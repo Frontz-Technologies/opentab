@@ -42,7 +42,7 @@ const view = (over: Partial<ExceptionView> = {}) =>
       vatDiffers: false,
       reason: "suggested",
     },
-    target: { expenseId: "d1", invoiceId: null, creditNoteId: null },
+    target: { documentId: "d1", invoiceId: null, creditNoteId: null },
     reason: "amounts",
     related: {
       number: "EXP-0007",
@@ -96,7 +96,7 @@ describe("suggested_match card", () => {
       flagKind: "suggested_match",
       reason: "suggested",
       direction: "purchase",
-      ownExpense: true,
+      ownBill: true,
       canUseSource: false,
     } as const;
     expect(cardButtons(card)).toEqual(["same_document", "different"]);

@@ -520,7 +520,7 @@ describe("a copy of a merged bill", () => {
       { afterLink: fill },
     );
 
-    expect(out).toMatchObject({ kind: "linked", expenseId: older.id });
+    expect(out).toMatchObject({ kind: "linked", documentId: older.id });
     expect(await billsOf(org)).toHaveLength(2);
     expect((await rowsOf(org)).every((r) => r.documentId === older.id)).toBe(
       true,

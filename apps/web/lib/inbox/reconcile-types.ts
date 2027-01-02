@@ -58,9 +58,9 @@ export interface Difference {
   theirs: string | null;
 }
 
-/** An `expense` is a bill or supplier credit; every id but a source's is a document id. */
+/** A `purchase` is a bill or supplier credit; every id but a source's is a document id. */
 export type Target = {
-  type: "expense" | "invoice" | "credit_note" | "source";
+  type: "purchase" | "invoice" | "credit_note" | "source";
   id: string;
 };
 
@@ -97,7 +97,7 @@ export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;
 export type FlagReason = ReviewReason | (typeof WRITE_REASONS)[number];
 
 export type Decision =
-  | { kind: "new"; suggestion?: { expenseId: string } }
+  | { kind: "new"; suggestion?: { documentId: string } }
   | {
       kind: "link";
       target: Target;
@@ -122,5 +122,5 @@ export interface Candidate {
 export type WriteFailure = {
   failed: "lost" | "amount_differs";
   /** The expense a replayed key found, when the failure is about it. */
-  expenseId?: string;
+  documentId?: string;
 };

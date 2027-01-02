@@ -82,7 +82,9 @@ function MatchPanel({
       busy={saving.busy}
       error={upload || !receipt.match ? saving.addError : null}
       onOpen={(item) =>
-        router.push(item.type === "expense" ? `/expenses/${item.id}` : "/inbox")
+        router.push(
+          item.type === "purchase" ? `/expenses/${item.id}` : "/inbox",
+        )
       }
       onAddFile={saving.addFile}
       onSeparate={
