@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import type { CapabilityOutput } from "@/lib/capabilities";
-import type { Difference } from "@/lib/inbox/reconcile-types";
+import type { Difference } from "@/lib/inbox";
 import { differenceLine } from "../../documents/difference-line";
 import { formatAmount } from "../../documents/format-amount";
 import { formatDay } from "../../documents/format-day";

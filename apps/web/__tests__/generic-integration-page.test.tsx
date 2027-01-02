@@ -35,7 +35,8 @@ vi.mock("@/lib/tenancy", () => ({
   inOrg: (_scope: unknown, fn: (db: object) => unknown) =>
     fn({ select: () => ({ from: () => ({ where: async () => [] }) }) }),
 }));
-vi.mock("@/lib/country", () => ({
+vi.mock("@/lib/country", async () => ({
+  ...(await vi.importActual("@/lib/country/schema-introspect")),
   getCountryProvider: () => ({
     code: "GR",
     integrations: [withPage, plain],
