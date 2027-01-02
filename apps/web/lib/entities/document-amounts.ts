@@ -54,8 +54,8 @@ const draftFigures: SavedFigures = (lines, usesInclusiveTax) =>
   quoteFigures(lines, usesInclusiveTax, "");
 
 /**
- * Which stored amounts would not fit, by the calculation the save uses; null if
- * all fit.
+ * Which stored amounts would not fit, by the calculation the save uses. Lines
+ * the schema refuses are skipped: their own check names them.
  */
 export function amountOverflowOf(
   items: unknown[],
@@ -110,10 +110,6 @@ export interface LineFormErrors {
   total: boolean;
 }
 
-/**
- * What a form refuses before it saves, per line and total; null when the save
- * would pass.
- */
 export function lineFormErrors(
   { items, usesInclusiveTax }: { items: unknown[]; usesInclusiveTax: boolean },
   schema?: z.ZodType,

@@ -45,8 +45,8 @@ const matchSchema = z.object({
       ourField: z.string(),
       theirHeader: z.string(),
       confidence: z.number().min(0).max(1),
-      // Strict output needs every field, so "no reason" is null. No length
-      // limit on purpose.
+      // Strict structured output needs every field listed, so "no reason" is
+      // null. No length limit: one long reason would fail the whole answer.
       reason: z.string().nullable(),
     }),
   ),

@@ -107,7 +107,7 @@ export const docLineVat: SQL = sql`CROSS JOIN LATERAL (
 
 /**
  * Revenue rule: an issued document counts; a void invoice counts only when
- * issued credits cover it; a credit counts by its share (zero when every
+ * issued credits cover it; a credit counts by its share (`creditShare`).
  */
 export const revenueCounts = (org: string): SQL => sql`(
   (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND ${signSql(org)} <> 0)

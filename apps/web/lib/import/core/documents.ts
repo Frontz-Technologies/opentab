@@ -28,8 +28,8 @@ export function documentNumbers(
 }
 
 /**
- * One bad or unticked row skips its whole numbered document. Call after each
- * blocking step.
+ * A numbered document is all or nothing: an unticked row skips all its rows, a
+ * blocked row blocks them. Call again after each step that can block a row.
  */
 export function blockIncompleteGroups(
   rows: Row[],

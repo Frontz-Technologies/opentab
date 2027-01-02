@@ -86,8 +86,9 @@ async function gate(
 }
 
 /**
- * Safe to rerun: stops at any row no longer waiting. Failed reading throws so
- * the queue retries; the last attempt marks failed. Logs codes only, never
+ * Safe to rerun: stops at any row no longer waiting. A failed read throws so
+ * the queue retries; AI off, no key or a busy turn is no failure. Logs codes
+ * only, never file names or content.
  */
 export async function processSourceRecord(
   rawPayload: unknown,

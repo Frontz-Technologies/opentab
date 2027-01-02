@@ -17,8 +17,9 @@ export interface PriceBasisInput {
   vatAmount: string | null;
 }
 
-// Bigint W units per cent (W = 2 x 10^8) keep every tolerance whole: nothing is
-// rounded and nothing is a float.
+// Tolerances in W units per cent: W = 2 x 10^8 keeps 0.5 x quantity (4
+// decimals) x rate (2 decimals, in %) whole, so nothing is rounded and nothing
+// is a float.
 const W = BigInt(200_000_000);
 const QUANTITY_UNIT = BigInt(10_000);
 const ZERO = BigInt(0);

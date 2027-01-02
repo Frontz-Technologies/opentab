@@ -119,7 +119,7 @@ type SchemaMode = "strict" | "tolerant";
 
 /**
  * "strict" is what the model is asked for; "tolerant" checks a text-fallback
- * answer.
+ * answer. No `.transform()`: Zod's toJSONSchema() cannot represent it.
  */
 function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
   const strict = mode === "strict";
@@ -181,10 +181,6 @@ function asRecord(v: unknown): Record<string, unknown> {
     : {};
 }
 
-/**
- * Turns a model answer into string-or-null fields; an unknown category code is
- * null.
- */
 export function normalizeExtractedData(
   input: unknown,
   categoryCodes?: readonly string[],

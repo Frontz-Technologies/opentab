@@ -56,10 +56,6 @@ export async function linkCredit(
   });
 }
 
-/**
- * Links an external issued credit note that has no link yet, once its row names
- * an invoice; else changes nothing.
- */
 export async function linkMissing(
   tx: Db,
   input: {

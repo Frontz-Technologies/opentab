@@ -25,7 +25,8 @@ export async function getRevenue(
 }
 
 // A client with only a credit note in the period still appears (negative
-// total), so the rows always add up to getRevenue's total. The limit is
+// total), so all rows add up to getRevenue's total. The limit is applied after
+// the sort.
 export async function getRevenueByClient(
   orgId: string,
   start: Date,

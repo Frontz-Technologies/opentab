@@ -25,10 +25,6 @@ function filled(value: unknown): value is string {
   return cellText(value) !== "";
 }
 
-/**
- * Rows with the same number (trimmed, any case) are one document; a row without
- * a number is its own.
- */
 export function groupSaleRows(
   rows: { rowNumber: number; data: Record<string, unknown> }[],
   numberField: "invoiceNumber" | "creditNoteNumber",
@@ -64,10 +60,6 @@ export function groupSaleRows(
   return groups;
 }
 
-/**
- * The first header field whose non-empty cells differ within a group; `total`
- * compares as a number.
- */
 export function headerConflict(group: SaleGroup): string | null {
   for (const field of CONFLICT_FIELDS) {
     const values = group.lines.map((line) => line[field]).filter(filled);

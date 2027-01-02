@@ -22,8 +22,9 @@ export type ClaimedOutboxRow = {
 };
 
 /**
- * Each one is a named function that returns routing keys or runs one
- * maintenance statement; no tenant row leaves this module. Only `lib/jobs`
+ * Runs as the system role, across organisations: each function returns routing
+ * keys or runs one maintenance statement. No tenant row leaves this module;
+ * ESLint limits who may import it.
  */
 export const system = {
   /**

@@ -41,10 +41,6 @@ const booked = (db: Db, orgId: string, only?: string) =>
     .orderBy(desc(documents.issueDate), desc(documents.id))
     .limit(NEWEST);
 
-/**
- * Booked bills a credit can lower, paid ones too; `billId` is listed however
- * old.
- */
 export async function creditTargets(db: Db, orgId: string, billId?: string) {
   const rows = await booked(db, orgId);
   if (billId && !rows.some((r) => r.id === billId)) {

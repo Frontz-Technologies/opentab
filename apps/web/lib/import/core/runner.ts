@@ -26,8 +26,9 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
-  // Runs in the same transaction as the insert, for the rows that landed.
-  // Other-table rows are matched to their values by idempotency key.
+  // Runs in the transaction of the insert, to write rows of other tables that
+  // belong to the rows that landed (matched to their values by idempotency
+  // key).
   afterInsert?(
     exec: Db,
     landed: { id: string; key: string | null }[],

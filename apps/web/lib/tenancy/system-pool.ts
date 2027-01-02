@@ -3,8 +3,9 @@ import { createDb, type Db } from "@opentab/db";
 let pool: Db | undefined;
 
 /**
- * Until the app runs as its own role it falls back to DATABASE_URL; enforcement
- * PR E1 removes that fallback.
+ * The login of `opentab_system`, which bypasses row-level security. Until the
+ * app runs as its own role it falls back to DATABASE_URL; enforcement PR E1
+ * removes that fallback.
  */
 export function systemDatabaseUrl(): string | undefined {
   return process.env.SYSTEM_DATABASE_URL || process.env.DATABASE_URL;

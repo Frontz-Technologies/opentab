@@ -35,7 +35,6 @@ const DATE_FIELD: Partial<Record<string, string>> = {
   expenses: "expenseDate",
 };
 
-/** The next documents after `afterRow`; a numbered document is never split. */
 function cutBatch(
   rows: Row[],
   numbers: Map<number, string | undefined>,
@@ -83,8 +82,8 @@ export interface ImportBatch {
 }
 
 /**
- * Reads the whole file, so grouping and keys do not depend on the batch. No
- * transaction.
+ * Reads the whole file, so grouping and import keys never depend on the batch.
+ * Never call it inside a transaction: the rate service is called here.
  */
 export async function planBatch(
   request: ImportRequest,
