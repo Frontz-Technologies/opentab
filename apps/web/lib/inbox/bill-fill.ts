@@ -22,8 +22,8 @@ import type { PreparedVatFill } from "./missing-vat";
 import { amountsEditedByPerson } from "./person-edit";
 
 /**
- * Booked as recorded at no VAT, amounts never edited, no "no VAT" confirmed. A
- * row of the `withheld` amount was stated already and stays.
+ * Booked as recorded at no VAT, which nobody confirmed, and amounts never
+ * edited by a person. Withheld tax already stated must equal `withheld`.
  */
 export async function canFillBillVat(
   db: Pick<Db, "select">,
