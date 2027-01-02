@@ -23,16 +23,15 @@ export function ContactPreview({
   request: ContactPreviewRequest;
 }) {
   const t = useTranslations("import");
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [answer, setAnswer] = useState<{ to: string } & Preview>();
   const asked = JSON.stringify(request);
 
   useEffect(() => {
     let stale = false;
-    setPreview(null);
     // A failed preview shows nothing: the import reports its own errors.
     previewContacts(JSON.parse(asked))
       .then((result) => {
-        if (!stale && result.ok) setPreview(result.data);
+        if (!stale && result.ok) setAnswer({ to: asked, ...result.data });
       })
       .catch(() => {});
     return () => {
@@ -40,6 +39,8 @@ export function ContactPreview({
     };
   }, [asked]);
 
+  // An answer to an earlier mapping or choice is never shown.
+  const preview = answer?.to === asked ? answer : null;
   if (!preview?.total) return null;
   const more = preview.total - preview.lines.length;
   return (
