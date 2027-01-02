@@ -14,9 +14,8 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * Consent screen for an outside app (MCP client); 404 unless FEATURE_MCP on.
- * Reached only via the authorize redirect, which signs the request; a tampered
- * address fails server-side.
+ * 404 unless FEATURE_MCP is on. Reached only by the signed authorize redirect;
+ * a tampered address fails on the server.
  */
 export default async function ConsentPage({
   searchParams,

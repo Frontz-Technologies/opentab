@@ -48,12 +48,8 @@ const TABLE_LINE = /^ {0,3}\|/;
 const SEPARATOR = /^\|?[\s:|-]+\|?$/;
 
 /**
- * Evidence rows of a description: one entry per table row, from every table
- * whose first header cell is "AC". A first cell may name several criteria
- * ("4, 6", "AC-4 & AC-6", "6 (#509)"). A row counts only when its Check cell
- * is not empty, so the untouched template row does not.
- * Returns { tables, covered: Set<number>, lines: Set<number> } where `lines`
- * are the indexes (into stripHidden's result) that belong to such tables.
+ * A first cell may name several criteria. A row counts only with a non-empty
+ * Check cell, so the untouched template does not.
  */
 export function parseEvidenceRows(body) {
   const lines = stripHidden(body ?? "");
@@ -106,12 +102,8 @@ function relativeImages(source) {
   return imageUrls(text).filter((url) => !/^https?:\/\//i.test(url));
 }
 
-// "Evidence: none (docs only)" is the one way to skip the table. Returns "ok"
-// when a line gives a reason, "no reason" when a line has none or empty
-// brackets or only the template word "reason", null otherwise. A line such as
-// "Evidence: none of the screens changed" is prose. Indented code is not a line
-// of the description. A list marker, backticks or bold around the line are
-// ignored, so the template line can be copied as it is.
+// The one way to skip the table, and only with a real reason. List markers,
+// bold and backticks are ignored, so the template line can be copied.
 function findOptOut(lines) {
   let result = null;
   for (const line of lines) {
@@ -201,11 +193,7 @@ function pictureLinks(source) {
   return [...urls, ...uploads];
 }
 
-/**
- * Problems when a picture of an earlier version of the description is now
- * neither in the description nor in a comment. `earlier` and `comments` are
- * lists of texts. A line "Pictures replaced: <why>" in the description passes.
- */
+/** A "Pictures replaced: <why>" line in the description passes. */
 export function checkLostPictures({ body, earlier, comments }) {
   const reasons = stripHidden(body ?? "").flatMap(
     (line) => REPLACED_LINE.exec(line)?.[1].trim() ?? [],

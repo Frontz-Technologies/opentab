@@ -22,10 +22,8 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-// Geist and Space Grotesk lack Greek, and JetBrains Mono loads its Greek file
-// only on use. next/font's Arial fallback face has no unicode-range, so Greek
-// would draw in Arial. adjustFontFallback: false drops it; globals.css puts
-// Inter next. Latin text may shift on font swap.
+// next/font's Arial fallback has no unicode-range, so Greek would draw in
+// Arial; `adjustFontFallback: false` lets globals.css use Inter.
 const geist = Geist({
   subsets: ["latin"],
   variable: "--font-geist",
@@ -92,9 +90,8 @@ export default async function RootLayout({
   } catch {
     // unauthenticated or DB unavailable — cookie fallback stands
   }
-  // For `system`, omit the class server-side; the inline script sets it.
-  // Stamping it would fight the client's optimistic flip after Server Actions.
-  // `dark`/`light` are stamped authoritatively.
+  // For `system` the inline script sets the class; stamping it here would fight
+  // the client's optimistic flip.
   const isDark = pref !== "system" && resolveTheme(pref, false) === "dark";
 
   return (

@@ -1,9 +1,7 @@
 "use client";
 
-// Root-level error boundary: renders when the root layout crashes, or for
-// routes with no closer error.tsx. The (app) boundary reports to Sentry first;
-// don't double-instrument here. Copy is hardcoded English: next-intl is
-// unreliable in this state.
+// The (app) boundary reports to Sentry already. Copy is English, as next-intl
+// is unreliable in this state.
 
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";

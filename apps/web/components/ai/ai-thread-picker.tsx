@@ -69,9 +69,8 @@ export function AiThreadPicker({
         <DropdownMenuContent
           align="end"
           className="max-h-80 w-64"
-          // After a pick, typing continues in the message input. Without this
-          // the menu gives the focus back to the history button, which can
-          // take it from the input once the thread has loaded.
+          // Else the menu returns focus to the history button, which can take
+          // it from the input once the thread loads.
           finalFocus={() =>
             picked.current ? document.getElementById(AI_CHAT_INPUT_ID) : true
           }

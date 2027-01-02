@@ -121,9 +121,8 @@ export function toValues(
 }
 
 /**
- * A rate filled in after the choice is ignored, but only with prices that
- * include VAT: there it does not change the total. Before VAT the total is
- * known only with the rate.
+ * With VAT-inclusive prices a late rate does not change the total, so it is
+ * ignored. Before VAT it does.
  */
 export function isChosenForm(chosen: BillFields, now: BillFields): boolean {
   const blanked =

@@ -73,9 +73,8 @@ function isExempt(file) {
 }
 
 /**
- * Code takes a tenant `db` (lib/tenancy); only the FIXED files import the
- * shared connection. Imports are resolved to a real path, so `../../lib/db` is
- * caught and a local `./db` is not.
+ * Code takes a tenant `db`. Imports are resolved to real paths, so
+ * `../../lib/db` is caught and a local `./db` is not.
  */
 const rule = {
   meta: {

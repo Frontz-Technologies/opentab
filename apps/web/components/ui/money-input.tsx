@@ -32,15 +32,13 @@ type MoneyInputProps = {
   "aria-invalid"?: boolean;
 } & Omit<
   ComponentPropsWithoutRef<"input">,
-  // react-number-format's NumericFormat narrows defaultValue to
-  // string | number | null; <input>'s defaultValue allows readonly string[]
-  // (the multi-select shape). Drop it from the spread so the union is safe.
+  // NumericFormat rejects the readonly string[] that <input> allows as
+  // defaultValue.
   "value" | "onChange" | "type" | "step" | "defaultValue"
 >;
 
-// What a typed or pasted text means as a plain decimal string ("1234.5").
-// The text is read as a whole with readMoneyText, so typing it key by key and
-// pasting it give the same amount. Extra decimals are cut, never rounded.
+// Read whole with `readMoneyText`, so typing and pasting give the same amount.
+// Extra decimals are cut, never rounded.
 function readDraft(
   text: string,
   format: NumberFormat,
@@ -99,9 +97,7 @@ export function MoneyInput({
   const fmt = useNumberFormat();
   const sep = SEPARATORS[fmt];
   const [focused, setFocused] = useState(false);
-  // What the user typed, as typed. It is shown as is until the field loses
-  // focus, so typing and pasting the same text give the same amount. Decimals
-  // past the limit are cut from it as they are typed.
+  // Shown as typed until blur, so typing and pasting the same text agree.
   const [draft, setDraft] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
@@ -151,9 +147,8 @@ export function MoneyInput({
         const input = e.target;
         const typed = cleanDraft(input.value, allowNegative);
         const text = cutDraft(typed, fmt, decimalScale, readAs);
-        // Showing other text than was typed (a dropped character, a cut
-        // decimal) moves the caret to the end: put it back, after the kept
-        // characters that were left of it.
+        // Showing other text than typed moves the caret to the end, so put it
+        // back.
         if (text !== input.value) {
           const left = input.value.slice(0, input.selectionStart ?? undefined);
           caret.current = Math.min(

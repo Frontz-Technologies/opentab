@@ -1,12 +1,6 @@
 #!/usr/bin/env node
-// Checks that the pnpm scripts, environment variables and routes named in the
-// docs exist in the code. Reads the docs listed by docFiles() in
-// scripts/docs-check-lib.mjs, prints a table (Doc | Name | Kind | Found) and
-// exits 1 on a miss.
-//
-//   node scripts/docs-check.mjs
-//
-// Exit codes: 0 ok, 1 misses found.
+// Checks that scripts, env variables and routes named in the docs exist. Usage:
+// node scripts/docs-check.mjs (exit 1 on a miss).
 
 import { checkDocs } from "./docs-check-lib.mjs";
 

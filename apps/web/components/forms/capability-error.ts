@@ -30,11 +30,7 @@ const ISSUE_KEYS: Record<string, string> = {
   time_zone_invalid: "capabilityErrors.timeZoneInvalid",
 };
 
-/**
- * The text for a failed capability result. `t` translates keys of the `common`
- * namespace. A refused role gets `common.noPermission`; field errors show the
- * messages of their issues.
- */
+/** `t` translates keys of the `common` namespace. */
 export function capabilityErrorMessage(
   error: CapabilityErrorDto,
   t: (key: string) => string,

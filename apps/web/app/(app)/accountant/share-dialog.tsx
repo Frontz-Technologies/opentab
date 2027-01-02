@@ -19,9 +19,8 @@ import { ShareOptions } from "./share-options";
 import { shareErrorKey, type CreatedShare as Created } from "./share-error";
 
 /**
- * Share link controls for one ready package. Password shows once, so the dialog
- * blocks outside/Escape and tab close while a request runs or the password is
- * on screen. Back is not caught. After a create, only Done closes it.
+ * The password shows once, so closing is blocked while it is on screen or a
+ * request runs. Back is not caught.
  */
 export function ShareDialog({
   packageId,

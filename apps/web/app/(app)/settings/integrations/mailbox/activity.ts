@@ -1,7 +1,6 @@
 /**
- * Activity feed of the last mailbox runs, derived from worker-written JSON
- * counts. Missing or malformed fields fall back to empty values instead of
- * throwing.
+ * Worker-written JSON: missing or malformed fields fall back to empty, not
+ * throw.
  */
 
 export interface ActivityItem {

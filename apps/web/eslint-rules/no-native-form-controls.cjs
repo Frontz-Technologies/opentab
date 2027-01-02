@@ -1,10 +1,8 @@
 "use strict";
 
 /**
- * Forms use the shadcn primitives in apps/web/components/ui (Select,
- * Combobox, DatePicker, Checkbox/FormCheckbox) instead of native controls,
- * for consistent styling and locale-aware dates. The ESLint config excludes
- * components/ui/**, where the primitives themselves live.
+ * Use the components/ui primitives, for consistent styling and locale-aware
+ * dates.
  */
 const BANNED_INPUT_TYPES = new Set([
   "date",

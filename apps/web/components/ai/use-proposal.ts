@@ -43,9 +43,8 @@ const viewOf = (r: LoadReply | null, notice?: Notice): ProposalView =>
     : { phase: "error", error: r ? r.error : internal };
 
 /**
- * The state of one card. The row is the one source: after each answer the
- * card is read again. A second call while one runs is ignored (a ref, so two
- * clicks in one tick count once).
+ * The row is the one source, read again after each answer. A ref, so two clicks
+ * in one tick count once.
  */
 export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
   const [view, setView] = useState<ProposalView>(
@@ -70,9 +69,8 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
   ) => setView((v) => (v.phase === "ready" ? fn(v) : v));
 
   /**
-   * Shows what happened. A null reply means the call was lost: the row is
-   * read again, and only when that fails too does the card say it does not
-   * know. It never says that nothing was saved without knowing.
+   * A lost reply re-reads the row. It never says nothing was saved without
+   * knowing.
    */
   const settle = async (reply: Reply | null) => {
     if (reply && !reply.ok) {

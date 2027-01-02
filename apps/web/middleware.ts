@@ -53,9 +53,8 @@ function route(request: NextRequest, requestHeaders: Headers): NextResponse {
   const next = () =>
     NextResponse.next({ request: { headers: requestHeaders } });
 
-  // The accountant share link is public by design and protected by its own
-  // token, password and cookie. It is matched exactly, before any prefix
-  // list, and always carries the no-referrer, no-store and CSP headers.
+  // Public by design, guarded by token, password and cookie. Matched exactly,
+  // before any prefix list, and always gets the share headers.
   if (isSharePath(pathname)) {
     const response = next();
     for (const [name, value] of Object.entries(SHARE_HEADERS)) {

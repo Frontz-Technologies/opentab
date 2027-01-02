@@ -2,9 +2,8 @@ import { z } from "zod";
 import { labelOrFallback, safeHref } from "./labels";
 import { metaView, type CardMeta } from "./views";
 
-// One small view per tool for the generic card. A new tool needs a view here (or
-// its own card), or the contract test fails. `t` is a key under `ai.tool.card`;
-// `text` comes from the books and renders as plain text only.
+// A new tool needs a view here or its own card, else the contract test fails.
+// `text` is from the books: render as plain text only.
 
 export type Text = { t: string } | { text: string } | { date: string };
 export type Cell =

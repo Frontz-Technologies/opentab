@@ -12,9 +12,8 @@ type Props = Omit<React.ComponentProps<typeof ConsentCard>, "onAnswer"> & {
 };
 
 /**
- * Answers the signed authorize request. The OAuth client plugin sends the
- * signed oauth_query from this page's address, so the server knows which
- * request is answered; nothing from the page is trusted.
+ * The signed `oauth_query` from this address names the request; nothing from
+ * the page is trusted.
  */
 export function ConsentClient({ scopes, writeScope, ...props }: Props) {
   async function onAnswer(

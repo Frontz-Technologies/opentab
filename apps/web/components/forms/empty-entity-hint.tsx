@@ -15,8 +15,7 @@ interface EmptyEntityHintProps {
 }
 
 /**
- * Stand-in for a Select when the entity list is empty. Prefer ctaOnClick over
- * ctaHref when the form has an inline create dialog, so in-progress form state
+ * Prefer `ctaOnClick` when an inline create dialog exists, so form state
  * survives.
  */
 export function EmptyEntityHint({

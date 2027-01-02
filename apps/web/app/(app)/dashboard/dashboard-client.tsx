@@ -144,9 +144,7 @@ export function DashboardClient({
         </p>
       </div>
 
-      {/* Insights go above the KPIs — actionable call-outs (overdue,
-          aging, tax-reserve, high concentration) take priority over
-          steady-state gauges. Full-width, responsive auto-fit grid. */}
+      {/* Call-outs that need action come above the steady-state figures. */}
       {insights.length > 0 && (
         <div className="mb-8">
           <InsightCardsRow insights={insights} />

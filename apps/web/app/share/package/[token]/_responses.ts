@@ -20,9 +20,8 @@ export function redirectTo(path: string, cookie?: string): Response {
 }
 
 /**
- * Translated HTML page for a download that cannot start: 401 no access, 410
- * dead link. Never JSON, and no script or style: the share CSP allows neither.
- * `backPath` must be a validated share page path.
+ * Never JSON, no script or style: the share CSP allows neither. `backPath` must
+ * be a validated share page path.
  */
 export async function messagePage(
   request: Request,

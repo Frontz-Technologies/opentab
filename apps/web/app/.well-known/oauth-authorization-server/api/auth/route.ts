@@ -1,9 +1,8 @@
 import { auth } from "@/lib/auth-server";
 import { isMcpEnabled } from "@/lib/mcp";
 
-// RFC 8414 authorization server metadata; the issuer is the auth base URL
-// (`/api/auth`), so the document sits at the issuer-inserted path. Returns 404
-// unless FEATURE_MCP is on.
+// RFC 8414: the issuer is `/api/auth`, so the document sits at the
+// issuer-inserted path. 404 unless FEATURE_MCP is on.
 export async function GET(request: Request): Promise<Response> {
   if (!isMcpEnabled()) return new Response(null, { status: 404 });
   return auth.handler(request);

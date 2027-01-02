@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// Stops this checkout's own dev processes (`next dev`, `next start` and the
-// worker) and nothing else: other checkouts and unrelated processes are left
-// alone. Matching lives in scripts/dev-stop-lib.mjs.
-//
-// Usage: pnpm dev:stop
+// Usage: pnpm dev:stop. Stops only this checkout's dev processes, never those
+// of other checkouts.
 
 import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";

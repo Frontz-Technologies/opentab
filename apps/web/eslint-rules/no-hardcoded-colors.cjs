@@ -1,10 +1,8 @@
 "use strict";
 
 /**
- * OpenTab styles with semantic Tailwind v4 tokens (bg-primary,
- * text-on-surface, ...) defined in apps/web/app/globals.css. Hardcoded
- * colours do not switch between the dark and light themes. Only strings in
- * `className` and in cn/clsx/cva/twMerge calls are inspected.
+ * Hardcoded colours do not follow the theme. Only `className` and cn/clsx/cva/
+ * twMerge strings are checked.
  */
 const CLASS_FNS = new Set(["cn", "clsx", "cva", "twMerge"]);
 const PATTERNS = [

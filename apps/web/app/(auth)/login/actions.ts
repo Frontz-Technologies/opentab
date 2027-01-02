@@ -6,9 +6,7 @@ import { createLogger } from "@/lib/logging";
 
 const logger = createLogger("demo");
 
-// Returns demo sign-in credentials for the client to prefill and submit.
-// Provisions the demo user, org, and dataset on first call. Unavailable when
-// the flag is off, so credentials never leak in prod.
+// Unavailable when the flag is off, so demo credentials never leak.
 export async function getDemoCredentialsAction(): Promise<
   { email: string; password: string } | { unavailable: true }
 > {

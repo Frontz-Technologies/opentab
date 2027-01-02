@@ -20,9 +20,8 @@ function literalText(node) {
 }
 
 /**
- * Core code goes through @/lib/country, so that a country can be added or
- * changed without touching it. Only the country provider files may import a
- * country package.
+ * Only country provider files import a country package; the rest uses
+ * @/lib/country.
  */
 const rule = {
   meta: {

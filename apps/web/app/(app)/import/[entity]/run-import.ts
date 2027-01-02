@@ -24,9 +24,8 @@ export interface ImportTotals {
 }
 
 /**
- * Imports the file batch by batch until no row is left. `error` is a first call
- * that was refused, so nothing was imported. A later failure, or one of the
- * server, ends the run with `stopped`: the same file again adds what is missing.
+ * `error`: the first call was refused, nothing imported. `stopped`: a later
+ * failure; the same file again adds what is missing.
  */
 export async function runImportBatches(
   args: ImportArgs,

@@ -126,9 +126,8 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
         toast.error(capabilityErrorMessage(result.error, tCommon));
         return;
       }
-      // Flip the class on <html> optimistically to switch themes without a
-      // reload. resolveTheme matches the server and inline script so all three
-      // agree.
+      // `resolveTheme` is shared with the server and inline script, so all
+      // three agree.
       const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       const effective = resolveTheme(theme as ThemePreference, osDark);
       document.documentElement.classList.toggle("dark", effective === "dark");

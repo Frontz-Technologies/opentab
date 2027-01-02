@@ -1,16 +1,7 @@
 #!/usr/bin/env node
-// Checks that a pull request description is ready for a maintainer: it targets
-// the default branch, has an evidence table, a row for every criterion it
-// names, no relative image paths, and no picture of an earlier version of the
-// description is gone (read from the edit history; a history that cannot be read
-// fails in CI and only warns locally).
-//
-// In CI it reads the pull_request event at GITHUB_EVENT_PATH. Locally:
-//   node scripts/pr-evidence.mjs --pr <number> [--repo <owner/name>]
-//   node scripts/pr-evidence.mjs --body-file <file> --base <branch>
-// Environment: DEFAULT_BRANCH (default "main").
-//
-// Exit codes: 0 ok, 1 problems found, 2 tool error.
+// Usage: node scripts/pr-evidence.mjs --pr <n> [--repo <owner/name>] or
+// --body-file <file> --base <branch>. DEFAULT_BRANCH defaults to "main". Exit
+// codes: 0 ok, 1 problems, 2 tool error.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -57,9 +48,8 @@ const HISTORY = `query ($owner: String!, $name: String!, $number: Int!) {
   }
 }`;
 
-// `diff` holds the whole text of that version. The description, its earlier
-// versions and the comments are read in one call, so they belong together.
-// A history that cannot be read fails in CI, so the check is never off unseen.
+// One call, so description, history and comments belong together. An unreadable
+// history fails in CI, so the check is never off unseen.
 function lostPictures({ number, repo }) {
   if (!number) return [];
   // gh fills {owner} and {repo} from the checkout.

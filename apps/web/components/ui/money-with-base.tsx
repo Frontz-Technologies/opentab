@@ -1,11 +1,5 @@
-// Renders a per-entity monetary amount with its original currency, and
-// adds a secondary line with the base-currency equivalent when the
-// entity's currency differs from the org's default.
-//
-// All entity rows in /reports, /dashboard and adjacent entity-list
-// pages should use this so foreign-currency entries are unambiguous:
-// users see what they invoiced/spent in the contract currency AND how
-// it lands in their books.
+// Use for entity rows in lists: a foreign amount also shows its base-currency
+// value.
 import type { ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 import { MoneyDisplay } from "@/components/ui/money-display";
@@ -15,9 +9,7 @@ type MoneyWithBaseProps = {
   currencyCode: string;
   exchangeRate: string | number; // numeric(12,6) snapshot, "1.000000" for base
   baseCurrency: string;
-  // When the entity is a credit note we want the value to render as
-  // negative (matching the existing `-{total}` convention) without
-  // baking the sign into the data column.
+  // A credit note renders negative without the sign in the data.
   negate?: boolean;
   // Layout — list rows want stacked, summary cells want inline.
   align?: "right" | "left";

@@ -1,9 +1,5 @@
-// Tax table review: reads the tax table JSON files of every country package
-// and reports tables that have no entry for this or next year, end this year,
-// carry over to next year through an open-ended entry (from October on), run
-// this year on an open entry not reviewed this year, or were not reviewed
-// for longer than the limit. Read-only: it changes nothing and calls no
-// website. Usage: node scripts/tax-tables/check.mjs [YYYY-MM-DD]
+// Usage: node scripts/tax-tables/check.mjs [YYYY-MM-DD]. Reports stale or
+// missing tax tables; read-only, no network.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";

@@ -76,10 +76,8 @@ const eslintConfig = [
     rules: {
       "cross-org-scope/no-unscoped-org-query": "error",
     },
-    // Tests under __tests__/ legitimately exercise unscoped queries —
-    // the cross-org/* specs intentionally insert from Org B and assert
-    // the production action refuses them. Excluding the rule keeps the
-    // signal-to-noise ratio of the lint pass meaningful.
+    // Cross-org tests insert as another org on purpose, so the rule is off
+    // there.
     ignores: ["__tests__/**"],
   },
   {
@@ -240,9 +238,8 @@ const eslintConfig = [
       ],
     },
   },
-  // A `mailbox:<id>` sync row counts only while its mailbox account exists, so
-  // a test that inserts one without the account silently checks
-  // `no_connectors`. Seed both with `seedMailboxSync` instead.
+  // A `mailbox:<id>` sync row counts only with its account: seed both with
+  // `seedMailboxSync`, else the test silently sees `no_connectors`.
   {
     files: ["__tests__/**/*.{ts,tsx}"],
     ignores: ["__tests__/helpers/mailbox-sync.ts"],

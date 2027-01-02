@@ -4,9 +4,8 @@ import { useTranslations } from "next-intl";
 import { isMicrosoftHost, mailboxErrorKey } from "./error-message";
 
 /**
- * Plain-words text for a mailbox error code; Microsoft hosts get their own. A
- * refused login also gets provider help: the module cannot tell a wrong
- * password from a provider that blocks it.
+ * A wrong password cannot be told from a provider block, so a refused login
+ * also gets provider help.
  */
 export function MailboxError({
   code,

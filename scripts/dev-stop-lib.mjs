@@ -14,9 +14,8 @@ function normalize(value) {
 }
 
 /**
- * Pids of this checkout's dev processes: `next dev`, `next start` and the
- * worker. `processes` is `[{ pid, args }]`; `skipPids` are never returned
- * (pass the current process and its parents).
+ * Only this checkout's `next dev`, `next start` and worker. Pass the current
+ * process and its parents as `skipPids`.
  */
 export function findDevPids(processes, repoPath, skipPids = []) {
   const skip = new Set(skipPids);
