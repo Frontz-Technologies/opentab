@@ -350,17 +350,30 @@ describe("stored rows against the books", () => {
     });
 
     expect(
-      await findSubmittedSale(dbHolder.current, orgId, "400001234567890"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgId,
+        "400001234567890",
+        "invoice",
+      ),
     ).toBe(invoice.id);
     expect(
-      await findSubmittedSale(dbHolder.current, orgId, "400009999999999"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgId,
+        "400009999999999",
+        "invoice",
+      ),
     ).toBeNull();
-    expect(await findSubmittedSale(dbHolder.current, orgId, null)).toBeNull();
+    expect(
+      await findSubmittedSale(dbHolder.current, orgId, null, "invoice"),
+    ).toBeNull();
     expect(
       await findSubmittedSale(
         dbHolder.current,
         crypto.randomUUID(),
         "400001234567890",
+        "invoice",
       ),
     ).toBeNull();
   });

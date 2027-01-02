@@ -302,11 +302,7 @@ async function judgeSentCopy(
 }
 
 /**
- * Locks the document, then the attempt, the order `resolve-submission` takes,
- * and writes the answer where the attempt still has the state it was seen in:
- * CONFIRMED, or CANCELLED when the record is cancelled and our document is
- * void. A repeat finds nothing.
- *
+ * Writes the answer under the document and attempt locks (`resolve-submission`'s order), only on the state seen.
  * @public Exported for its test.
  */
 export async function settleSentCopy(
@@ -409,8 +405,7 @@ export async function findSentCopy(
   return { kind: "confirmed", documentId };
 }
 
-/** What is left to write once the attempt is answered: the books are the caller's. */
-export type SentAnswer =
+type SentAnswer =
   "unchanged" | "confirmed" | "settled_cancelled" | "differs" | "cancelled";
 
 export async function answerSentCopy(
@@ -431,10 +426,18 @@ export async function answerSentCopy(
       ),
     );
   const pair = doc && (await pairOf(db, orgId, doc, invoice));
-  if (!pair) return "unchanged";
+  return pair ? answerPair(db, orgId, pair, invoice) : "unchanged";
+}
+
+async function answerPair(
+  db: Db,
+  orgId: string,
+  pair: SentPair,
+  invoice: ParsedInvoice,
+): Promise<SentAnswer> {
   const verdict = await judgeSentCopy(db, orgId, pair, invoice);
-  if (verdict === "differs") return "differs";
-  if (verdict === "cancelled" && pair.doc.status !== "void") return "cancelled";
+  if (verdict === "differs") return verdict;
+  if (verdict === "cancelled" && pair.doc.status !== "void") return verdict;
   const to = verdict === "confirm" ? "confirmed" : "cancelled";
   const done = await settleSentCopy(db, orgId, pair, invoice, to);
   if (done === "conflict") return "differs";
@@ -449,10 +452,9 @@ export async function answerOnBooking(
   invoice: ParsedInvoice,
   kind: "invoice" | "credit_note",
 ): Promise<boolean> {
-  const sent = await findSentCopy(db, orgId, invoice, kind);
-  if (sent.kind === "none") return false;
-  await answerSentCopy(db, orgId, invoice, sent.documentId);
-  return true;
+  const pair = await candidate(db, orgId, invoice, kind);
+  if (pair) await answerPair(db, orgId, pair, invoice);
+  return !!pair;
 }
 
 /** The card, or the link the booking could not make (it stops at an open card). A void copy waits for the run's end. */

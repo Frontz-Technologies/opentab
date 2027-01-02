@@ -66,6 +66,8 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { linkStoredCredits } = await import(`${base}/credit-links`);
 const { records } = await import("./helpers/sync");
+const { linkWaitingCredits } = await import(`${base}/repair`);
+const { resolveFlag } = await import("@/lib/inbox");
 const { ingestSourceRecord } = await import("@/lib/inbox");
 const { contextForJob, execute } = await import("@/lib/capabilities");
 const { QUEUE } = await import("@/lib/jobs");
@@ -429,5 +431,69 @@ describe("link_source_credit", () => {
     );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe("not_found");
+  });
+});
+
+describe("the card of a copy that differs", () => {
+  const other = { lines: [{ net: "200.00", vat: "48.00", cat: "1" }] };
+
+  it("can be dismissed, and later runs bring nothing back", async () => {
+    const doc = await own();
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem(other);
+    const input = { inboxItemId, documentId: doc.id };
+    await run("confirm_sent_document", input);
+    const [card] = await flags();
+
+    expect(await resolveFlag(db(), orgId, card.id, "dismiss")).toMatchObject({
+      kind: "dismissed",
+    });
+    const audits = await audit();
+
+    for (const _ of [1, 2]) {
+      await linkWaitingCredits(orgId, records(orgId));
+    }
+    expect(await flags()).toMatchObject([{ status: "dismissed" }]);
+    expect(await audit()).toHaveLength(audits.length);
+  });
+
+  it("is closed when the copy is confirmed after all", async () => {
+    const doc = await own();
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem(other);
+    const input = { inboxItemId, documentId: doc.id };
+    await run("confirm_sent_document", input);
+
+    await db()
+      .update(documents)
+      .set({
+        lineNetTotal: "200.00",
+        taxExclusiveTotal: "200.00",
+        vatTotal: "48.00",
+        taxInclusiveTotal: "248.00",
+        payableTotal: "248.00",
+      })
+      .where(eq(documents.id, doc.id));
+    expect(await run("confirm_sent_document", input)).toMatchObject({
+      ok: true,
+      data: { kind: "confirmed" },
+    });
+    expect(await flags()).toMatchObject([{ status: "resolved" }]);
+  });
+});
+
+describe("confirm_sent_document with a foreign document", () => {
+  it("answers unchanged for another organisation's document id", async () => {
+    const other = await seedOrg(db(), `job-commands-foreign-${++slug}`);
+    const theirs = await own({ org: other });
+    await attempt(theirs.id, {}, other);
+    const inboxItemId = await storedInboxItem();
+
+    expect(
+      await run("confirm_sent_document", {
+        inboxItemId,
+        documentId: theirs.id,
+      }),
+    ).toMatchObject({ ok: true, data: { kind: "unchanged" } });
   });
 });

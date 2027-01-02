@@ -131,10 +131,20 @@ describe("documents — cross-org isolation", () => {
     });
 
     expect(
-      await findSubmittedSale(dbHolder.current, orgAId, "400001234567891"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgAId,
+        "400001234567891",
+        "invoice",
+      ),
     ).toBeNull();
     expect(
-      await findSubmittedSale(dbHolder.current, orgBId, "400001234567891"),
+      await findSubmittedSale(
+        dbHolder.current,
+        orgBId,
+        "400001234567891",
+        "invoice",
+      ),
     ).toBe(invoiceB.id);
   });
 

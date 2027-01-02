@@ -68,6 +68,7 @@ const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
 const { writeSourceSale } = await import("@/lib/inbox");
 const { linkStoredCredits } = await import(`${base}/credit-links`);
+const { linkWaitingCredits } = await import(`${base}/repair`);
 const { processPage } = await import(`${base}/page-processor`);
 
 const db = () => dbHolder.current;
@@ -498,6 +499,27 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     expect(await credits()).toHaveLength(0);
     expect(await linkAudit()).toEqual([]);
+  });
+
+  it("a busy credit step skips the confirmations", async () => {
+    await dispatchInvoice(ctx(), creditOf(96, 95));
+    await dispatchInvoice(ctx(), sale(95));
+    const own = await seedSaleDocument(db(), orgId);
+    await submit(own, sale(97).mark, STATUS.STATED);
+    await dispatchInvoice(ctx(), sale(97));
+    const port = records(orgId);
+    const confirmSent = vi.fn(port.confirmSent);
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await linkWaitingCredits(orgId, {
+      ...port,
+      linkCredit: busy,
+      confirmSent,
+    });
+    expect(confirmSent).not.toHaveBeenCalled();
+
+    await linkWaitingCredits(orgId, { ...port, confirmSent });
+    expect(confirmSent).toHaveBeenCalled();
   });
 
   it("one credit that fails does not stop the others, a busy turn does", async () => {

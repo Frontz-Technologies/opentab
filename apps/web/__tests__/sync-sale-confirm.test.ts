@@ -57,6 +57,7 @@ vi.mock("@/lib/fx", () => ({
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { records } = await import("./helpers/sync");
+const { OrgLockTimeoutError } = await import("@/lib/inbox");
 const { findSentCopy } = await import(`${base}/confirm-sent-copy`);
 const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -177,14 +178,14 @@ describe("a MARK stated by a person", () => {
   it("12: is no proof for matching an invoice or a credit note", async () => {
     const inv = await own();
     await attempt(inv.id);
-    expect(await findSubmittedSale(db(), orgId, MARK)).toBeNull();
+    expect(await findSubmittedSale(db(), orgId, MARK, "invoice")).toBeNull();
     const cn = await own({ kind: "credit_note", number: "A 41" });
     await attempt(cn.id, { externalId: "400000000000041" });
     const creditOf = () =>
       findSubmittedSale(db(), orgId, "400000000000041", "credit_note");
     expect(await creditOf()).toBeNull();
     await db().update(submissions).set({ status: STATUS.CONFIRMED });
-    expect(await findSubmittedSale(db(), orgId, MARK)).toBe(inv.id);
+    expect(await findSubmittedSale(db(), orgId, MARK, "invoice")).toBe(inv.id);
     expect(await creditOf()).toBe(cn.id);
   });
 
@@ -522,6 +523,18 @@ describe("a command the sync need not run", () => {
 
     await linkWaitingCredits(orgId, { ...records(orgId), confirmSent });
     expect(confirmSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("a busy confirmation after the booking is thrown", async () => {
+    await attempt((await own()).id);
+    const confirmSent = vi.fn(async () => ({ kind: "busy" as const }));
+
+    await expect(
+      dispatchInvoice(
+        { ...ctx(), records: { ...records(orgId), confirmSent } },
+        record({ aa: "A 99" }),
+      ),
+    ).rejects.toThrow(OrgLockTimeoutError);
   });
 
   it("the booking that linked our copy is not confirmed a second time", async () => {

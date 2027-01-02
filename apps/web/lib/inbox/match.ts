@@ -11,12 +11,12 @@ export type MatchTarget =
   | { type: "invoice"; id: string }
   | { type: "credit_note"; id: string };
 
-/** The invoice OpenTab sent under this MARK, if any. Scoped to orgId. */
+/** The invoice or credit note OpenTab sent under this MARK, if any. Scoped to orgId. */
 export async function findSubmittedSale(
   db: Db,
   orgId: string,
   mark: string | null,
-  kind: "invoice" | "credit_note" = "invoice",
+  kind: "invoice" | "credit_note",
 ): Promise<string | null> {
   const submissions = countryIntegrationSubmissions;
   const [found] = await db
