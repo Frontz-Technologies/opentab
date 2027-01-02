@@ -1,10 +1,6 @@
 import { createHmac, hkdfSync } from "node:crypto";
 
-/**
- * The input as JSON with sorted keys, so field order never changes the hash.
- * A value JSON cannot hold (Map, Set, function, bigint, symbol, NaN, Infinity) is refused, not hashed
- * as an empty object.
- */
+/** A value JSON cannot hold is refused, not hashed as an empty object. */
 function canonical(value: unknown): unknown {
   if (value === null || typeof value !== "object") {
     const bad =

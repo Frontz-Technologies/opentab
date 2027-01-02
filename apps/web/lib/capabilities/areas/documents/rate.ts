@@ -45,9 +45,8 @@ function foreignOnNewTerms(
 }
 
 /**
- * The rate on the issue date, looked up before the transaction opens; a rate
- * the caller sent is never replaced, none found is a refusal. An update that
- * sends currency or date always returns what it saw (`seen`): the lock checks it.
+ * Looked up before the transaction opens; a rate the caller sent is never
+ * replaced. `seen` is returned so the lock checks it.
  */
 export async function lookUpRate(
   orgId: string,

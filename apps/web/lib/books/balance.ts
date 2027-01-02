@@ -11,10 +11,8 @@ const recordStatuses = sql.join(
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
 
 /**
- * SQL: the sum of the link amounts of counted credits that credit the document
- * `alias` (a link without an amount adds nothing). Same rule as creditedAmount (credits.ts): issued or booked.
- * The links of the document come first (index on to_document_id) and each credit is looked up by key:
- * a join the planner may start from `document` scans every document per row when a table has no statistics.
+ * Links come first and credits are looked up by key: a join started from
+ * `document` scans every document per row.
  */
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");
@@ -94,9 +92,8 @@ const PAYABLE: readonly string[] = KINDS.filter((k) =>
 export const isPayableKind = (kind: string): boolean => PAYABLE.includes(kind);
 
 /**
- * The open balance and payment state a stored document shows, or null where
- * neither applies: kind and status are filtered first, so a credit note, a
- * draft, a void or a deleted invoice never reads "unpaid" with an amount open.
+ * Kind and status are filtered first, so a credit note, a draft, a void or a
+ * deleted invoice never reads "unpaid" with an amount open.
  */
 export function balanceOf(
   doc: {

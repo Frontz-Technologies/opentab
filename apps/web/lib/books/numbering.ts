@@ -27,12 +27,7 @@ export type SeriesFormat = Pick<
   "prefix" | "digitCount" | "includeYear" | "pattern"
 >;
 
-/**
- * Reads the counter out of a stored number, however the source wrote it: the
- * series' own format ("INV-0057"), series and number apart ("INV 57"), a series
- * written twice ("INV INV-0057") or the bare number ("57"). Compared normalised
- * like the matching of documents; null when the number is not of this series.
- */
+/** Compared normalised like the matching of documents. */
 function counterReader(
   row: SeriesFormat,
   year: number,
@@ -96,10 +91,8 @@ async function takenNumbers(
 }
 
 /**
- * The first counter at or above `from` that no document of this organisation
- * and kind holds (compared normalised). A number issued elsewhere is passed
- * over by jumping past the highest of those; a number typed by hand here moves
- * on one, so one high number does not tear a hole.
+ * A number typed by hand here moves on one, so one high number does not tear a
+ * hole.
  */
 async function firstFreeCounter(
   db: Db,
@@ -183,12 +176,8 @@ async function pickSeries(
 }
 
 /**
- * The counter the next issue would get, read-only: the same skipping
- * allocateNumber does, over the numbers already stored, without locking or
- * moving the series counter. The issue would format it with the series' format
- * and the issue date's year and month. With no series yet, the counter starts
- * at 1. `format` previews a format that is not stored yet, in place of the
- * series' own; the counter still starts where the series stands.
+ * Read-only: the same skipping allocateNumber does, without locking or moving
+ * the series counter.
  */
 export async function nextNumber(
   db: Db,
@@ -225,14 +214,8 @@ export async function nextNumber(
 }
 
 /**
- * Claims the next number of a series in the caller's transaction, so a rollback
- * returns it. With no `seriesId` the kind's default series is used (the only one
- * counts as the default; the first use creates it). The year (and month) of the
- * number come from `date` (the document's issue date), not the server clock.
- * A number already in use (compared normalised: "INV 57" and "INV-0057" are one)
- * is passed over: after the highest number issued elsewhere, or one by one past
- * a number typed in here. Lock the
- * document first, then call this (series last).
+ * The year and month come from `date`, not the server clock. Lock the document
+ * first, then call this (series last).
  */
 export async function allocateNumber(
   db: Db,

@@ -21,10 +21,8 @@ const stated = (value: string | undefined): string => {
 };
 
 /**
- * Lines as a caller sends them, also as `get` returned them. A recorded
- * document keeps the amounts it states (all must be there); a computed one
- * ignores the amounts it computes itself, and a fixed tax without a rate
- * (stamp duty, a fee) goes back to a document tax, summed per type and category.
+ * A recorded document keeps the amounts it states; a computed one ignores the
+ * amounts it computes itself.
  */
 export function contentOf<M extends ContentInput["mode"]>(
   mode: M,

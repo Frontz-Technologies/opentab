@@ -30,11 +30,7 @@ type CapabilityShape = {
   target?: "record" | "entity";
   title: string;
   description: string;
-  /**
-   * What an MCP client is told, where it differs from chat: a client has no
-   * system prompt, so the description carries what to do, and the declared
-   * output lists only what the handler returns on that channel.
-   */
+  /** A client has no system prompt, so the description carries what to do. */
   mcp?: { description?: string; output?: z.ZodType };
   /** R0 read; R1 internal reversible write; R2 asks always; R3 web only. */
   risk: Risk;
@@ -44,15 +40,13 @@ type CapabilityShape = {
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
   /**
-   * "none": the handler calls an outside service and needs no database. It
-   * runs with no tenant transaction, and `ctx.db` and the shared db throw.
-   * Short database work goes through `ctx.inOrg(db => ...)`. Reads only.
+   * It runs with no tenant transaction, and `ctx.db` and the shared db throw.
+   * Short database work goes through `ctx.inOrg(db => ...)`.
    */
   db?: "none";
   /**
-   * The input holds a secret (a password, an API key). The audit row then
-   * stores no input hash: a keyed hash of a weak secret can be guessed, and
-   * audit rows are kept for good. Web only.
+   * No input hash: a keyed hash of a weak secret can be guessed, and audit rows
+   * are kept for good.
    */
   secretInput?: true;
   /** The output holds a secret shown once: a keyed call is refused. Web only. */
@@ -67,12 +61,8 @@ export type CapabilityDef<
   input: I;
   output: O;
   /**
-   * An outside lookup (DNS, a network call) the handler needs, done before
-   * any transaction opens: it runs after the permission and input checks, has
-   * no db, and its result is the handler's third argument. It gets the id of
-   * the organisation, as the key for its share of outside lookups. It only
-   * looks things up and changes nothing outside. Not for a
-   * `db: "none"` capability, which has no transaction already.
+   * Done before any transaction opens; not for `db: "none"`, which has no
+   * transaction already.
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
@@ -83,12 +73,8 @@ export type CapabilityDef<
   /** The inbox item behind the call, from the input: a refusal row names it too. */
   cause?: (input: z.output<I>) => string;
   /**
-   * The fields a user sees for this write, flat, without ids, times or
-   * assigned numbers: the record before (no `output`) and after (with it).
-   * The executor calls it in the transaction, in the dry run and in the run;
-   * the difference is what the user approves. Lock the row it reads. `before`
-   * is what the call without `output` returned, given to the call after the
-   * write. A name that starts with `_` is compared but never shown.
+   * Lock the row it reads. A name that starts with `_` is compared but never
+   * shown.
    */
   facts?: (
     ctx: HandlerContext,

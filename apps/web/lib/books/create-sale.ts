@@ -8,13 +8,8 @@ import { setCreditLinks } from "./links";
 import type { Totals } from "./totals";
 
 /**
- * A sale document made in one go: the draft, then the credit links, then
- * (when `issue`) the issue, in the caller's transaction and in this order, so
- * a refused link or issue leaves no row, no link and no number. A document
- * with an import key that already exists is returned as it is stored
- * (`created: false`) and nothing is linked or issued again; but a stored
- * draft is never answered to a call that issues, nor a deleted document to any
- * call: the caller is told which document it is and in which state.
+ * One transaction in this order, so a refused link or issue leaves no row, no
+ * link and no number.
  */
 export async function createSale(
   db: Db,

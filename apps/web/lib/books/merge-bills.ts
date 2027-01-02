@@ -40,9 +40,8 @@ const refuse = (message: string): never => {
 type Side = { doc: Document; live: Payment | null; history: Payment[] };
 
 /**
- * Which payment the bill that stays ends up with. What a person typed wins over
- * an automatic one, else the older bill's stays; a payment a person undid on
- * either side is not brought back by the other side's automatic one.
+ * A payment a person undid on either side is not brought back by the other
+ * side's automatic one.
  */
 function paymentToKeep(keep: Side, drop: Side): "keep" | "drop" | null {
   const k = keep.live;
@@ -77,9 +76,7 @@ function typedPaymentLost(
 }
 
 /**
- * What a "Same document" card says before the merge: the two payments when one
- * a person typed would be voided, else null. Also null when the payments
- * cannot be merged.
+ * The payments a merge would void, for the card; null when none or no merge.
  */
 export async function typedPaymentAMergeVoids(
   db: Db,
@@ -129,9 +126,8 @@ const historyOf = async (db: Db, orgId: string, documentId: string) =>
   ).map((r) => r.payment);
 
 /**
- * The locks of a merge, in the order every writer takes them: both bills'
- * payments by id, then both documents, the credits on them and the bills they
- * credit in one statement.
+ * Locks in the order every writer takes them: both bills' payments by id, then
+ * both documents, the credits and the bills they credit.
  */
 async function lockPair(
   db: Db,
@@ -383,13 +379,8 @@ export type ConfirmedPayments = { staysId: string; goesId: string };
 export type MovedPayment = { from: string; to: string };
 
 /**
- * "Same document" on two bills: `dropId` (the newer) is voided as a duplicate
- * and everything on it goes to `keepId`, or nothing moves. A payment that would
- * not fit, part payments, another currency or a closed period are refused.
  * `between` runs once the pair is checked and before the newer is voided, for
- * what lives outside the books (records, cards). A payment a person typed is
- * voided only when `confirmed` names it and the one that stays. Runs in the
- * caller's transaction.
+ * what lives outside the books.
  */
 export async function mergeBills(
   db: Db,

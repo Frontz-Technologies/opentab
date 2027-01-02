@@ -79,14 +79,8 @@ export async function recordAutomaticPayment(
 export type PaymentChange = { from: string; to: string };
 
 /**
- * Runs an edit that may move the total or the rate of a document paid by
- * itself, and moves that payment with it: the new amount is the old one plus
- * what the edit added to the total, at the document's rate; at zero or below
- * the payment is voided. The row changes in place, never void and new: a
- * document takes one automatic payment in its life. The payment is taken off
- * the document before the edit, so the edit's own checks (credits, the total)
- * see what stays. The caller holds the locks, the payment's before the
- * document's, and its transaction rolls back a refusal.
+ * The row changes in place, never void and new: a document takes one automatic
+ * payment in its life.
  */
 export async function followTotal<T>(
   db: Db,

@@ -16,10 +16,8 @@ import type { Db } from "@opentab/db";
 import { PeriodClosedError, PeriodOverlapError } from "./errors";
 
 /**
- * The organisation's period lock, held until the transaction ends. Writers take
- * it shared; closing and reopening take it exclusive (the key
- * `lockOrgWork(db, "fiscal_period", orgId)` builds), so they wait for the writes
- * in flight and two closes cannot both pass the overlap check.
+ * Closing takes it exclusive, so it waits for the writes in flight and two
+ * closes cannot both pass the overlap check.
  */
 export async function lockPeriods(
   db: Db,
@@ -48,15 +46,8 @@ export function closedPeriodsOn(
 }
 
 /**
- * Throws PeriodClosedError when any of the dates (YYYY-MM-DD) lies in a closed
- * period of the organisation. Both ends of a period are inside it.
- *
- * Which dates: only the date of the record being written (document issue date,
- * credit note date, paid_on), never the date of a document it points to: an
- * invoice of a closed year can still be paid and credited.
- *
- * Race with closing: this takes the period lock shared (`lockPeriods`), so a
- * write that passed the check commits before a close can start.
+ * Only the date of the record being written is checked, never that of a
+ * document it points to. The shared lock lets a passed write commit.
  */
 export async function assertPeriodOpen(
   db: Db,
@@ -122,8 +113,7 @@ export async function listPeriods(db: Db, orgId: string): Promise<Period[]> {
 }
 
 /**
- * Closes a period, both ends inside it. Run it in a transaction. Throws
- * PeriodOverlapError when it shares a day with a closed period. Reopened
+ * Throws PeriodOverlapError when it shares a day with a closed period. Reopened
  * periods stay as history.
  */
 export async function closePeriod(

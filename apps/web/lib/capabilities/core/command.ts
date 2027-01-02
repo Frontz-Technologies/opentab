@@ -119,11 +119,8 @@ function logHookFailure(
 }
 
 /**
- * After the commit: each hook runs with no transaction open, and gets an
- * `inOrg` bound to the caller's organisation for its own database work. Every
- * hook runs. The first failure of one that is not optional is returned: any
- * error but a CapabilityError (a lost queue, no REDIS_URL) is `unavailable`,
- * so what did not happen never looks like success.
+ * Any error but a CapabilityError is `unavailable`, so what did not happen
+ * never looks like success.
  */
 async function runHooks(
   registry: Registry,
@@ -153,10 +150,8 @@ async function runHooks(
 }
 
 /**
- * `def.prepare`, before any transaction; a failure is the call's result. A
- * keyed call looks its key up first: a retry gets the stored answer and never
- * reaches `prepare`. A switched-off capability never reaches the outside call;
- * the availability check runs again inside the scope, which is the real one.
+ * A keyed call looks its key up first: a retry never reaches `prepare`.
+ * Availability is checked again inside the real scope.
  */
 export async function runPrepare(
   registry: Registry,

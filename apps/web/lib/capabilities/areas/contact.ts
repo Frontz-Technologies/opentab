@@ -131,11 +131,7 @@ const TAX_ID_TOO_LONG_MESSAGE = "tax_id_too_long";
 const TAX_ID_TOO_LONG_TEXT =
   "The tax ID is too long: with its country prefix it must fit in 50 characters.";
 
-/**
- * A tax ID that cannot be read is refused, not shortened to what could be
- * read; so is one whose text, with the prefix of its country, passes 50
- * characters, the room a document has for it.
- */
+/** A tax ID that cannot be read or fit in 50 characters is refused, not cut. */
 function assertReadableTaxId(
   vatNumber: string | undefined,
   country: string | null,

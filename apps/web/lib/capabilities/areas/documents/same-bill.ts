@@ -59,11 +59,7 @@ function bookedIds(decision: Decision): string[] {
   return targets.flatMap((t) => (t.type === "expense" ? [t.id] : []));
 }
 
-/**
- * Bills of the same supplier name and number, whatever their total, where the
- * tax IDs cannot settle it because one side has none. Only for this warning:
- * the shared matcher does not decide on a name.
- */
+/** Only for this warning: the shared matcher does not decide on a name. */
 async function sameNameAndNumber(
   db: Db,
   orgId: string,
@@ -99,11 +95,7 @@ async function sameNameAndNumber(
     .map((r) => r.id);
 }
 
-/**
- * The bills the books may already have for this one, as one line of text; null
- * when there is none. The same search a typed expense goes through. Call it
- * before the write, so the new bill cannot match itself.
- */
+/** Call it before the write, so the new bill cannot match itself. */
 export async function sameBills(
   db: Db,
   orgId: string,

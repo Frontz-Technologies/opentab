@@ -39,9 +39,8 @@ const linksOf = (credits?: Credits) =>
   credits?.map((c) => ({ toDocumentId: c.documentId, amount: c.amount }));
 
 /**
- * The resend of an open form over the draft its first send made: the draft is
- * brought to what the form holds now, with the due date of the client's terms
- * when none was sent. An issued document stays as it is.
+ * An issued document stays as it is; the due date of the client's terms is used
+ * when none was sent.
  */
 async function bringDraftTo(
   ctx: ExecutionContext,

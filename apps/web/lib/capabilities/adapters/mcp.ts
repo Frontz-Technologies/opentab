@@ -6,11 +6,8 @@ import { genericDefinitions } from "../tools/definitions";
 import { hintsOf } from "../tools/hints";
 
 /**
- * Registers the generic tools for MCP on a server (`from` is for tests). The
- * tools are the chat's, so a capability added to the registry is served with
- * no change here; `offered` decides what this client sees. Context is closed
- * over, so callers never pass an organisation, user or role. A failing call
- * returns isError with the JSON of the tool error: no SQL, ids or stack.
+ * Context is closed over, so callers never pass an organisation, user or role.
+ * A failing call returns no SQL, ids or stack.
  */
 export function registerCapabilityTools(
   server: McpServer,

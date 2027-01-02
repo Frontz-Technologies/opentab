@@ -46,11 +46,7 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
   not_found: "baseUrlErrorNotFound",
 };
 
-/**
- * The base URL the caller asks for, checked (this looks the host up, so it
- * runs in `prepare`, before the transaction): undefined keeps the stored one,
- * null is the default.
- */
+/** It looks the host up, so it runs in `prepare`, before the transaction. */
 async function requestedBaseUrl(
   requested: string | null | undefined,
   orgId: string,

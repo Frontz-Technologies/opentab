@@ -49,9 +49,8 @@ async function shownLocale(ctx: HandlerContext): Promise<string> {
 }
 
 /**
- * Writes the caller's own row: insert it, or update the row already there.
- * `patch` holds only the fields the caller sent; drizzle leaves an undefined
- * value out of `values` and `set`.
+ * `patch` holds only sent fields; drizzle leaves an undefined value out of
+ * `values` and `set`.
  */
 async function savePrefs(ctx: HandlerContext, patch: Record<string, unknown>) {
   const [row] = await ctx.db

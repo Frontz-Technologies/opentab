@@ -5,10 +5,8 @@ import { voidPayment } from "./payments";
 import { assertVersion } from "./version";
 
 /**
- * Voids a bill. `withPayment`: the one whole payment is voided first (several
- * or partial payments: `several_payments`); without it a paid bill is refused
- * as the action map says, naming void_payment. Payment first, then the bill, as
- * voidPayment locks; one transaction, so a refusal leaves both as they were.
+ * Payment first, then the bill, as voidPayment locks; one transaction, so a
+ * refusal leaves both as they were.
  */
 export async function voidBill(
   db: Db,

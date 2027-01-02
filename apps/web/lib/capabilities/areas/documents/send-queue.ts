@@ -79,12 +79,8 @@ export async function copyWords(
 }
 
 /**
- * After a void, in the caller's transaction: queues the cancel when any
- * integration may hold a copy (confirmed, still running, or sent with no clear
- * answer). A document never sent, or refused everywhere, needs none. Reads the
- * attempts after the void, under the document's lock, so a send that opened an
- * attempt before it is seen and one that comes after is refused. With
- * `refuseStated` a copy only stated by a person queues nothing.
+ * Reads the attempts after the void, under the lock, so a send that opened an
+ * attempt before is seen and one after is refused.
  */
 export async function queueCancelIfSent(
   db: Db,

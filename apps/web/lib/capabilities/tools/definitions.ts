@@ -94,10 +94,8 @@ function declared(cap: Capability, data: unknown): Outcome {
 }
 
 /**
- * The tools for one user, as neutral definitions. A tool with nothing to
- * offer is left out. Context is closed over: the caller never sends an
- * organisation, user or role. Reads run through the executor; a write answers
- * "not available yet" until the approval gate exists. `from` is for tests.
+ * One user's tools; context is closed over, so a caller never names an
+ * organisation, user or role.
  */
 export function genericDefinitions(
   ctx: ExecutionContext,

@@ -18,9 +18,8 @@ const log = createLogger("capabilities");
 export type Where = { def: Capability | null; ctx: ExecutionContext };
 
 /**
- * The one way out for every refusal and failure: logs once with
- * `capability.<code>` and returns the result. `reason` replaces the code in
- * the log line when the code alone does not say why; `detail` adds fields.
+ * The one way out for every refusal and failure: logs once and returns the
+ * result; `reason` adds what the code hides.
  */
 export function fail(
   error: CapabilityErrorDto,
@@ -95,9 +94,7 @@ export function errorResult(
       },
     );
   }
-  // Database errors carry SQL and the org id, and the model reads this
-  // text: the result is generic, the log has the name, and outside
-  // production the message, so a guard violation is findable.
+  // Outside production the message is kept, so a guard violation is findable.
   return fail(
     {
       code: "internal",

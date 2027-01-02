@@ -1,7 +1,6 @@
 /**
- * Shared capability layer: every action goes through `execute`, which checks
- * the surface, the permission and the input, runs a command in a transaction
- * (or as a dry run) and returns one `CapabilityResult`. Rules: AGENTS.md.
+ * Shared capability layer: every action goes through `execute`. Rules:
+ * AGENTS.md.
  */
 export { defineCapability } from "./core/define";
 export type {

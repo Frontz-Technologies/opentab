@@ -3,11 +3,8 @@ import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 
 /**
- * Whether the assistant may see and call a capability for this user: it is on
- * the channel, not R3, allowed for the role, and no write for a role that cannot write books.
- * A write is never offered as an MCP tool until proposals are wired to it;
- * a proposal itself may exist on MCP (`proposal: true`: the row's own check).
- * The catalogue and every tool ask this one function.
+ * Whether the assistant may see and call a capability for this user: on the channel, not
+ * R3, allowed for the role, and no write for a role that cannot write books.
  */
 export function offered(
   ctx: ExecutionContext,

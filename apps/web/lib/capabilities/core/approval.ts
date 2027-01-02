@@ -25,9 +25,8 @@ export function actorMatchesChannel(ctx: ExecutionContext): boolean {
 }
 
 /**
- * A write on agent or MCP that is not a dry run needs an approved proposal:
- * the context names it, and `claimProposal` takes it in the command's own
- * transaction. Web forms and jobs are not covered.
+ * Web forms and jobs are not covered; the claim runs in the command's own
+ * transaction.
  */
 export function approvalRule(
   def: Capability,
@@ -59,12 +58,8 @@ export function approvalRule(
 }
 
 /**
- * Claims the proposal inside the command's transaction: pending, not expired,
- * the revision the user saw, for this user, capability and channel. No row
- * means nothing runs. The claim commits with the write and its audit row, or
- * rolls back with them, so a proposal runs at most once. An Auto claim asks
- * the policy again and refuses what only a user may decide. Returns the diff
- * the user saw.
+ * The claim commits or rolls back with the write, so a proposal runs at most
+ * once.
  */
 export async function claimProposal(
   db: Db,

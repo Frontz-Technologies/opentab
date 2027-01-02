@@ -25,10 +25,8 @@ export const ACT_ACTIVITY: Record<string, DocumentActivityType> = {
 };
 
 /**
- * Writes the history row of a document write in the command's own transaction,
- * so a refusal or a dry run (both roll back) leaves none and a failed row
- * rolls the write back. The payload holds the kind and plain facts, no text a
- * user typed.
+ * Written in the command's own transaction, so a refusal or dry run leaves
+ * none. The payload holds no text a user typed.
  */
 export function recordDocumentActivity(
   ctx: {

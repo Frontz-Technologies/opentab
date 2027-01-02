@@ -74,10 +74,8 @@ const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
 ];
 
 /**
- * A halved advance (`advanceReduced` from the calculator) gets its caveat
- * instead of minimum income (from year 4) for a freelancer, so the list never
- * grows. Partnerships swap the freelancer-only caveats for one partnership
- * caveat and add the halved-advance caveat.
+ * A halved advance gets its caveat instead of minimum income, so the list never
+ * grows.
  */
 function estimateCaveats(
   advanceReduced: boolean,

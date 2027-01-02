@@ -7,9 +7,8 @@ import { RECORD_STATUSES } from "./kinds";
 import { Money, ROUNDING_TOLERANCE } from "./money";
 
 /**
- * What issued (or booked) credits have credited on a document: the sum of their
- * link amounts. A link with no amount reduces nothing, and a draft or void
- * credit counts for nothing. `exceptCreditId` leaves one credit out.
+ * A link with no amount reduces nothing, and a draft or void credit counts for
+ * nothing.
  */
 export async function creditedAmount(
   db: Db,
@@ -66,9 +65,8 @@ export async function committedAmount(
 }
 
 /**
- * A credit read from a source is taken as it stands: it may exceed its caps by
- * the tolerance, and names what it names. One typed here (a sale's credit note
- * or a supplier credit a person entered) is held to them.
+ * A credit read from a source is taken as it stands and may exceed its caps by
+ * the tolerance; one typed here is held to them.
  */
 export const isFromSource = (credit: Document): boolean =>
   credit.issuer === "external" &&
@@ -135,11 +133,7 @@ function tolerance(external: boolean): Amount {
   return new Money(external ? ROUNDING_TOLERANCE : 0);
 }
 
-/**
- * What a credit takes off one document it names: the smaller of its own payable
- * total and what that document can still take. Nothing left: null. A fee or tax
- * withheld that the credit does not cover stays open.
- */
+/** A fee or tax withheld that the credit does not cover stays open. */
 export function linkAmount(
   creditPayable: string,
   targetPayable: string,
@@ -158,10 +152,7 @@ export function room(limit: string, taken: string, external: boolean): Amount {
 }
 
 /**
- * Checks every link of an issued-to-be credit note against its targets (the
- * caller has locked the credit and its targets): own invoice of the same client,
- * and the amounts. Used at issue and restore, as the links were only checked
- * against what was issued at link time.
+ * Used at issue and restore: at link time the caps saw only what was issued.
  */
 export async function assertCreditCaps(
   db: Db,

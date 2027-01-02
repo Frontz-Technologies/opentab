@@ -84,10 +84,8 @@ export async function lockBillPayments(
 }
 
 /**
- * Lock order of every bill writer: the payments of the bill first (by id),
- * then the bill. A payment that was voided while we waited for it is no longer
- * held; one that appeared meanwhile cannot be locked now without breaking the
- * order, so the caller reads again (changed_elsewhere).
+ * A payment that appeared meanwhile cannot be locked now without breaking the
+ * order, so the caller reads again.
  */
 export async function lockBillWithPayments(
   db: Db,
@@ -147,11 +145,7 @@ export async function wholePayment(
   return held[0]?.payment ?? null;
 }
 
-/**
- * Records one payment over the whole open balance of a bill on `paidOn`, in the
- * bill's currency (its rate only in a foreign one). The payment checks its own
- * date against closed periods, never the bill's. Nothing open: null.
- */
+/** The payment checks its own date against closed periods, never the bill's. */
 export async function payInFull(
   db: Db,
   input: {
@@ -219,9 +213,8 @@ const isLocked = (e: unknown): boolean =>
   (e.code === "total_below_committed" || e.code === "currency_locked");
 
 /**
- * What a payment that is made again keeps: its words always; its payer and
- * rate (set by hand) only when this edit moved neither the contact nor the
- * currency and rate of the bill.
+ * Its payer and rate are kept only when this edit moved neither the contact nor
+ * the currency and rate of the bill.
  */
 async function carryOf(
   db: Db,
@@ -265,9 +258,8 @@ async function isOverpaid(
 }
 
 /**
- * On its own day a payment stays when it still pays what the bill needs, to
- * the same payer at the same rate. What THIS edit changed decides: a payment
- * set up differently by hand stays when the edit left its payer and rate alone.
+ * What this edit changed decides: a payment set up differently by hand stays
+ * when the edit left its payer and rate alone.
  */
 async function paymentStays(
   db: Db,
@@ -348,9 +340,7 @@ function movesAmounts(
 }
 
 /**
- * Saves the bill and moves its one whole payment to `paidOn` (null: takes it
- * back). `db` is the writer's transaction; the edit may be tried in one nested
- * in it.
+ * `db` is the writer's transaction; the edit may be tried in one nested in it.
  */
 async function movePayment(
   db: Db,
@@ -398,20 +388,8 @@ async function movePayment(
 }
 
 /**
- * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
- * date". Absent: payments are untouched. A date: when the payment already is
- * that day's, covers what the edited bill still needs (payable less credits)
- * and has the bill's contact and rate (or this edit changed neither), nothing
- * moves; otherwise the one whole payment is voided and a new one is recorded
- * over the open balance. A payment larger than the bill needs (credited after
- * it was paid) is what really was paid: it stays on its day, and another day is
- * refused. null: the payment is voided; a bill paid in parts shows null too, so
- * its payments stay. The version is checked once, before the payment moves the
- * bill's own. Every rule holds on the RESULT, in one transaction.
- *
- * An automatic payment is not moved that way: its own day counts as not sent,
- * and an edit of the total or the rate changes it in place (`followTotal`).
- * Another day, or null, makes it a typed one like any other.
+ * A payment larger than the bill needs is what really was paid: it stays on its
+ * day, and another day is refused.
  */
 export async function updateBill(
   db: Db,

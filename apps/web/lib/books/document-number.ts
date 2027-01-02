@@ -1,9 +1,4 @@
-/**
- * Folds Greek capitals to Latin so `ΤΠΥ 12` (Greek) and `TPY 12` (Latin) match,
- * for look-alikes (Τ is T) and transliterations (Π is P). Look-alike wins where
- * both apply. A false match is harmless: decide.ts also checks tax ID and
- * total.
- */
+/** A false match is harmless: decide.ts also checks tax ID and total. */
 const GREEK_TO_LATIN: Record<string, string> = {
   Α: "A",
   Β: "B",

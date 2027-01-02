@@ -75,9 +75,8 @@ const ALL_CLIENTS = 10_000;
 const CHART_CLIENTS = 10;
 
 /**
- * Runs one query in a savepoint of the transaction. A query that fails rolls
- * back alone, so the other cards still load; a plain failed statement would
- * leave the whole transaction aborted.
+ * A failed query rolls back alone; a plain failed statement would leave the
+ * whole transaction aborted.
  */
 async function settle<T>(
   db: Db,
@@ -151,9 +150,8 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
   const endKey = end.toISOString().slice(0, 10);
 
   const prevRange = period === "all" ? null : comparisonRange({ start, end });
-  // A running period (the last day included) is compared whole with the same
-  // dates last year, so the figure so far is smaller. The last 30 days end today
-  // by definition and are not treated as running.
+  // A running period is compared with the same dates last year, so the figure
+  // so far is smaller. 30days ends today and is not running.
   const unfinished = period !== "30days" && endKey >= today;
   const comparisonLabel = prevRange
     ? t(unfinished ? "comparedWithSoFar" : "comparedWith")

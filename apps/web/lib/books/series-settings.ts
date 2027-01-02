@@ -27,11 +27,8 @@ export interface SeriesFields {
 }
 
 /**
- * Stores the organisation's default series of the kind in two statements: the
- * insert gives way to a row another save has just made, and the update waits
- * for it. The update sets only the fields that were sent, so an undefined
- * field keeps its stored value and a null pattern clears the pattern. The
- * counter next_number is never written here.
+ * The insert gives way to a row another save just made; the update waits.
+ * next_number is never written here.
  */
 export async function saveSeries(
   db: Db,

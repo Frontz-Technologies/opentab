@@ -15,9 +15,8 @@ const isShown = (key: string, always: readonly string[]) =>
   );
 
 /**
- * The fields that differ, a missing field counting as null; the fields named
- * in `always` and every hidden one are kept when they do not differ, so the
- * run compares them too.
+ * Fields named in `always` and every hidden one are kept even when they do not
+ * differ, so the run compares them too.
  */
 export function diffOf(
   before: Facts,

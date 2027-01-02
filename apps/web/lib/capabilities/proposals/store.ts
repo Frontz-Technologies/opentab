@@ -47,9 +47,8 @@ function jsonbText(v: unknown): string | undefined {
 }
 
 /**
- * The table's size check (`proposal_size_check`) for these values: the larger
- * of input and edited input, plus the diff, as jsonb text. Undefined when
- * jsonb cannot store a value (a lone surrogate, a NUL character).
+ * Mirrors the check `proposal_size_check`; undefined when jsonb cannot store
+ * it.
  */
 export function proposalBytes(v: {
   input: unknown;

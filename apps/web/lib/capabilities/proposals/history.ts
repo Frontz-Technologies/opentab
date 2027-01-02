@@ -19,9 +19,8 @@ const UNKNOWN = {
 };
 
 /**
- * The history as the model should read it: a call that stored a proposal
- * answers with what became of it, not with "waiting". The stored thread stays
- * as it is.
+ * The history as the model reads it: a call that stored a proposal answers with
+ * what became of it, not "waiting". The stored thread stays as it is.
  */
 export async function withProposalOutcomes(
   messages: UIMessage[],

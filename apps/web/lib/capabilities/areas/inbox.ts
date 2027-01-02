@@ -40,9 +40,8 @@ export const busy = (e: unknown) => {
 const notFound = () => new CapabilityError("not_found", "Not found");
 
 /**
- * A record that could not be booked. `carded` and `needs_supplier` are answers
- * and not errors because the card or the reason they stored must be committed:
- * an error would roll it back. Anything else is a refusal.
+ * `carded` and `needs_supplier` are answers, not errors: an error would roll
+ * back the card or reason they store.
  */
 function notBooked(reason: NotDraftableReason | undefined) {
   if (reason === "duplicate_found" || reason === "amount_mismatch") {

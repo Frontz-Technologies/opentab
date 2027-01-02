@@ -1,8 +1,4 @@
-/**
- * A submitted form as a plain object: one key gives a string, a repeated key
- * gives an array in order. Files and Next.js internal `$ACTION_` keys are
- * skipped.
- */
+/** Files and Next.js internal `$ACTION_` keys are skipped. */
 export function formDataToObject(
   fd: FormData,
 ): Record<string, string | string[]> {

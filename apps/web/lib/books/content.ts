@@ -118,9 +118,8 @@ function assertFits(lines: ComputedLine[], totals: Totals): void {
 }
 
 /**
- * Replaces all lines and line taxes of a document and sets its total columns:
- * the one place these are written (the header, status and rights are checked by
- * the callers). Returns the totals.
+ * The one place these are written; the header, status and rights are checked by
+ * the callers.
  */
 export async function writeContent(
   db: Db,
@@ -219,8 +218,7 @@ export async function writeContent(
 
 /**
  * The new payable total must still cover what is paid and credited on the
- * document; a credit note's total must still cover its link amounts, and a
- * credit with one link keeps that link equal to its total.
+ * document; a credit note's total must cover its link amounts.
  */
 async function assertTotalCovers(
   db: Db,

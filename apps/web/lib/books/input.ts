@@ -50,10 +50,8 @@ export async function orgCurrencyOf(db: Db, orgId: string): Promise<string> {
 }
 
 /**
- * The rate to store. The organisation's own currency is always 1 (another
- * stated rate is refused); a foreign currency never gets a rate by default:
- * the caller states it or looks it up. `rateBase` is the organisation
- * currency a looked-up rate was taken against; a typed rate has none.
+ * The organisation's own currency is always 1; a foreign currency never gets a
+ * rate by default.
  */
 export async function resolveRate(
   db: Db,

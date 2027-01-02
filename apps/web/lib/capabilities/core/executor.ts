@@ -151,14 +151,8 @@ async function runScoped(
 let savepointCounter = 0;
 
 /**
- * Runs a nested query in a read-only savepoint (a write fails with SQLSTATE
- * 25006). The savepoint is always rolled back, then released: a read has no
- * effects to keep, and the command gets read-write back.
- *
- * Contract: a nested query that hit an SQL error fails the whole command, even
- * when the query or its caller swallowed the error. The error is seen either
- * as a throw, or by a `select 1` probe that fails with 25P02 (the savepoint is
- * aborted). The scope is then marked and `inOrg` rolls everything back.
+ * A nested query that hit an SQL error fails the whole command, even when the
+ * error was swallowed; a `select 1` probe shows 25P02.
  */
 async function inSavepoint(
   tenant: ActiveTenant,
