@@ -15,11 +15,23 @@
       "sources": [
         {
           "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/basic-vat-rates",
-          "title": "AADE: basic VAT rates 24% (from 2016-06-01, ν. 4389/2016), 13% (from 2011-01-01, ΠΟΛ.1003/2011), 6% (from 2015-07-20, ν. 4334/2015); VAT Code ν. 2859/2000 art. 21"
+          "title": "AADE: basic VAT rates 24%, 13%, 6% (VAT Code ν. 2859/2000 art. 21); the 0% row (myDATA category 7) has no provision cited"
+        },
+        {
+          "url": "https://www.aade.gr/sites/default/files/2020-03/3-4%20%CE%BA%CE%B1%CE%B9%205-3%20%CE%A6%CE%95%CE%9A%2094-%CE%91-2016_0.pdf",
+          "title": "ν. 4389/2016 (ΦΕΚ Α' 94): 24% from 2016-06-01"
+        },
+        {
+          "url": "https://api.et.gr/apiFEK/1/2010/212/pdf",
+          "title": "ν. 3899/2010 arts 4 and 19 (ΦΕΚ Α' 212): 13% from 2011-01-01"
+        },
+        {
+          "url": "https://api.et.gr/apiFEK/1/2015/80/pdf",
+          "title": "ν. 4334/2015 (ΦΕΚ Α' 80, 2015-07-16): 6%"
         },
         {
           "url": "https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf",
-          "title": "0% as exempt, never zero rated (myDATA VAT category 7), in force since ν. 2859/2000 (2000-11-07)"
+          "title": "0% as exempt, never zero rated (myDATA VAT category 7)"
         }
       ],
       "reviewedOn": "2026-12-21"
