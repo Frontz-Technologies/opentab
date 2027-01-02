@@ -1,6 +1,5 @@
-// Shared ESLint block for Vitest test files: rules that catch a test which can
-// never fail or checks nothing. No style rules. Each package passes its own
-// `@vitest/eslint-plugin` and the test globs, so this file needs no dependencies.
+// ESLint rules for Vitest files that catch a test which cannot fail or checks nothing.
+// Each package passes its own `@vitest/eslint-plugin`: no dependencies here.
 
 const SELF_COMPARE_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
 
