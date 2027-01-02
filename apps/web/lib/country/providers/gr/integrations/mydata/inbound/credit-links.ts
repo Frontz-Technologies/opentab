@@ -56,11 +56,7 @@ async function openCredits(
   return open.map((row) => row.id);
 }
 
-/**
- * Links every stored credit whose named document is stored and not linked yet,
- * one command each: a refusal or a failure leaves it for the next run. False at
- * a busy turn: the step stops there.
- */
+/** Links every stored credit naming a stored document, one command each; a failed one waits. False at a busy turn. */
 export async function linkStoredCredits(
   orgId: string,
   records: SourceRecords,

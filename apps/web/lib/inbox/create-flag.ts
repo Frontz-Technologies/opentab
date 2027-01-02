@@ -152,13 +152,25 @@ async function canonicalOf(
   ];
 }
 
-/** The card for a stated MARK whose document does not agree with the record. False when it is there already. */
+/** The card for a record that cannot answer our sent document. False when it has one, open or closed. */
 export async function raiseNumberConflict(
   db: Db,
   orgId: string,
   inboxItemId: string,
   documentId: string,
 ): Promise<boolean> {
+  const [existing] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        eq(documentFlags.documentId, documentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
+      ),
+    );
+  if (existing) return false;
   const added = await db
     .insert(documentFlags)
     .values({
@@ -166,6 +178,7 @@ export async function raiseNumberConflict(
       kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
       inboxItemId,
       documentId,
+      detailJson: { reason: "needs_person" },
     })
     .onConflictDoNothing()
     .returning({ id: documentFlags.id });

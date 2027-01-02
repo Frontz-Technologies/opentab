@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { documents, INBOX_ITEM_SOURCE, inboxItems } from "@opentab/db/schema";
 import { KINDS, PeriodClosedError } from "@/lib/books";
-import { answerSentCopy, creditedReferences } from "@/lib/country";
+import { readerOf } from "@/lib/country";
 import {
   linkCredit,
   linkSentRecord,
@@ -20,6 +20,7 @@ import { kindOf } from "./documents/kind-of";
 
 const id = z.uuid();
 const written = { documentId: id, documentKind: z.enum(KINDS) };
+const unchanged = { kind: "unchanged" as const };
 
 /** The record under the organisation's turn. */
 async function lockedRecord(ctx: HandlerContext, inboxItemId: string) {
@@ -66,14 +67,12 @@ export const confirmSentDocument = defineCapability({
       : null,
   handler: async (ctx, { inboxItemId, documentId }) => {
     const { orgId } = ctx.principal;
-    const unchanged = { kind: "unchanged" as const };
     try {
       const row = await lockedRecord(ctx, inboxItemId);
-      // Only what we transmitted can be a copy of our own document.
       if (row.source !== INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED) return unchanged;
-      const kind = await answerSentCopy(ctx.db, orgId, row, documentId);
+      const reader = readerOf(row);
+      const kind = await reader.answerSentCopy(ctx.db, orgId, row, documentId);
       if (kind === "unchanged") return unchanged;
-      const target = { inboxItemId, documentId };
       if (kind === "differs") {
         const added = await raiseNumberConflict(
           ctx.db,
@@ -83,7 +82,8 @@ export const confirmSentDocument = defineCapability({
         );
         if (!added) return unchanged;
       } else if (kind === "cancelled") {
-        if (!(await flagCancelled(ctx.db, orgId, target))) return unchanged;
+        if (!(await flagCancelled(ctx.db, orgId, { inboxItemId, documentId })))
+          return unchanged;
       } else {
         await linkSentRecord(ctx.db, orgId, inboxItemId, documentId);
       }
@@ -120,18 +120,11 @@ export const linkSourceCredit = defineCapability({
       : null,
   handler: async (ctx, { inboxItemId }) => {
     const { orgId } = ctx.principal;
-    const unchanged = { kind: "unchanged" as const };
     try {
       const row = await lockedRecord(ctx, inboxItemId);
       if (!row.documentId || !row.rawPayloadJson) return unchanged;
       const [credit] = await ctx.db
-        .select({
-          id: documents.id,
-          kind: documents.kind,
-          status: documents.status,
-          payableTotal: documents.payableTotal,
-          issuer: documents.issuer,
-        })
+        .select()
         .from(documents)
         .where(
           and(eq(documents.orgId, orgId), eq(documents.id, row.documentId)),
@@ -146,7 +139,7 @@ export const linkSourceCredit = defineCapability({
       ) {
         return unchanged;
       }
-      const references = creditedReferences(row);
+      const references = readerOf(row).creditedReferences(row);
       // A savepoint: a closed period leaves no link of the several.
       const added = await ctx.db.transaction(async (tx) => {
         const parents = await parentsOfReferences(

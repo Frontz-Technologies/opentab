@@ -204,10 +204,14 @@ describe("sales on document: the same business gives the same answers", () => {
     await submit(a, { documentId: credit }, "400000000000001");
     await submit(b, { documentId: other }, "400000000000002");
     await inOrg(a, async (tx) => {
-      expect(await findSubmittedSale(tx, a, MARK)).toBe(id);
-      expect(await findSubmittedSale(tx, a, "400000000000001")).toBeNull();
-      expect(await findSubmittedSale(tx, a, "400000000000002")).toBeNull();
-      expect(await findSubmittedSale(tx, a, null)).toBeNull();
+      expect(await findSubmittedSale(tx, a, MARK, "invoice")).toBe(id);
+      expect(
+        await findSubmittedSale(tx, a, "400000000000001", "invoice"),
+      ).toBeNull();
+      expect(
+        await findSubmittedSale(tx, a, "400000000000002", "invoice"),
+      ).toBeNull();
+      expect(await findSubmittedSale(tx, a, null, "invoice")).toBeNull();
     });
   });
 
@@ -370,7 +374,9 @@ describe("sales on document: the code itself scopes by organisation", () => {
         "GR",
       ),
     ).toEqual([]);
-    expect(await findSubmittedSale(db as unknown as Db, a, MARK)).toBeNull();
+    expect(
+      await findSubmittedSale(db as unknown as Db, a, MARK, "invoice"),
+    ).toBeNull();
     expect(
       await linkRowToSaleDocument(db as unknown as Db, a, {
         kind: "invoice",

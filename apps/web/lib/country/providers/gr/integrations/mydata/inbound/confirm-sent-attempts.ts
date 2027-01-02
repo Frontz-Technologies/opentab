@@ -130,11 +130,7 @@ async function claimsOf(db: Db, orgId: string) {
   return claims.filter((c) => count.get(c.rowId) === 1);
 }
 
-/**
- * Confirms (or settles, or raises a card for) every own attempt that a stored
- * record answers, by the criteria of the per-record check. One failing pair
- * never stops the others; a repeat changes nothing. False at a busy turn.
- */
+/** Confirms, settles or raises a card for every own attempt a stored record answers. False at a busy turn. */
 export async function confirmSentAttempts(
   orgId: string,
   records: SourceRecords,

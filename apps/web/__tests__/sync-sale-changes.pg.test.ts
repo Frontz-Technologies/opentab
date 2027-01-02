@@ -237,7 +237,7 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
     }
   }, 120_000);
 
-  it("RACE-4: a person deletes the sale while the sync cancels it: the sale is left and a card asks (5 rounds)", async () => {
+  it("RACE-4: a person voids the sale while the sync cancels it: the person's void stands (5 rounds)", async () => {
     for (let i = 0; i < 5; i += 1) {
       const { orgId, doc } = await storedSale();
       const rowId = await rowOf(orgId);
@@ -246,19 +246,19 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
         await lockDocument(tx, orgId, doc.id);
         await tx
           .update(documents)
-          .set({ deletedAt: new Date() })
+          .set({ status: "void", voidReason: "entered_in_error" })
           .where(eq(documents.id, doc.id));
         const holder = await backendPid(tx as never);
         cancelling = cancelled(orgId, rowId);
         cancelling.catch(() => undefined);
         await waitUntilBlockedBy(db as never, holder);
       });
-      expect(await cancelling).toEqual({ kind: "carded" });
+      expect(await cancelling).toEqual({ kind: "unchanged" });
       const [after] = await db
         .select()
         .from(documents)
         .where(eq(documents.id, doc.id));
-      expect(after.status).toBe(doc.status);
+      expect(after.voidReason).toBe("entered_in_error");
     }
   }, 120_000);
 });

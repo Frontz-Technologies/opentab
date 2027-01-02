@@ -1,6 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
   type Document,
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   inboxItems,
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
@@ -67,13 +70,24 @@ async function linkedTo(
   return row?.documentId === documentId;
 }
 
-/** Links the record of our own sent document to it, unless it is linked. */
+/** Links the record of our own sent document to it, unless it is linked, and closes its number card. */
 export async function linkSentRecord(
   db: Db,
   orgId: string,
   inboxItemId: string,
   documentId: string,
 ): Promise<void> {
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
   await db
     .update(inboxItems)
     .set({
