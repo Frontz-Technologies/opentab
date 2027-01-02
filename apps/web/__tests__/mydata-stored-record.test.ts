@@ -1060,7 +1060,7 @@ describe("a sale cancelled and issued again under the same number", () => {
     await sync();
   };
   const sales = () => ({ ...context(), direction: "transmitted" as const });
-  const live = async () => {
+  const expectLive = async () => {
     expect(await bills()).toMatchObject([{ status: "issued" }]);
     expect(await cards()).toEqual([]);
   };
@@ -1068,9 +1068,9 @@ describe("a sale cancelled and issued again under the same number", () => {
   it("keeps the live sale when the cancelled copy is read after it", async () => {
     await sale(again());
     await sale(dead());
-    await live();
+    await expectLive();
     await sync();
-    await live();
+    await expectLive();
   });
 
   it("keeps it when the cancelled copy waited for a busy turn", async () => {
@@ -1083,14 +1083,14 @@ describe("a sale cancelled and issued again under the same number", () => {
     ).rejects.toThrow();
     await dispatchInvoice(sales(), again());
     await sync();
-    await live();
+    await expectLive();
   });
 
   it("keeps it when one of two live copies is cancelled, and voids on both", async () => {
     await sale(record());
     await sale(again());
     await cancel("transmitted");
-    await live();
+    await expectLive();
 
     m.transmitted.mockResolvedValueOnce(
       page([], {

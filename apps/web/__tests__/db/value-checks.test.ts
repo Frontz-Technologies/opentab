@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 const run = (text: string) => db.execute(sql.raw(text));
-const refuses = (text: string, constraint: string) =>
+const expectRefused = (text: string, constraint: string) =>
   expect(run(text)).rejects.toMatchObject({ cause: { constraint } });
 
 const item = (column: string, value: string) =>
@@ -41,23 +41,26 @@ describe("value checks", () => {
     ["pdf_state", "done", "inbox_item_pdf_state_check"],
     ["link_method", "guess", "inbox_item_link_method_check"],
   ])("refuses an unknown inbox %s", async (column, value, constraint) => {
-    await refuses(item(column, value), constraint);
+    await expectRefused(item(column, value), constraint);
   });
 
   it("refuses an unknown flag kind or status, and a flag about nothing", async () => {
-    await refuses(flag("test", "open", itemId), "document_flag_kind_check");
-    await refuses(
+    await expectRefused(
+      flag("test", "open", itemId),
+      "document_flag_kind_check",
+    );
+    await expectRefused(
       flag("possible_duplicate", "closed", itemId),
       "document_flag_status_check",
     );
-    await refuses(
+    await expectRefused(
       flag("possible_duplicate", "open", null),
       "document_flag_subject_check",
     );
   });
 
   it("refuses an unknown submission status", async () => {
-    await refuses(
+    await expectRefused(
       `insert into country_integration_submission (org_id, country_code, kind, status) values ('${orgId}', 'GR', 'mydata', 10)`,
       "country_integration_submission_status_check",
     );
@@ -65,7 +68,7 @@ describe("value checks", () => {
 
   it("refuses a closed period sharing a day with another, not with a reopened one", async () => {
     await run(period("2026-01-01", "2026-01-31"));
-    await refuses(
+    await expectRefused(
       period("2026-01-31", "2026-02-28"),
       "fiscal_period_no_overlap",
     );
@@ -73,6 +76,8 @@ describe("value checks", () => {
     await run(
       `update fiscal_period set reopened_at = now() where org_id = '${orgId}' and starts_on = '2026-01-01'`,
     );
-    await run(period("2026-01-15", "2026-01-20"));
+    await expect(
+      run(period("2026-01-15", "2026-01-20")),
+    ).resolves.toBeDefined();
   });
 });

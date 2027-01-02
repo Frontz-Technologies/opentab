@@ -534,11 +534,14 @@ describe("lines at 0% VAT", () => {
   });
 
   it("O1: a product marked zero rated is published without a reason", async () => {
-    await idOf(
+    const id = await idOf(
       createAndPublishSale(
         formOf({ lines: [line({ categoryCode: "Z", taxRate: "0" })] }),
       ),
     );
+    expect((await read(id)).lines[0]?.taxes).toMatchObject([
+      { categoryCode: "Z", exemptionReasonCode: null },
+    ]);
   });
 });
 

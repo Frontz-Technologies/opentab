@@ -67,6 +67,7 @@ Every server action that reads or writes org data needs a test in `apps/web/__te
 - For fetch use `vi.stubGlobal("fetch", fetchMock)`, as in `apps/web/__tests__/fx-frankfurter.test.ts`.
 - Mock at the boundary (db holder, session, SDK clients), not the code under test.
 - Tests never branch on the real date: pin the clock with `vi.setSystemTime` or pass the date in. Tax rules change every year, and a check on the real year fails on 1 January. Lint flags direct comparisons of today's year or month with a number; don't store today's year and compare it either.
+- A test must be able to fail: lint rules in `packages/eslint.vitest.mjs`. Name a helper that asserts `expect<Name>`, or add it to the list its package passes to `vitestTestConfig`.
 
 ## Assistant-eval goldens
 

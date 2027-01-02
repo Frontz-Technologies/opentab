@@ -85,6 +85,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "^1.6.30",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.5.2",
     "eslint-plugin-boundaries": "^7.4.5",

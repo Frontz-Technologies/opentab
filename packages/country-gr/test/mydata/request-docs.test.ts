@@ -35,7 +35,7 @@ const config = {
 const sandbox = { ...config, environment: "sandbox" as const };
 
 const opts = () => ({
-  sleep: vi.fn(async (_ms: number) => undefined),
+  sleep: vi.fn<(ms: number) => Promise<undefined>>(async () => undefined),
   now: () => Date.parse("2025-01-01T00:00:00Z"),
   random: () => 0,
 });

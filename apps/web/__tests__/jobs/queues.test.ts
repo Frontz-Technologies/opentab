@@ -190,11 +190,9 @@ describe("enqueue", () => {
       await import("../../lib/jobs/deadline");
 
     const down = enqueue("delete-stored-files", payload);
-    const assertion = expect(down).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
+    const failure = down.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS);
-    await assertion;
+    expect(await failure).toBeInstanceOf(QueueUnavailableError);
     expect(QueueMock).not.toHaveBeenCalled();
 
     FakeRedis.last!.goReady();
@@ -297,11 +295,9 @@ describe("enqueue", () => {
 
     const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
-    const assertion = expect(pending).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
+    const failure = pending.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS);
-    await assertion;
+    expect(await failure).toBeInstanceOf(QueueUnavailableError);
 
     const spy = vi.fn();
     process.on("unhandledRejection", spy);
@@ -333,11 +329,9 @@ describe("pingRedis", () => {
       await import("../../lib/jobs/deadline");
 
     const pending = pingRedis();
-    const assertion = expect(pending).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
+    const failure = pending.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS);
-    await assertion;
+    expect(await failure).toBeInstanceOf(QueueUnavailableError);
     expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
   });
 
@@ -347,9 +341,7 @@ describe("pingRedis", () => {
     const { QueueUnavailableError, ENQUEUE_DEADLINE_MS } =
       await import("../../lib/jobs/deadline");
     const pending = pingRedis();
-    const assertion = expect(pending).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
+    const failure = pending.catch((e: unknown) => e);
     let settled = false;
     pending.then(
       () => {
@@ -363,7 +355,7 @@ describe("pingRedis", () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
-    await assertion;
+    expect(await failure).toBeInstanceOf(QueueUnavailableError);
     expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
   });
 
@@ -374,11 +366,9 @@ describe("pingRedis", () => {
       await import("../../lib/jobs/deadline");
 
     const pending = pingRedis();
-    const assertion = expect(pending).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
+    const failure = pending.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS);
-    await assertion;
+    expect(await failure).toBeInstanceOf(QueueUnavailableError);
 
     FakeRedis.last!.goReady();
     await vi.advanceTimersByTimeAsync(0);

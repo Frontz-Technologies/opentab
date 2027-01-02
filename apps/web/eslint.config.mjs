@@ -1,4 +1,7 @@
+import vitest from "@vitest/eslint-plugin";
 import { createRequire } from "module";
+import { commentConfig } from "../../packages/eslint.comments.mjs";
+import { vitestTestConfig } from "../../packages/eslint.vitest.mjs";
 
 const require = createRequire(import.meta.url);
 const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
@@ -286,16 +289,13 @@ const eslintConfig = [
     },
   },
   // See docs/CONVENTIONS.md "Comment hygiene".
-  {
-    plugins: {
-      "opentab-comments": {
-        rules: {
-          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
-        },
-      },
-    },
-    rules: { "opentab-comments/max-comment-lines": "error" },
-  },
+  commentConfig,
+  // A test that can never fail or checks nothing. Rules: packages/eslint.vitest.mjs.
+  vitestTestConfig(
+    vitest,
+    ["__tests__/**/*.{ts,tsx}"],
+    ["staysWithTheLink", "moved", "lostRun", "unpaidWithCard", "withinBound"],
+  ),
   // "use server" files export async functions only. See the
   // adding-feature-page skill.
   {

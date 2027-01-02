@@ -26,7 +26,7 @@ import { backendPid, waitUntilBlockedBy } from "../helpers/pg-wait";
 const enabled = process.env.TENANCY_PG === "1";
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
@@ -244,20 +244,21 @@ describe.skipIf(!enabled)("the file sweep beside a writer", () => {
     const documentId = await createDocument(db, org, "bill");
     const removal = await heldSweep(org);
 
-    const attach = expect(
-      asApp(db, org, (tx) =>
-        attachFile(tx, {
-          orgId: org,
-          documentId,
-          fileId: file.id,
-          provenance: "manual",
-        }),
-      ),
-    ).rejects.toThrow("no longer stored");
+    const attached = asApp(db, org, (tx) =>
+      attachFile(tx, {
+        orgId: org,
+        documentId,
+        fileId: file.id,
+        provenance: "manual",
+      }),
+    ).catch((e: unknown) => e);
     await waitUntilBlockedBy(db, removal.pid);
     await removal.commit();
 
-    await attach;
+    expect(await attached).toHaveProperty(
+      "message",
+      expect.stringContaining("no longer stored"),
+    );
     expect(await rowOf(file.id)).toBeUndefined();
   });
 

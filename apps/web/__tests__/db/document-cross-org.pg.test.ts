@@ -1,5 +1,5 @@
 /** The same cross-organisation cases on a real PostgreSQL. Runs only with TENANCY_PG=1. */
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { expect, afterAll, beforeAll, describe, it } from "vitest";
 import { createDb } from "@opentab/db";
 import {
   crossOrgCases,
@@ -11,7 +11,7 @@ type Sql = ReturnType<typeof createDb>["$client"];
 const enabled = process.env.TENANCY_PG === "1";
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 describe.skipIf(!enabled)(
