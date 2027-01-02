@@ -41,7 +41,7 @@ function makeInvoice(overrides: Partial<MyDataInvoice> = {}): MyDataInvoice {
   };
 }
 
-function inOrder(xml: string, ...tags: string[]) {
+function expectInOrder(xml: string, ...tags: string[]) {
   const positions = tags.map((t) => xml.indexOf(t));
   expect(positions.every((p) => p >= 0)).toBe(true);
   expect([...positions].sort((a, b) => a - b)).toEqual(positions);
@@ -61,7 +61,7 @@ describe("mydata xml-builder foreign counterpart", () => {
       }),
     ]);
     expect(xml).toContain("<name>Beispiel GmbH &amp; Co</name>");
-    inOrder(
+    expectInOrder(
       xml.slice(xml.indexOf("<counterpart>")),
       "<vatNumber>555555555</vatNumber>",
       "<country>DE</country>",
@@ -95,7 +95,7 @@ describe("mydata xml-builder vatExemptionCategory", () => {
         ],
       }),
     ]);
-    inOrder(
+    expectInOrder(
       xml,
       "</vatAmount>",
       "<vatExemptionCategory>14</vatExemptionCategory>",

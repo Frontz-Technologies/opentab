@@ -118,13 +118,13 @@ describe("loadMydataConfig — cross-org", () => {
   });
 
   async function codeOf(orgId: string) {
-    try {
-      await loadMydataConfig(dbHolder.current, orgId);
-    } catch (err) {
-      expect(err).toBeInstanceOf(MydataInboundError);
-      return (err as InstanceType<typeof MydataInboundError>).code;
-    }
-    return "ok";
+    const failed = await loadMydataConfig(dbHolder.current, orgId).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    if (!failed) return "ok";
+    expect(failed).toBeInstanceOf(MydataInboundError);
+    return (failed as InstanceType<typeof MydataInboundError>).code;
   }
 
   it("returns each organisation's own decrypted config", async () => {

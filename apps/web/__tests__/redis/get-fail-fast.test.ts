@@ -73,10 +73,11 @@ describe("getFailFastRedis / whenReady", () => {
     const redis = getFailFastRedis();
 
     vi.useFakeTimers();
-    const assertion = expect(whenReady(redis)).rejects.toThrow(
-      "redis not ready",
-    );
+    const failure = whenReady(redis).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(2000);
-    await assertion;
+    expect(await failure).toHaveProperty(
+      "message",
+      expect.stringContaining("redis not ready"),
+    );
   });
 });

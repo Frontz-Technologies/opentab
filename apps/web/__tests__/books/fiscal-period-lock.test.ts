@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { documents } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   applyTransition,
@@ -154,6 +156,8 @@ describe("R-5: a closed period guards booked or issued records and issuing", () 
     await asApp(db, orgA, (tx) =>
       restoreDocument(tx, { orgId: orgA, documentId: id }),
     );
+    const [row] = await db.select().from(documents).where(eq(documents.id, id));
+    expect(row).toMatchObject({ issueDate: "2026-02-01", deletedAt: null });
   });
 
   it("refuses issuing a draft dated inside, by issue and by send", async () => {

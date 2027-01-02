@@ -3,7 +3,7 @@ import { buildRequestQuery, toMydataDate } from "../../src/mydata";
 import { MydataInboundError } from "../../src/mydata";
 import { parseRetryAfter } from "../../src/mydata";
 
-function rejects(query: Parameters<typeof buildRequestQuery>[0]) {
+function expectInvalidQuery(query: Parameters<typeof buildRequestQuery>[0]) {
   try {
     buildRequestQuery(query);
   } catch (err) {
@@ -91,26 +91,26 @@ describe("buildRequestQuery: invalid", () => {
     ["short VAT number", { mark: "0", entityVatNumber: "12345678" }],
     ["VAT number with letters", { mark: "0", entityVatNumber: "12345678a" }],
   ])("rejects %s", (_name, query) => {
-    rejects(query);
+    expectInvalidQuery(query);
   });
 
   it("rejects half or bad continuation keys", () => {
-    rejects({
+    expectInvalidQuery({
       mark: "0",
       continuation: { nextPartitionKey: "a" } as never,
     });
-    rejects({
+    expectInvalidQuery({
       mark: "0",
       continuation: { nextPartitionKey: "", nextRowKey: "b" },
     });
-    rejects({
+    expectInvalidQuery({
       mark: "0",
       continuation: {
         nextPartitionKey: "a".repeat(1025),
         nextRowKey: "b",
       },
     });
-    rejects({
+    expectInvalidQuery({
       mark: "0",
       continuation: { nextPartitionKey: "a\nb", nextRowKey: "b" },
     });

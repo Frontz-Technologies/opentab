@@ -17,11 +17,6 @@ describe("detectCountryFromTaxId", () => {
     expect(detectCountryFromTaxId("123456789", null)).toBeNull();
     expect(detectCountryFromTaxId("123456789", "EL")).toBe("GR");
   });
-  it("reads nine bare digits as Greek only for a Greek organisation", () => {
-    expect(detectCountryFromTaxId("123456789", "DE")).toBeNull();
-    expect(detectCountryFromTaxId("123456789", null)).toBeNull();
-    expect(detectCountryFromTaxId("123456789", "EL")).toBe("GR");
-  });
   it("detects EU VAT with country prefix", () => {
     expect(detectCountryFromTaxId("DE123456789", "GR")).toBe("DE");
     expect(detectCountryFromTaxId("FR12345678901", "GR")).toBe("FR");
