@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
+import { cleanQueryErrors } from "@opentab/db/query-error";
 import { appDb } from "./pool";
 
 /** The package behind a share link, as the routing keys of its organisation. */
@@ -13,11 +14,13 @@ export async function resolveSharePackage(
   tokenHash: string,
   base: Db = appDb,
 ): Promise<SharedPackage | null> {
-  const [row] = await base
-    .select({
-      packageId: sql<string>`package_id`,
-      orgId: sql<string>`package_org_id`,
-    })
-    .from(sql`resolve_share_package(${tokenHash})`);
+  const [row] = await cleanQueryErrors(async () =>
+    base
+      .select({
+        packageId: sql<string>`package_id`,
+        orgId: sql<string>`package_org_id`,
+      })
+      .from(sql`resolve_share_package(${tokenHash})`),
+  );
   return row ?? null;
 }

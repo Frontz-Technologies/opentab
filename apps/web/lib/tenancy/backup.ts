@@ -1,5 +1,6 @@
 import { isNotNull, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
+import { cleanQueryErrors, toQueryError } from "@opentab/db/query-error";
 import { files as storedFiles } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 
@@ -32,16 +33,13 @@ export function backupConnection(): { url: string; role?: string } {
 
 let pool: Db | undefined;
 
-// drizzle's own message is only "Failed query: ..."; the server's reason is in the cause.
-const reasonOf = (err: unknown) =>
-  ((err as Error).cause as Error | undefined)?.message ??
-  (err as Error).message;
+// The server's reason is in the cause, and only where it names no value.
+const reasonOf = (err: unknown) => {
+  const seen = toQueryError(err) as Error;
+  return (seen.cause as Error | undefined)?.message ?? seen.message;
+};
 
-/**
- * The dump runs while the snapshot is open, so it agrees with the file list. A
- * login that cannot skip RLS fails instead of listing nothing.
- */
-export async function withBackupSnapshot(
+async function openSnapshot(
   writeDump: (snapshot: string) => Promise<void>,
 ): Promise<BackupFileRow[]> {
   const { url, role } = backupConnection();
@@ -58,7 +56,7 @@ export async function withBackupSnapshot(
           });
           throw new Error(
             `The backup login may not switch to ${role}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL.`,
-            { cause: err },
+            { cause: toQueryError(err) },
           );
         }
       }
@@ -91,4 +89,14 @@ export async function withBackupSnapshot(
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+/**
+ * The dump runs while the snapshot is open, so it agrees with the file list. A
+ * login that cannot skip RLS fails instead of listing nothing.
+ */
+export function withBackupSnapshot(
+  writeDump: (snapshot: string) => Promise<void>,
+): Promise<BackupFileRow[]> {
+  return cleanQueryErrors(() => openSnapshot(writeDump));
 }

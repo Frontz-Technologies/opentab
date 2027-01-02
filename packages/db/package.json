@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
     "./rules": "./src/rules.ts",
+    "./query-error": "./src/query-error.ts",
     "./test-utils": "./src/test-utils.ts"
   },
   "scripts": {

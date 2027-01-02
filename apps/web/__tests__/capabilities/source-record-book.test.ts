@@ -17,7 +17,7 @@ vi.mock("@/lib/db", async () =>
 );
 // `held`: another write has the turn. `refuse`: the booking writes, then refuses.
 const { state } = vi.hoisted(() => ({
-  state: { held: false, refuse: false },
+  state: { held: false, refuse: false, fail: undefined as Error | undefined },
 }));
 vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
@@ -44,7 +44,7 @@ vi.mock("@/lib/inbox", async (importOriginal) => {
         .where(eq(schema.inboxItems.id, id))
         .returning();
       optionsFor(row!);
-      throw new real.BuildError("period_closed");
+      throw state.fail ?? new real.BuildError("period_closed");
     },
   };
 });
@@ -75,6 +75,7 @@ import {
 } from "@/lib/country/providers/gr/integrations/mydata/inbound/record-dispatch";
 import { completeUnfinished } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair";
 import { records } from "../helpers/sync";
+import { failedQuery, VALUE } from "../helpers/query-error-fixtures";
 
 const OTHER = randomUUID();
 const NAME = "book_source_record";
@@ -93,6 +94,7 @@ beforeEach(async () => {
   await db.execute(sql`delete from audit_event`);
   state.held = false;
   state.refuse = false;
+  state.fail = undefined;
 });
 
 const rows = () => db.select().from(auditEvents);
@@ -236,6 +238,23 @@ describe(NAME, () => {
       data: { kind: "unchanged" },
     });
     expect(await rows()).toHaveLength(1);
+  });
+
+  it("logs a failed booking by its query, without values", async () => {
+    const { inboxItemId } = await stored({}, { manualOnly: true });
+    const record = reread((await rowOf(inboxItemId)).externalRef!, "248.00");
+    state.refuse = true;
+    state.fail = failedQuery("document");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await execute(
+      CORRECT,
+      { inboxItemId, record, manualOnly: false },
+      await job(),
+    );
+    const out = warn.mock.calls.join("\n");
+    warn.mockRestore();
+    expect(out).toContain("Failed query (select document 22P02)");
+    expect(out).not.toContain(VALUE);
   });
 
   it.each([
