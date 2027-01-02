@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import type { Difference } from "@/lib/inbox/reconcile-types";
+import type { Difference } from "@/lib/inbox";
 import { formatAmount } from "./format-amount";
 
 type Translate =

@@ -19,7 +19,7 @@ import type {
   IntegrationSubmitResult,
 } from "@opentab/country-kit";
 import { storedLines } from "@/lib/books";
-import { getCountryProvider } from "@/lib/country";
+import { getCountryProvider } from "./provider";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,

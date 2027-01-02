@@ -14,7 +14,7 @@ import { getRecentBulkBatches } from "./sync-actions";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { todayFor } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
-import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
+import { getSyncStatus } from "@/lib/country";
 
 type LoginProblem =
   "unreadableLogin" | "undecryptableLogin" | "unreadableLoginMember";

@@ -35,10 +35,7 @@ import {
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { currentCopies } from "@/lib/country/send-outcome";
-import {
-  assertMarkFree,
-  SubmissionRefusedError,
-} from "@/lib/country/resolve-submission";
+import { assertMarkFree, SubmissionRefusedError } from "@/lib/country/mark";
 import { resolveCounterpartCountry } from "../counterpart";
 import { sentNumber } from "../sent-number";
 import { matchSent } from "./find-sent";
@@ -313,7 +310,7 @@ export async function settleSentCopy(
     try {
       await assertMarkFree(
         tx,
-        { orgId, documentId: doc.id, integration: INTEGRATION },
+        { orgId, documentId: doc.id },
         invoice.mark,
         sub.id,
       );
