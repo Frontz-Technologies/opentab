@@ -97,7 +97,7 @@ vi.mock("@/lib/tenancy/pool", async () => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;

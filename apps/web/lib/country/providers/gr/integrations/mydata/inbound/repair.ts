@@ -4,11 +4,8 @@
 import { asc } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
-import {
-  OrgLockTimeoutError,
-  resumeSourceRecord,
-  type IngestOutcome,
-} from "@/lib/inbox";
+import type { SourceRecords } from "@opentab/country-kit";
+import { OrgLockTimeoutError, type IngestOutcome } from "@/lib/inbox";
 import { confirmSentAttempts } from "./confirm-sent-attempts";
 import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
@@ -17,12 +14,11 @@ import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import type { MydataDirection } from "./mapper";
 import {
-  applyCancelledTarget,
+  cancelRecord,
   failureCode,
-  hasCancellableTarget,
   isWaiting,
   noteSourceFailure,
-  settleOptionsFor,
+  writesWith,
   sourceForDirection,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
@@ -33,10 +29,14 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
-export const linkWaitingCredits = async (orgId: string) => {
-  await linkStoredCredits(orgId);
-  await confirmSentAttempts(orgId);
-  await retryWaitingCancels(orgId);
+export const linkWaitingCredits = async (
+  orgId: string,
+  records: SourceRecords,
+) => {
+  // A busy turn ends the step: the next run does it again.
+  if (!(await linkStoredCredits(orgId, records))) return;
+  if (!(await confirmSentAttempts(orgId, records))) return;
+  await retryWaitingCancels(orgId, records);
 };
 
 /** Counts what a repaired row turned into. */
@@ -65,6 +65,7 @@ function tallyRepair(
  * attempt counters.
  */
 export async function completeUnfinished(
+  records: SourceRecords,
   orgId: string,
   cursor: MydataCursor,
   counts: SyncCounts,
@@ -92,22 +93,21 @@ export async function completeUnfinished(
         received ? "received" : "issued",
       );
       // Matched and flagged like a new record before anything is created.
-      const outcome = await resumeSourceRecord(
-        orgId,
-        row.id,
-        settleOptionsFor(invoice, direction),
-      );
+      const outcome = await writesWith(records).book(row.id);
       if (!outcome) continue;
       next = clearAttempt(next, mark);
       tallyRepair(counts, outcome, policy.kind === "credit_note");
-      if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
-        await applyCancelledTarget(orgId, outcome);
+      if (invoice.cancelledByMark && outcome.kind !== "ignored") {
+        await cancelRecord(records, row.id);
       }
     } catch (err) {
       // A busy turn: nothing is wrong, and the row stays to be settled.
       if (err instanceof OrgLockTimeoutError) continue;
-      if (!isWaiting(err)) next = recordAttempt(next, mark);
-      addFailed(counts, mark, failureCode(err));
+      if (isWaiting(err)) counts.unmatched++;
+      else {
+        next = recordAttempt(next, mark);
+        addFailed(counts, mark, failureCode(err));
+      }
       await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }
   }

@@ -13,6 +13,7 @@ import {
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { SourceRecords } from "@opentab/country-kit";
 import { inOrg } from "@/lib/tenancy";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
@@ -20,14 +21,10 @@ import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/mark";
 import {
   carriesNumber,
   currentAttempt,
-  isUnclearSend,
-  judgeSentCopy,
-  raiseStatedDiffers,
-  settleSentCopy,
+  isOpenSend,
   type SentPair,
 } from "./confirm-sent-copy";
 import { payloadAsInvoice } from "./received-builder";
-import { flagCancelled } from "./record-dispatch";
 
 const log = createLogger("mydata-confirm-sent");
 const BATCH = 500;
@@ -117,8 +114,7 @@ async function claimsOf(db: Db, orgId: string) {
     const current = await currentAttempt(db, orgId, doc.id);
     if (current?.id !== sub.id) continue;
     const stated = sub.status === STATUS.STATED;
-    const waiting = sub.status === STATUS.PENDING;
-    if (!stated && !waiting && !isUnclearSend(sub)) continue;
+    if (!stated && !isOpenSend(sub)) continue;
     const via = stated ? "stated" : "number";
     const found = (await recordsFor(db, orgId, { doc, sub, via })).filter(
       (r) =>
@@ -134,37 +130,19 @@ async function claimsOf(db: Db, orgId: string) {
   return claims.filter((c) => count.get(c.rowId) === 1);
 }
 
-/** What one record does to one attempt: confirm it, settle a void document, or raise the card. */
-async function answer(db: Db, orgId: string, c: Claim): Promise<void> {
-  const verdict = await judgeSentCopy(db, orgId, c, c.invoice);
-  let done: "done" | "skipped" | "conflict" = "skipped";
-  if (verdict === "confirm") {
-    done = await settleSentCopy(db, orgId, c, c.invoice, "confirmed");
-  } else if (verdict === "cancelled" && c.doc.status === "void") {
-    done = await settleSentCopy(db, orgId, c, c.invoice, "cancelled");
-  } else if (verdict === "cancelled") {
-    await flagCancelled(db, orgId, {
-      inboxItemId: c.rowId,
-      documentId: c.doc.id,
-    });
-  }
-  if (verdict === "differs" || done === "conflict") {
-    await raiseStatedDiffers(db, orgId, c.rowId, c.doc.id);
-  }
-}
-
-/**
- * Confirms (or settles, or raises a card for) every own attempt that a stored
- * record answers, by the criteria of the per-record check. One failing pair
- * never stops the others; a repeat changes nothing.
- */
-export async function confirmSentAttempts(orgId: string): Promise<void> {
+/** Confirms, settles or raises a card for every own attempt a stored record answers. False at a busy turn. */
+export async function confirmSentAttempts(
+  orgId: string,
+  records: SourceRecords,
+): Promise<boolean> {
   for (const claim of await inOrg({ orgId }, (db) => claimsOf(db, orgId))) {
     try {
-      await inOrg({ orgId }, (db) => answer(db, orgId, claim));
+      const out = await records.confirmSent(claim.rowId, claim.doc.id);
+      if (out.kind === "busy") return false;
     } catch {
       // Codes only: never the record or the MARKs.
       log.warn("confirm sent copy failed", { documentId: claim.doc.id });
     }
   }
+  return true;
 }

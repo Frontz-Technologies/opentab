@@ -49,6 +49,7 @@ import { seedBill } from "./helpers/purchase-view";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { emptyCounts } = await import(`${mydata}/counts`);
 const { previewMarkPaid, confirmMarkPaid } = await import(
   `${mydata}/mark-paid`
@@ -152,6 +153,7 @@ const syncCtx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(ORG),
   counts: emptyCounts(),
 });
 const syncedDoc = async () => {

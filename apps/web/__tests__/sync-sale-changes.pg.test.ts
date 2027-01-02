@@ -45,7 +45,8 @@ import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
-const { cancelSaleDocument } = await import(`${mydata}/cancel-sale-document`);
+const { records } = await import("./helpers/sync");
+const { cancelRow } = await import("../lib/inbox/cancel-source");
 const { emptyCounts } = await import(`${mydata}/counts`);
 const { confirmSentAttempts } = await import(`${mydata}/confirm-sent-attempts`);
 
@@ -67,6 +68,7 @@ async function storedSale() {
       direction: "transmitted",
       startDate: "2000-01-01",
       dryRun: false,
+      records: records(org.id),
       counts: emptyCounts(),
     },
     parsedInvoice(mark, { counterpartVat: "987654321", aa: String(n) }),
@@ -77,6 +79,18 @@ async function storedSale() {
     .where(eq(documents.orgId, org.id));
   return { orgId: org.id, doc };
 }
+
+const rowOf = async (orgId: string) => {
+  const [row] = await db
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
+    .where(eq(inboxItems.orgId, orgId));
+  return row.id;
+};
+
+/** The sync's cancellation, as the job command applies it. */
+const cancelled = (orgId: string, rowId: string) =>
+  records(orgId).cancel(rowId, `4200000${String(++n).padStart(8, "0")}`);
 
 const active = (orgId: string) =>
   db
@@ -102,7 +116,8 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
   it("RACE-1: a person's payment holds the document while the sync cancels: the payment is voided with it (5 rounds)", async () => {
     for (let i = 0; i < 5; i += 1) {
       const { orgId, doc } = await storedSale();
-      let cancelling!: Promise<string>;
+      const rowId = await rowOf(orgId);
+      let cancelling!: ReturnType<typeof cancelled>;
       await db.transaction(async (tx) => {
         await recordPayment(tx, {
           orgId,
@@ -113,14 +128,12 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
           allocations: [{ documentId: doc.id, amount: "10.00" }],
         });
         const holder = await backendPid(tx as never);
-        cancelling = db.transaction((t) =>
-          cancelSaleDocument(t, orgId, doc.id),
-        );
+        cancelling = cancelled(orgId, rowId);
         cancelling.catch(() => undefined);
         // The cancellation waits on the lock the payment holds.
         await waitUntilBlockedBy(db as never, holder);
       });
-      expect(await cancelling).toBe("voided");
+      expect(await cancelling).toMatchObject({ kind: "voided" });
       const [after] = await db
         .select()
         .from(documents)
@@ -133,9 +146,10 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
   it("RACE-2: the cancellation holds the document while a person pays: the payment is refused (5 rounds)", async () => {
     for (let i = 0; i < 5; i += 1) {
       const { orgId, doc } = await storedSale();
+      const rowId = await rowOf(orgId);
       let paying!: Promise<unknown>;
       await db.transaction(async (tx) => {
-        await cancelSaleDocument(tx, orgId, doc.id);
+        await cancelRow(tx, orgId, rowId, doc.id);
         const holder = await backendPid(tx as never);
         paying = db.transaction((t) =>
           recordPayment(t, {
@@ -210,7 +224,7 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
           })
           .where(eq(submissions.id, attempt.id));
         const holder = await backendPid(tx as never);
-        stepping = confirmSentAttempts(orgId, ["invoice", "credit_note"]);
+        stepping = confirmSentAttempts(orgId, records(orgId));
         stepping.catch(() => undefined);
         await waitUntilBlockedBy(db as never, holder);
       });
@@ -220,6 +234,31 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
         .from(submissions)
         .where(eq(submissions.id, attempt.id));
       expect(after).toMatchObject({ status: STATUS.FAILED, externalId: null });
+    }
+  }, 120_000);
+
+  it("RACE-4: a person voids the sale while the sync cancels it: the person's void stands (5 rounds)", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { orgId, doc } = await storedSale();
+      const rowId = await rowOf(orgId);
+      let cancelling!: ReturnType<typeof cancelled>;
+      await db.transaction(async (tx) => {
+        await lockDocument(tx, orgId, doc.id);
+        await tx
+          .update(documents)
+          .set({ status: "void", voidReason: "entered_in_error" })
+          .where(eq(documents.id, doc.id));
+        const holder = await backendPid(tx as never);
+        cancelling = cancelled(orgId, rowId);
+        cancelling.catch(() => undefined);
+        await waitUntilBlockedBy(db as never, holder);
+      });
+      expect(await cancelling).toEqual({ kind: "unchanged" });
+      const [after] = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, doc.id));
+      expect(after.voidReason).toBe("entered_in_error");
     }
   }, 120_000);
 });

@@ -345,6 +345,7 @@ CREATE TABLE "document" (
 	"status" text NOT NULL,
 	"series_id" uuid,
 	"number" varchar(100),
+	"number_key" text,
 	"contact_id" uuid,
 	"counterparty_name" varchar(255),
 	"counterparty_tax_id" varchar(50),
@@ -380,6 +381,7 @@ CREATE TABLE "document" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "document_org_id_id_idx" UNIQUE("org_id","id"),
+	CONSTRAINT "document_number_has_key" CHECK (("document"."number" IS NULL) = ("document"."number_key" IS NULL)),
 	CONSTRAINT "document_kind_valid" CHECK (kind IN ('invoice', 'credit_note', 'debit_note', 'proforma', 'quote', 'bill', 'supplier_credit')),
 	CONSTRAINT "document_direction_matches_kind" CHECK (direction = CASE WHEN kind IN ('bill', 'supplier_credit') THEN 'purchase' ELSE 'sale' END),
 	CONSTRAINT "document_status_valid" CHECK (CASE kind WHEN 'invoice' THEN status IN ('draft', 'issued', 'void') WHEN 'credit_note' THEN status IN ('draft', 'issued', 'void') WHEN 'debit_note' THEN status IN ('draft', 'issued', 'void') WHEN 'proforma' THEN status IN ('draft', 'issued', 'converted', 'void') WHEN 'quote' THEN status IN ('draft', 'sent', 'accepted', 'rejected', 'converted') WHEN 'bill' THEN status IN ('booked', 'void') WHEN 'supplier_credit' THEN status IN ('booked', 'void') ELSE false END),
@@ -1034,6 +1036,7 @@ CREATE INDEX "document_org_kind_status_idx" ON "document" USING btree ("org_id",
 CREATE INDEX "document_org_direction_date_idx" ON "document" USING btree ("org_id","direction","issue_date");--> statement-breakpoint
 CREATE INDEX "document_org_contact_idx" ON "document" USING btree ("org_id","contact_id");--> statement-breakpoint
 CREATE INDEX "document_org_series_idx" ON "document" USING btree ("org_id","series_id");--> statement-breakpoint
+CREATE INDEX "document_org_number_key_idx" ON "document" USING btree ("org_id","number_key");--> statement-breakpoint
 CREATE INDEX "document_org_category_idx" ON "document" USING btree ("org_id","category_id");--> statement-breakpoint
 CREATE INDEX "document_org_counterparty_tax_id_idx" ON "document" USING btree ("org_id","counterparty_tax_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_org_kind_number_idx" ON "document" USING btree ("org_id","kind","number") WHERE "document"."direction" = 'sale' AND "document"."number" IS NOT NULL AND NOT ("document"."issuer" = 'external' AND "document"."status" = 'void');--> statement-breakpoint

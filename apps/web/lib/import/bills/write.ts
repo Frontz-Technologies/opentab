@@ -5,6 +5,7 @@ import {
   createBill,
   InvalidContentError,
   Money,
+  normalizeDocumentNumber,
   ReplayedDocumentError,
   type NewDocument,
 } from "@/lib/books";
@@ -158,7 +159,10 @@ async function billIsThere(
     tx,
     orgId,
     document,
-    ne(documents.status, "void"),
+    and(
+      ne(documents.status, "void"),
+      eq(documents.numberKey, normalizeDocumentNumber(number)),
+    ),
   );
   return live.some(
     (bill) =>

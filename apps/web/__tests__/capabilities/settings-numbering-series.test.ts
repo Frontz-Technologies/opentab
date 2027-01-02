@@ -20,6 +20,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ set: cookieSet, get: cookieGet }),
 }));
 
+import { numberColumns } from "@/lib/books";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
@@ -102,7 +103,7 @@ const import57 = () =>
       integration: "mydata",
       issuer: "external",
       status: "issued",
-      number: `INV-${String(i + 1).padStart(4, "0")}`,
+      ...numberColumns(`INV-${String(i + 1).padStart(4, "0")}`),
       issueDate: "2026-02-10",
       currencyCode: "EUR",
       exchangeRate: "1",
@@ -173,7 +174,7 @@ describe("preview_invoice_numbering", () => {
       integration: "mydata",
       issuer: "external",
       status: "issued",
-      number: "INV-0057",
+      ...numberColumns("INV-0057"),
       issueDate: "2026-02-10",
       currencyCode: "EUR",
       exchangeRate: "1",

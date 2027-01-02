@@ -33,12 +33,8 @@ vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: fx }));
 
 import { applyTransition, updateBill } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  refreshStoredRow,
-  type AfterLink,
-  type SourceRecordInput,
-} from "@/lib/inbox";
-import { ingestSourceRecord } from "./helpers/ingest";
+import { type AfterLink, type SourceRecordInput } from "@/lib/inbox";
+import { ingestSourceRecord, refreshStoredRow } from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 let db: TestDatabase;

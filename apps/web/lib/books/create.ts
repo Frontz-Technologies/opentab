@@ -33,6 +33,7 @@ import {
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
 import type { Totals } from "./totals";
+import { numberColumns } from "./document-number";
 
 /** Header columns a caller may set; kind decides direction and type code. */
 const HEADER_KEYS = [
@@ -188,7 +189,7 @@ export async function createDocumentWith(
       issuer,
       status,
       amountsMode: content.mode,
-      number: number ?? null,
+      ...numberColumns(number),
       seriesId: seriesId ?? null,
       issuedAt:
         input.issuedAt ?? (status === "issued" ? new Date() : undefined),

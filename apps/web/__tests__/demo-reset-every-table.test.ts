@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { numberColumns } from "@/lib/books";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -49,6 +50,7 @@ const ROW_VALUES: Record<string, Record<string, unknown>> = {
     issuer: "opentab",
     status: "issued",
     number: "INV-1",
+    number_key: "INV1",
     currency_code: "EUR",
     exchange_rate: "1",
     category_id: null,
@@ -115,7 +117,7 @@ describe("resetting the demo organisation, table by table", () => {
       .values({
         ...(first as typeof schema.documents.$inferInsert),
         id: undefined,
-        number: "INV-2",
+        ...numberColumns("INV-2"),
       })
       .returning();
     return row!.id;

@@ -214,9 +214,9 @@ describe("reports read the document tables", () => {
     await db.execute(sql`
       INSERT INTO document (org_id, kind, direction, type_code, origin, issuer, status, number, contact_id,
         issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total,
-        tax_inclusive_total, payable_total)
+        tax_inclusive_total, payable_total, number_key)
       SELECT ${o.orgId}, 'invoice', 'sale', '380', 'manual', 'opentab', 'issued', 'B-' || g, ${o.contactIds[0]},
-        DATE '2026-01-01' + (g % 300), 'EUR', 1, 'recorded', 10, 10, 10, 10
+        DATE '2026-01-01' + (g % 300), 'EUR', 1, 'recorded', 10, 10, 10, 10, 'B-' || g
       FROM generate_series(1, 20000) g`);
     await db.execute(sql`ANALYZE document`);
     const plan = await asApp(db, o.orgId, async (tx) =>

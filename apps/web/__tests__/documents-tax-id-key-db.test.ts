@@ -38,7 +38,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  completeSourceRecord,
   identityFromFields,
   READ_STATE,
   reconcileDocument,
@@ -49,6 +48,7 @@ import {
 import { identityOfBill } from "@/lib/inbox/bill-candidates";
 import { sameTaxId } from "@/lib/inbox/normalize-number";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 // "None stated" and "stated but unreadable" stay different states from the
 // first reading to the stored text: an unreadable ID never links a document

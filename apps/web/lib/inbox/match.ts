@@ -11,11 +11,12 @@ export type MatchTarget =
   | { type: "invoice"; id: string }
   | { type: "credit_note"; id: string };
 
-/** The invoice OpenTab sent under this MARK, if any. Scoped to orgId. */
-export async function findSubmittedInvoice(
+/** The invoice or credit note OpenTab sent under this MARK, if any. Scoped to orgId. */
+export async function findSubmittedSale(
   db: Db,
   orgId: string,
   mark: string | null,
+  kind: "invoice" | "credit_note",
 ): Promise<string | null> {
   const submissions = countryIntegrationSubmissions;
   const [found] = await db
@@ -34,7 +35,7 @@ export async function findSubmittedInvoice(
         eq(submissions.externalId, mark ?? ""),
         // A MARK stated by a person is no proof that the document is there.
         ne(submissions.status, COUNTRY_INTEGRATION_SUBMISSION_STATUS.STATED),
-        eq(documents.kind, "invoice"),
+        eq(documents.kind, kind),
       ),
     )
     .limit(1);

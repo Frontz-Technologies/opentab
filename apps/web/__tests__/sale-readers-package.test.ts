@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { numberColumns } from "@/lib/books";
 import { sql } from "drizzle-orm";
 import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
 import {
@@ -259,7 +260,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
           origin: "manual",
           issuer: "opentab",
           status: "issued",
-          number: `BULK ${i}`,
+          ...numberColumns(`BULK ${i}`),
           contactId: a.contactId,
           counterpartyName: "Bulk",
           issueDate: "2026-03-15",
@@ -285,7 +286,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
           origin: "manual",
           issuer: "external",
           status: "booked",
-          number: "S 9",
+          ...numberColumns("S 9"),
           counterpartyName: "Supplier",
           issueDate: "2026-03-09",
           currencyCode: "EUR",
