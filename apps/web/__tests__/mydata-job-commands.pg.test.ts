@@ -127,6 +127,8 @@ describe.skipIf(!enabled)("sync commands on several connections", () => {
       kind: "credit_note",
       number: "CN 1",
       contactId,
+      // Our own credit note gets no second link.
+      issuer: "external",
     });
     const [of, own] = [mark(), mark()];
     await submission(orgId, parent, of, STATUS.CONFIRMED);
