@@ -52,8 +52,9 @@ export type ExecutionContext = {
 export type HandlerContext = ExecutionContext & {
   dryRun: boolean;
   /**
-   * A hook runs with no open transaction, so it may call out; its database work
-   * goes through the bound `inOrg`.
+   * Runs after commit with no open transaction, never on a dry run; database
+   * work goes through the bound `inOrg`. A failure is the answer of the call;
+   * with `optional` it is only logged.
    */
   afterCommit(
     fn: (scope: HookScope) => unknown,

@@ -30,7 +30,11 @@ type CapabilityShape = {
   target?: "record" | "entity";
   title: string;
   description: string;
-  /** A client has no system prompt, so the description carries what to do. */
+  /**
+   * What an MCP client is told where it differs from chat: it has no system
+   * prompt, so the description says what to do. `output` lists only what the
+   * handler returns on that channel.
+   */
   mcp?: { description?: string; output?: z.ZodType };
   /** R0 read; R1 internal reversible write; R2 asks always; R3 web only. */
   risk: Risk;
@@ -40,8 +44,9 @@ type CapabilityShape = {
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
   /**
-   * It runs with no tenant transaction, and `ctx.db` and the shared db throw.
-   * Short database work goes through `ctx.inOrg(db => ...)`.
+   * For a read whose handler calls an outside service: no tenant transaction,
+   * and `ctx.db` and the shared db throw. Short database work goes through
+   * `ctx.inOrg(db => ...)`.
    */
   db?: "none";
   /**
@@ -61,8 +66,9 @@ export type CapabilityDef<
   input: I;
   output: O;
   /**
-   * Done before any transaction opens; not for `db: "none"`, which has no
-   * transaction already.
+   * An outside lookup (DNS, network) before any transaction opens. It must
+   * change nothing outside: a dry run calls it too. Not for `db: "none"`, which
+   * has no transaction already.
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
@@ -73,8 +79,9 @@ export type CapabilityDef<
   /** The inbox item behind the call, from the input: a refusal row names it too. */
   cause?: (input: z.output<I>) => string;
   /**
-   * Lock the row it reads. A name that starts with `_` is compared but never
-   * shown.
+   * What a user sees of the record, without ids or times, before the write and
+   * after it (with `output`): the user approves the difference. Lock the row it
+   * reads; a name starting with `_` is never shown.
    */
   facts?: (
     ctx: HandlerContext,

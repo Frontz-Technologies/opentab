@@ -184,8 +184,9 @@ function leftBehind(
 }
 
 /**
- * A tax ID sent, or a purchase moved to another contact, ends the stored
- * country and tax ID: both were the old supplier's.
+ * A new tax ID ends the stored country. A purchase moved to another supplier
+ * also ends the stored tax ID, name and address, unless the call states them:
+ * they were the old supplier's.
  */
 export async function counterpartyChanges(
   db: Db,

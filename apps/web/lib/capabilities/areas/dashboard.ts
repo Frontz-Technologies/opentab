@@ -150,8 +150,8 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
   const endKey = end.toISOString().slice(0, 10);
 
   const prevRange = period === "all" ? null : comparisonRange({ start, end });
-  // A running period is compared with the same dates last year, so the figure
-  // so far is smaller. 30days ends today and is not running.
+  // A running period is compared with the whole period last year, so the figure
+  // so far is smaller. The last 30 days end today and do not count as running.
   const unfinished = period !== "30days" && endKey >= today;
   const comparisonLabel = prevRange
     ? t(unfinished ? "comparedWithSoFar" : "comparedWith")

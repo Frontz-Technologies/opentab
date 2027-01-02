@@ -89,7 +89,6 @@ export type NewDocument = Header & {
   content: ContentInput;
 };
 
-/** No `update` rule applies: the row is new. */
 export async function createDocumentWith(
   db: Db,
   input: NewDocument,

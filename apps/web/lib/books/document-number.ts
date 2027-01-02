@@ -1,4 +1,8 @@
-/** A false match is harmless: decide.ts also checks tax ID and total. */
+/**
+ * A look-alike (Τ is T) wins over a transliteration (Π is P), so `ΤΠΥ 12`
+ * matches `TPY 12`. A false match is harmless: decide.ts also checks tax ID and
+ * total.
+ */
 const GREEK_TO_LATIN: Record<string, string> = {
   Α: "A",
   Β: "B",

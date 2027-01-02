@@ -25,8 +25,9 @@ export function actorMatchesChannel(ctx: ExecutionContext): boolean {
 }
 
 /**
- * Web forms and jobs are not covered; the claim runs in the command's own
- * transaction.
+ * An agent or MCP write that is not a dry run must name an approved proposal;
+ * web forms and jobs are not covered. `claimProposal` takes it in the command's
+ * own transaction.
  */
 export function approvalRule(
   def: Capability,

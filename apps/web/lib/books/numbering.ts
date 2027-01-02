@@ -27,7 +27,10 @@ export type SeriesFormat = Pick<
   "prefix" | "digitCount" | "includeYear" | "pattern"
 >;
 
-/** Compared normalised like the matching of documents. */
+/**
+ * Sources write a number in many ways: "INV-0057", "INV 57", "INV INV-0057" or
+ * "57". All are read as 57; null when the number is not of this series.
+ */
 function counterReader(
   row: SeriesFormat,
   year: number,
@@ -91,7 +94,8 @@ async function takenNumbers(
 }
 
 /**
- * A number typed by hand here moves on one, so one high number does not tear a
+ * Past a number issued elsewhere it jumps to after the highest of those; past
+ * one typed by hand here it moves on by one, so a single high number leaves no
  * hole.
  */
 async function firstFreeCounter(
@@ -214,8 +218,9 @@ export async function nextNumber(
 }
 
 /**
- * The year and month come from `date`, not the server clock. Lock the document
- * first, then call this (series last).
+ * Runs in the caller's transaction, so a rollback returns the number. Year and
+ * month come from `date`, not the server clock. Lock the document first, then
+ * call this (series last).
  */
 export async function allocateNumber(
   db: Db,

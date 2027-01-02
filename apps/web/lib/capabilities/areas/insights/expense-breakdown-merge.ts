@@ -37,7 +37,6 @@ function line(
   };
 }
 
-/** A category with spend only in the earlier window is kept with total 0. */
 export function mergeCategoryRows(
   current: ExpenseByCategoryRow[],
   previous: ExpenseByCategoryRow[],

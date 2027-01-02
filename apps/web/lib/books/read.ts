@@ -144,9 +144,6 @@ export async function linksOf(db: Db, orgId: string, id: string) {
 
 const DATE_CHUNK = 1000;
 
-/**
- * Ids of another organisation, another kind or a deleted document are left out.
- */
 export async function issueDatesOf(
   db: Db,
   orgId: string,

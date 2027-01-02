@@ -79,8 +79,9 @@ export async function recordAutomaticPayment(
 export type PaymentChange = { from: string; to: string };
 
 /**
- * The row changes in place, never void and new: a document takes one automatic
- * payment in its life.
+ * Changed in place, never void and new: a document takes one automatic payment
+ * in its life. Taken off before the edit, so its checks see what stays. The
+ * caller holds the locks: payment first, then document.
  */
 export async function followTotal<T>(
   db: Db,

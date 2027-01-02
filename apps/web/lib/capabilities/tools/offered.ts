@@ -3,8 +3,8 @@ import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 
 /**
- * Whether the assistant may see and call a capability for this user: on the channel, not
- * R3, allowed for the role, and no write for a role that cannot write books.
+ * The one check of what the assistant may see and call. An MCP write is never
+ * offered as a tool, only as a proposal (`proposal: true`).
  */
 export function offered(
   ctx: ExecutionContext,

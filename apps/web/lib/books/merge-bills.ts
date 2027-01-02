@@ -76,7 +76,8 @@ function typedPaymentLost(
 }
 
 /**
- * The payments a merge would void, for the card; null when none or no merge.
+ * For the card: the payment typed by a person that the merge would void, and
+ * the one that stays. Null when there is none or the payments cannot be merged.
  */
 export async function typedPaymentAMergeVoids(
   db: Db,
@@ -379,8 +380,9 @@ export type ConfirmedPayments = { staysId: string; goesId: string };
 export type MovedPayment = { from: string; to: string };
 
 /**
- * `between` runs once the pair is checked and before the newer is voided, for
- * what lives outside the books.
+ * Runs in the caller's transaction: everything moves or nothing. `between` runs
+ * after the checks and before the newer bill is voided, for what lives outside
+ * the books.
  */
 export async function mergeBills(
   db: Db,

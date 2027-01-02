@@ -77,7 +77,10 @@ export const detail = summary.extend({
   counterpartyDetails: address.nullable(),
   /** The contact's e-mail today, on every document with a contact. */
   contactEmail: nullableText,
-  /** Null on an issued sale, which keeps its own. */
+  /**
+   * What the contact adds: on a draft what issuing now would take, on a booked
+   * bill what it shows today. Null on an issued sale, which keeps its own.
+   */
   contactPreview: z
     .object({
       counterpartyTaxId: nullableText,
@@ -99,7 +102,11 @@ export const detail = summary.extend({
   issuedAt: isoDate.nullable(),
   voidedAt: isoDate.nullable(),
   voidReason: nullableText,
-  /** counterparty_tax_id_missing does not block the document. */
+  /**
+   * valid_at_tax_authority: a void document whose copy is not cancelled there;
+   * maybe_valid_at_tax_authority: its send got no clear answer.
+   * counterparty_tax_id_missing does not block the document.
+   */
   notices: z.array(z.string()),
   lines: z.array(
     z.object({

@@ -11,8 +11,9 @@ const IDEMPOTENT: readonly ToolName[] = [
 ];
 
 /**
- * The MCP annotations of a tool, from the capabilities behind it. All four are
- * always sent: the specification's defaults are destructive and open-world.
+ * All four are always sent: the defaults of the MCP specification are
+ * destructive and open-world. They only help the client's own prompts; no rule
+ * of ours depends on them.
  */
 export function hintsOf(tool: ToolName, caps: readonly Capability[]) {
   return {
