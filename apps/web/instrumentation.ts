@@ -49,6 +49,8 @@ export async function register() {
       await import("./lib/logging/inbound-trace");
     stripInboundTraceHeaders();
 
+    const { createLogger } = await import("./lib/logging");
+    const log = createLogger("demo");
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {
       console.info(
         '[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will ' +
@@ -64,7 +66,7 @@ export async function register() {
           );
         }
       } catch (error) {
-        console.error("[demo] could not check the demo address", error);
+        log.error("could not check the demo address", { error: String(error) });
       }
     } else {
       // A cookie or token of the demo account from an earlier run ends here.
@@ -73,10 +75,9 @@ export async function register() {
         const { auth } = await import("./lib/auth-server");
         await closeDemoAccount(await auth.$context);
       } catch (error) {
-        console.error(
-          "[demo] could not end the demo account's sessions",
-          error,
-        );
+        log.error("could not end the demo account's sessions", {
+          error: String(error),
+        });
       }
     }
   }

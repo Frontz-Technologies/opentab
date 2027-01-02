@@ -1,3 +1,4 @@
+import { cutFailedQuery, toQueryError } from "@opentab/db/query-error";
 import { scrubText } from "./scrub-text";
 
 /** Fields that must never appear in stdout log output. */
@@ -23,6 +24,8 @@ const REDACTED_KEYS = new Set([
 ]);
 
 function walk(value: unknown): unknown {
+  if (typeof value === "string") return cutFailedQuery(value);
+  if (value instanceof Error) value = toQueryError(value);
   if (Array.isArray(value)) return value.map(walk);
   if (value && typeof value === "object") {
     return redactLocal(value as Record<string, unknown>);
@@ -30,7 +33,7 @@ function walk(value: unknown): unknown {
   return value;
 }
 
-/** Stdout redaction: deny-listed keys, at any depth and inside arrays. */
+/** Deny-listed keys and failed queries, at any depth and inside arrays. */
 export function redactLocal(
   data: Record<string, unknown>,
 ): Record<string, unknown> {

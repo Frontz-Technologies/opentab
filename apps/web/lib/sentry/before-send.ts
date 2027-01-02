@@ -1,6 +1,7 @@
 // Drops health checks, static requests and Better Auth's deliberate URL
 // refusals. No SDK dependency, so it stays testable.
 
+import { toQueryError } from "@opentab/db/query-error";
 import type { Breadcrumb, ErrorEvent, EventHint } from "@sentry/nextjs";
 import { scrubText } from "@/lib/logging";
 import { scrubShareEventUrls } from "./scrub-share-url";
@@ -36,6 +37,21 @@ function scrubBreadcrumb(crumb: Breadcrumb): void {
   }
 }
 
+/** A database error in the cause chain loses its statement and values. */
+function cleanDatabaseErrors(event: ErrorEvent, thrown: unknown): void {
+  let err = thrown;
+  for (let depth = 0; depth < 5 && err instanceof Error; depth++) {
+    const clean = toQueryError(err);
+    if (clean !== err) {
+      const raw = [err.message, (err.cause as Error | undefined)?.message];
+      for (const value of event.exception?.values ?? []) {
+        if (raw.includes(value.value)) value.value = (clean as Error).message;
+      }
+    }
+    err = err.cause;
+  }
+}
+
 export function beforeSend(
   event: ErrorEvent,
   hint: EventHint,
@@ -56,6 +72,7 @@ export function beforeSend(
     return null;
   }
 
+  cleanDatabaseErrors(event, hint.originalException);
   // Messages are free text: the exception values and the event message go
   // through the same scrubber as remote log lines.
   for (const value of event.exception?.values ?? []) {

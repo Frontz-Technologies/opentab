@@ -1,4 +1,5 @@
 import { z, type ZodError } from "zod";
+import { QueryError, toQueryError } from "@opentab/db/query-error";
 import { TenantScopeAbortedError } from "@/lib/tenancy";
 import { createLogger } from "@/lib/logging";
 import type { Capability } from "./define";
@@ -94,23 +95,25 @@ export function errorResult(
       },
     );
   }
-  // Database errors carry SQL and the org id, and the model reads this: answer
-  // generically. Outside production the log keeps the message.
+  // The model reads this answer: generic. The log names a failed query; any
+  // other message only outside production.
   return fail(
     {
       code: "internal",
       message: `${def.name} could not be completed.`,
     },
     where,
-    {
-      detail: {
-        errorName: e instanceof Error ? e.name : typeof e,
-        ...(process.env.NODE_ENV !== "production" && e instanceof Error
-          ? { errorMessage: e.message }
-          : {}),
-      },
-    },
+    { detail: errorDetail(e) },
   );
+}
+
+/** What the log says about an unexpected error. */
+export function errorDetail(thrown: unknown) {
+  const e = toQueryError(thrown);
+  if (!(e instanceof Error)) return { errorName: typeof e };
+  const shown =
+    e instanceof QueryError || process.env.NODE_ENV !== "production";
+  return { errorName: e.name, ...(shown ? { errorMessage: e.message } : {}) };
 }
 
 /** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */

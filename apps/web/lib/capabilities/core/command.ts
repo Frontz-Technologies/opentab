@@ -14,6 +14,7 @@ import {
 import type { Registry } from "./registry";
 import { baseOf, scopeFor } from "./scope";
 import {
+  errorDetail,
   errorResult,
   cleanNextActions,
   fail,
@@ -100,7 +101,7 @@ export async function runCommand(
   return { ok: true, data: checked.data };
 }
 
-/** Logs a failed hook. The message only outside production, as for `internal`. */
+/** Logs a failed hook, with the same error fields as `internal`. */
 function logHookFailure(
   def: Capability,
   ctx: ExecutionContext,
@@ -111,10 +112,7 @@ function logHookFailure(
     errorCode: "capability.after_commit_failed",
     capability: def.name,
     orgId: ctx.principal.orgId,
-    errorName: e instanceof Error ? e.name : typeof e,
-    ...(process.env.NODE_ENV !== "production" && e instanceof Error
-      ? { errorMessage: e.message }
-      : {}),
+    ...errorDetail(e),
   });
 }
 

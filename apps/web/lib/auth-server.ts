@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
+import { toQueryError } from "@opentab/db/query-error";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
@@ -62,6 +63,18 @@ const mcpDisabledPaths: string[] =
   "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
 
 export const auth = betterAuth({
+  // Its default prints error objects, a failed query's values included.
+  logger: {
+    log: (level, message, ...args) => {
+      const parts = [message, ...args].map((part) => {
+        const seen = toQueryError(part);
+        return seen instanceof Error ? seen.message : String(seen);
+      });
+      log[level]("better-auth", {
+        errorMessage: parts.join(" "),
+      });
+    },
+  },
   // APP_URL is set at container runtime and is also used for reset links
   // created by the owner provisioning command, which has no HTTP request.
   baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,

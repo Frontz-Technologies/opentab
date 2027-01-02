@@ -1,4 +1,5 @@
 /** What a background job writes to the books; `job` is the only surface. */
+import { toQueryError } from "@opentab/db/query-error";
 import { z, ZodError } from "zod";
 import { and, eq } from "drizzle-orm";
 import { inboxItems, type InboxItem } from "@opentab/db/schema";
@@ -78,11 +79,8 @@ export const attachSourceDocument = defineCapability({
 
 const log = createLogger("source-record");
 
-/** What failed, under a database wrapper: that one names the query's values. */
-const causeOf = (e: unknown) => {
-  const real = e instanceof Error && e.cause instanceof Error ? e.cause : e;
-  return scrubText(String(real));
-};
+/** What failed, without a query's statement or values. */
+const causeOf = (e: unknown) => scrubText(String(toQueryError(e)));
 
 const id = z.uuid();
 /** The read is not on its row: the sync holds the page. */
