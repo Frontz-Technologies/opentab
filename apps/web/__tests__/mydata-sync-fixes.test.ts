@@ -81,7 +81,10 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import("./helpers/sync");
+const { records: sourceRecords, runMydataSync } =
+  await import("./helpers/sync");
+const { completeUnfinished } = await import(`${base}/repair`);
+const { emptyCounts } = await import(`${base}/counts`);
 const { ingestSourceRecord } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
@@ -558,7 +561,15 @@ describe("control characters in names and numbers", () => {
 });
 
 describe("repair skips rows that cannot be drafted, in the query", () => {
-  async function stuckBehind(extra: (ids: string[]) => Promise<void>) {
+  const syncAgain = async () => {
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+  };
+  async function stuckBehind(
+    extra: (ids: string[]) => Promise<void>,
+    fillers = 501,
+    repair = syncAgain,
+  ) {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([inv(1, { currency: "USD" })]));
     await sync();
@@ -569,7 +580,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
       .update(inboxItems)
       .set({ createdAt: new Date() })
       .where(eq(inboxItems.id, target!.id));
-    const filler = Array.from({ length: 501 }, (_, i) => ({
+    const filler = Array.from({ length: fillers }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
       kind: "bill" as const,
@@ -586,24 +597,42 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
       .values(filler)
       .returning({ id: inboxItems.id });
     await extra(inserted.map((r) => r.id));
-    m.requestPage.mockResolvedValueOnce(page([]));
-    await sync();
+    await repair();
   }
 
-  it("501 rows in an unsupported currency do not hide a repairable row", async () => {
-    await stuckBehind(async () => {
-      await db()
-        .update(inboxItems)
-        .set({ currency: "XXX" })
-        .where(eq(inboxItems.externalRef, inboxItems.externalRef));
-      await db()
-        .update(inboxItems)
-        .set({ currency: "USD" })
-        .where(eq(inboxItems.externalRef, mark(1)));
-    });
-    // The first batch decides its rows for good, so the next one reaches on.
-    m.requestPage.mockResolvedValueOnce(page([]));
-    await sync();
+  it("a full batch of rows in an unsupported currency does not hide a repairable row", async () => {
+    const batch = 5;
+    const repair = () =>
+      completeUnfinished(
+        sourceRecords(orgId),
+        orgId,
+        emptyCursor(
+          "2026-01-01",
+          "production",
+          accountKeyFor("user1", "production"),
+          1,
+        ),
+        emptyCounts(),
+        "received",
+        batch,
+      );
+    await stuckBehind(
+      async () => {
+        await db()
+          .update(inboxItems)
+          .set({ currency: "XXX" })
+          .where(eq(inboxItems.externalRef, inboxItems.externalRef));
+        await db()
+          .update(inboxItems)
+          .set({ currency: "USD" })
+          .where(eq(inboxItems.externalRef, mark(1)));
+      },
+      batch,
+      repair,
+    );
+    expect(await expenseRows()).toHaveLength(0);
+    // The first batch decided its rows for good, so the next one reaches on.
+    await repair();
     expect(await expenseRows()).toHaveLength(1);
   });
 
