@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cutFailedQuery, toQueryError, type QueryError } from "../query-error";
+import {
+  cleanQueryErrors,
+  cutFailedQuery,
+  toQueryError,
+  type QueryError,
+} from "../query-error";
 
 // A bare server error, as `transaction()` throws at commit or for a swallowed failure.
 const server = (code: string, message: string) =>
@@ -72,9 +77,28 @@ describe("toQueryError", () => {
     );
   });
 
+  it("reads the field names of both database drivers", () => {
+    const cause = Object.assign(new Error("text"), {
+      code: "23505",
+      constraint: "contact_name_unique",
+    });
+    expect(driver(cause).message).toBe(
+      "Failed query (insert contact 23505 contact_name_unique)",
+    );
+  });
+
+  it("works without a stack", () => {
+    const raw = server("23505", "x");
+    delete raw.stack;
+    expect((toQueryError(raw) as Error).stack).toBe(
+      "QueryError: Failed query (23505 contact_name_unique)",
+    );
+  });
+
   it("returns any other error and its own result as they are", () => {
     const own = new Error("Failed query: mine");
     expect(toQueryError(own)).toBe(own);
+    expect(toQueryError("text")).toBe("text");
     const clean = toQueryError(server("23505", "x"));
     expect(toQueryError(clean)).toBe(clean);
   });
@@ -90,5 +114,15 @@ describe("toQueryError", () => {
       cutFailedQuery('HTTP 500: Failed query: delete from "x"\nparams: Acme'),
     ).toBe("HTTP 500: Failed query (delete x)");
     expect(cutFailedQuery("Acme")).toBe("Acme");
+  });
+});
+
+describe("cleanQueryErrors", () => {
+  it("returns the result, and throws a query error clean", async () => {
+    await expect(cleanQueryErrors(async () => 1)).resolves.toBe(1);
+    const failing = cleanQueryErrors(() =>
+      Promise.reject(server("23505", "x")),
+    );
+    await expect(failing).rejects.toMatchObject({ name: "QueryError" });
   });
 });
