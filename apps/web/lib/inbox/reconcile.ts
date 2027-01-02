@@ -117,35 +117,36 @@ async function loadBooked(
     .orderBy(asc(inboxItems.createdAt), asc(inboxItems.id));
   const onDoc = await documentTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
-    const targetId = r.documentId;
-    return targetId && onDoc.has(targetId)
-      ? [
-          {
-            target: { type, id: targetId },
-            identity: {
-              ...identityOfRow(r),
-              cancelled: onDoc.get(targetId) ?? false,
-            },
-          },
-        ]
-      : [];
+    const doc = r.documentId ? onDoc.get(r.documentId) : undefined;
+    // After a cancellation another MARK is a new sale, whatever its UID.
+    if (!doc || (doc.gaveUp && r.externalRef !== id.sourceMark)) return [];
+    return [
+      {
+        target: { type, id: doc.id },
+        identity: { ...identityOfRow(r), cancelled: doc.cancelled },
+      },
+    ];
   });
 }
 
-/** The live documents of the arriving kind the rows are booked to, each with whether it is void. */
+/** The live documents of the arriving kind the rows are booked to; `gaveUp` is a void external sale. */
 async function documentTargets(
   db: Db,
   orgId: string,
   type: "purchase" | "invoice" | "credit_note",
   rows: InboxItemRow[],
-): Promise<Map<string, boolean>> {
+) {
   const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
   const kind =
     type === "purchase"
       ? inArray(documents.kind, [...PURCHASE_KINDS])
       : eq(documents.kind, type);
   const found = await db
-    .select({ id: documents.id, status: documents.status })
+    .select({
+      id: documents.id,
+      status: documents.status,
+      issuer: documents.issuer,
+    })
     .from(documents)
     .where(
       and(
@@ -159,7 +160,11 @@ async function documentTargets(
   return new Map(
     found
       .filter((d) => type !== "purchase" || d.status !== "void")
-      .map((d) => [d.id, d.status === "void"]),
+      .map(({ id, status, issuer }) => {
+        const cancelled = status === "void";
+        const gaveUp = cancelled && issuer === "external";
+        return [id, { id, cancelled, gaveUp }];
+      }),
   );
 }
 

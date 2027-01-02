@@ -163,16 +163,18 @@ describe("sales on document: the same business gives the same answers", () => {
     ).toHaveLength(2);
   });
 
-  it("candidates: a void invoice is cancelled, a void external credit note and a deleted draft are none", async () => {
+  it("candidates: a void own invoice is cancelled, a void external sale and a deleted draft are none", async () => {
     const { a } = await twoOrgs();
     await seedSaleDocument(db, a, { status: "void" });
-    await seedSaleDocument(db, a, {
-      kind: "credit_note",
-      issuer: "external",
-      origin: "integration",
-      integration: "mydata",
-      status: "void",
-    });
+    for (const kind of ["invoice", "credit_note"] as const) {
+      await seedSaleDocument(db, a, {
+        kind,
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+        status: "void",
+      });
+    }
     await seedSaleDocument(db, a, {
       number: null,
       status: "draft",
