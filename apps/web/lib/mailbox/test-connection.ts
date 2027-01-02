@@ -66,11 +66,8 @@ function resolveConnection(
 }
 
 /**
- * Connects, lists folders with message counts, and closes. Uses the posted
- * password, or the stored one when the field is blank and host, port, security
- * and user match the saved account. Throttled to one test per 15 seconds per
- * org, including before the first save. The server is called with no
- * transaction open: each piece of database work goes through `inOrg`.
+ * A blank password uses the stored one only for the same server and user. One
+ * test per 15 s per org; no transaction is open while the server is called.
  */
 export async function testMailboxConnection(
   orgId: string,

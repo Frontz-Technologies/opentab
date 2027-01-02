@@ -29,11 +29,7 @@ export interface ContactTaxFields {
   arGemi: string | null;
 }
 
-/**
- * Selects contacts (all their columns, or the ones given) with the VAT row
- * joined once: add `.where(...)`, then pass each row through `withVatNumber`.
- * The organisation's country is read by the caller once, not joined per row.
- */
+/** The org's country is read once by the caller, not joined per row. */
 export function selectContactsWithVat<
   C extends SelectedFields = typeof ALL_COLUMNS,
 >(db: Db, orgCountry: string, columns: C = ALL_COLUMNS as unknown as C) {
@@ -49,9 +45,8 @@ export function selectContactsWithVat<
     .leftJoin(
       ci,
       and(
-        // The composite key keeps both rows in one organisation; leaving org_id
-        // out lets the planner use the (contact_id, scheme) unique index even
-        // before the table has statistics.
+        // No org_id here, so the planner uses (contact_id, scheme) even without
+        // statistics; the composite key keeps one organisation.
         eq(ci.contactId, contacts.id),
         eq(ci.scheme, VAT_SCHEME),
       ),

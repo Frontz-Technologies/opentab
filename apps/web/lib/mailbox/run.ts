@@ -148,9 +148,8 @@ async function sweep(inOrg: FileScope, orgId: string): Promise<number> {
 }
 
 /**
- * One poll of one organisation's mailbox: new mails go through the handler, at
- * most 20 new files per run and 100 per day; the cursor stays put so a later
- * run continues. Errors end the run quietly with the code saved.
+ * Run and day limits leave the cursor in place, so a later run continues.
+ * Errors end the run quietly with the code saved.
  */
 export async function processMailboxPoll(
   rawPayload: unknown,
@@ -171,11 +170,7 @@ export async function processMailboxPoll(
     givenUp: storedGivenUp(previous?.lastCountsJson),
     recentSkipped: storedRecentSkipped(previous?.lastCountsJson),
   };
-  /**
-   * True when the mailbox is unchanged and on, and run and day limits have
-   * room. `stored` counts files the current mail already stored, not yet in the
-   * tally.
-   */
+  /** `stored` counts this mail's files, not yet in the tally. */
   const mayBringIn = async (stored: number): Promise<boolean> => {
     const current = await inOrg((db) => getAccountRow(orgId, db));
     if (!current || !current.enabled || !sameMailbox(current, row)) {

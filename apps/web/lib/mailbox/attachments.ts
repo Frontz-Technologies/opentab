@@ -70,11 +70,8 @@ function judgeLeaf(
 }
 
 /**
- * Selects parts worth downloading from a body structure. Pure: declared types
- * and sizes are untrusted, the bytes are checked after download. Stack walk
- * keeps deep trees off the call stack; never opens message/rfc822. Inline
- * disposition and Content-ID are no signal: phones send real photos and PDFs
- * that way. Only a picture inside multipart/related is page decor.
+ * Declared types and sizes are untrusted; a stack keeps deep trees off the call
+ * stack. Inline or Content-ID is no signal: phones send real files that way.
  */
 export function pickAttachmentParts(
   root: MessageStructureObject | null | undefined,

@@ -1,10 +1,9 @@
 /**
- * Contact tax identifiers (VAT number, tax office, registry number), stored in
- * `contact_identifier` rows: the bare number plus its country.
+ * Contact tax identifiers, stored in `contact_identifier` rows: bare number
+ * plus country.
  *
  * @example
- *   const rows = await selectContactsWithVat(db).where(eq(contacts.orgId, orgId));
- *   const contacts = rows.map(withVatNumber);
+ *   const contacts = (await selectContactsWithVat(db)).map(withVatNumber);
  *   const ids = await contactIdsByTaxId(db, orgId, raw, orgCountry, country);
  */
 import "server-only";

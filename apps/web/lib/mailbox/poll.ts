@@ -104,9 +104,8 @@ interface Candidates {
 }
 
 /**
- * Ask the server for new UIDs, oldest first, cut to the cap. While the first
- * read's backlog is open, the search stays inside it so its UIDs keep the date
- * filter.
+ * While the first read's backlog is open, search inside it so its UIDs keep the
+ * date filter.
  */
 async function findCandidates(
   client: ImapFlow,
@@ -529,9 +528,8 @@ async function recordOutcome(
 }
 
 /**
- * Clears the saved cursor so the next run re-reads the `max_age_days` window.
- * Already-imported mail is skipped, so given-up messages get another try; a
- * run in progress notices and stops. Returns false when there is no mailbox.
+ * Re-reads the `max_age_days` window, so given-up mail gets another try; a
+ * running poll notices and stops. False: no mailbox.
  */
 export async function resetMailboxCursor(
   orgId: string,

@@ -27,11 +27,6 @@ const TAX_SCHEMES = [VAT_SCHEME, GEMI_SCHEME, OFFICE_SCHEME];
 const clean = (v: string | null | undefined): string | null | undefined =>
   v === undefined ? undefined : v?.trim() || null;
 
-/**
- * The identifier rows for the tax fields of a contact: the VAT number (bare,
- * with its country and the tax office), the registry number, or the tax office
- * alone.
- */
 export function taxIdentifierRows(
   orgId: string,
   contactId: string,
@@ -98,11 +93,8 @@ async function addTaxFields(
 }
 
 /**
- * Stores the tax fields of imported contacts: `landed` are the rows the insert
- * kept (a row that lost its idempotency key to an earlier one is not among
- * them), `values` the rows as inserted, each with the `__vatNumber` the importer
- * put on it. Two rows with one key insert once: the first one lands, so its tax
- * ID belongs to the contact.
+ * `landed` are the rows the insert kept. Of two rows with one idempotency key
+ * the first lands, so its tax ID is the contact's.
  */
 export async function addImportedTaxFields(
   db: Db,
@@ -134,9 +126,8 @@ export async function addImportedTaxFields(
 }
 
 /**
- * Changes the tax fields of one contact: a field left out keeps its value,
- * blank clears it. The country of the number is the contact's own country
- * (saved before this call), so changing the country alone moves it too.
+ * A field left out stays, blank clears it. The number takes the contact's
+ * country, so save the country first.
  */
 export async function saveTaxFields(
   db: Db,

@@ -7,9 +7,8 @@ import { VAT_SCHEME } from "./tax-fields";
 const ci = contactIdentifiers;
 
 /**
- * Ids of the contacts of one organisation with this tax ID, oldest first.
- * Number and country must both match. A missing country, on either side,
- * matches only when exactly one contact has the number.
+ * Number and country must match. A country missing on either side matches only
+ * when exactly one contact has the number.
  */
 export async function contactIdsByTaxId(
   db: Db,
@@ -52,10 +51,8 @@ export async function contactIdsByTaxId(
 }
 
 /**
- * Makes the rest of this transaction the only one working on this tax ID in
- * this organisation, then returns the oldest contact that has it. A second
- * caller waits here and finds what the first one made, so a caller that makes
- * a contact when this returns nothing never makes a second one.
+ * Locks this tax ID for the rest of the transaction, so two callers never both
+ * make a contact when none is returned.
  */
 export async function lockedContactIdByTaxId(
   db: Db,

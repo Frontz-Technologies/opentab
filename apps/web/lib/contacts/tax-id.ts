@@ -26,9 +26,8 @@ export const LOOK_ALIKE_GREEK = "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ";
 export const LOOK_ALIKE_LATIN = "ABEZHIKMNOPTYX";
 
 /**
- * What may separate the groups of a tax ID, as a regular expression character
- * class: every Unicode space, dash and zero-width character, and the usual
- * punctuation. Written with escapes so JavaScript and PostgreSQL read it alike.
+ * Unicode spaces, dashes, zero-width characters and punctuation, written as
+ * escapes so JavaScript and PostgreSQL read them alike.
  */
 export const TAX_ID_SEPARATORS =
   "[ \\t\\r\\n\\u00a0\\u00ad\\u1680\\u180e\\u2000-\\u200f\\u2010-\\u2015\\u2028-\\u202f\\u205f-\\u2064\\u2212\\u3000\\ufeff.,;:/_()-]";
@@ -49,11 +48,8 @@ const OTHER_PREFIX_COUNTRY: Record<string, string> = { GB: "GB", XI: "XI" };
 const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
 
 /**
- * The text with separators removed and look-alike letters read as Latin, or
- * null when it is not a tax ID: something else is left (a letter that is not a
- * look-alike, a symbol) or there is no digit. Such text is never shortened to
- * what could be read. Everything that matches tax IDs reads through this one
- * rule: `normalizeTaxId` and its SQL version in `lib/inbox` mirror it.
+ * Null if unreadable: never shortened to what could be read. `normalizeTaxId`
+ * and its SQL in `lib/inbox` mirror this rule.
  */
 export function readableTaxText(raw: string): string | null {
   if (raw.length > TAX_ID_MAX_LENGTH) return null;
@@ -70,9 +66,8 @@ export function readableTaxText(raw: string): string | null {
 }
 
 /**
- * The one reading of a tax ID for saving, finding and myDATA: the bare number
- * and its country. A prefix in the text wins over a given country (unless the
- * rest does not fit that prefix country's VAT format), which wins over a guess; nine bare digits are Greek only for a Greek organisation.
+ * A prefix wins over a given country, unless the rest misses that VAT format.
+ * Nine bare digits are Greek only for a Greek organisation.
  */
 export function canonicalTaxId(
   raw: string,
@@ -112,9 +107,8 @@ export function canonicalTaxId(
 }
 
 /**
- * What names one taxpayer in an idempotency key: the country and bare number
- * when the text is readable, else the text itself, trimmed and upper-cased, so
- * two different unreadable numbers never share a key.
+ * Unreadable text keys as itself, so two different unreadable numbers never
+ * share a key.
  */
 export function taxIdKey(
   raw: string,
@@ -127,9 +121,8 @@ export function taxIdKey(
 }
 
 /**
- * The number as people write it: the prefix of its country (EL for GR) in
- * front, only when that country is not the organisation's own. A Greek
- * organisation's Greek client shows the bare number; a German one shows DE.
+ * The country prefix (EL for GR) shows only when it is not the organisation's
+ * own country.
  */
 export function taxIdDisplay(
   number: string,
@@ -142,11 +135,8 @@ export function taxIdDisplay(
 }
 
 /**
- * A tax ID with its country as the text snapshots on documents keep: the
- * number with its country's prefix, unless that is the organisation's own
- * country. "811111111" of a German party and "DE811111111" give the same
- * text, so they are the same party. Text that cannot be read
- * stays as it is written.
+ * So "811111111" of a German party and "DE811111111" are one party. Unreadable
+ * text stays as written.
  */
 export function taxIdText(
   raw: string,

@@ -147,9 +147,8 @@ export async function getMailboxAccountView(
 export type MailboxHostCheck = "public" | "unsafe";
 
 /**
- * Looks the mail host up and refuses a loopback or private address, as Test
- * does. A name that does not resolve now is allowed: the first read reports
- * it. A network call: never run it inside a transaction.
+ * A name that does not resolve now is allowed: the first read reports it. A
+ * network call: never run it inside a transaction.
  */
 export async function checkMailboxHost(
   host: string,
@@ -169,11 +168,8 @@ export async function checkMailboxHost(
 }
 
 /**
- * Creates or updates the org's single mailbox account. `enabled` only applies
- * to a new mailbox; pause/resume are separate. A blank password keeps the
- * stored one only when host, port, security and user name are unchanged, so a stored
- * password never reaches a different server. The caller passes the connection it holds a
- * transaction on, and `hostCheck` from `checkMailboxHost`, done before it opened.
+ * A blank password is kept only for the same server and user, so it never
+ * reaches another. Call `checkMailboxHost` before the transaction.
  */
 export async function saveMailboxAccount(
   orgId: string,
