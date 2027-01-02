@@ -76,22 +76,19 @@ vi.mock(
 );
 
 import { writeSourceSale } from "@/lib/inbox/source-sale";
+import { draftKeyFor, stageSourceFile, type ReadRecord } from "@/lib/inbox";
 import {
   completeSourceRecord,
-  draftKeyFor,
-  refreshStoredRow,
-  stageSourceFile,
-  type ReadRecord,
-} from "@/lib/inbox";
-import {
   ingestSourceRecord,
-  resumeSourceRecord,
   leaveUnsettled,
+  refreshStoredRow,
+  resumeSourceRecord,
 } from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
@@ -121,6 +118,7 @@ describe("settling a stored purchase row, production paths", () => {
     direction: "received" as const,
     startDate: "2026-01-01",
     dryRun: false,
+    records: records(orgId),
     counts: emptyCounts(),
   });
   const cursor = () => emptyCursor("2026-01-01", "production", "acct");
@@ -256,7 +254,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect((await rowOf(orgId, second)).status).toBe(
       INBOX_ITEM_STATUS.UNMATCHED,
     );
-    await completeUnfinished(orgId, cursor(), emptyCounts());
+    await completeUnfinished(records(orgId), orgId, cursor(), emptyCounts());
     expect(await expensesOf(orgId)).toHaveLength(1);
     expect(await flagsOf(orgId)).toHaveLength(1);
   });
@@ -278,7 +276,7 @@ describe("settling a stored purchase row, production paths", () => {
     }
     prepareReceived.mockClear();
     const counts = emptyCounts();
-    await completeUnfinished(orgId, cursor(), counts);
+    await completeUnfinished(records(orgId), orgId, cursor(), counts);
     expect(prepareReceived).toHaveBeenCalledTimes(2);
     expect(counts.failed.map((f: { mark: string | null }) => f.mark)).toEqual([
       broken,

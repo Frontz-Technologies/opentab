@@ -1,4 +1,5 @@
 import { contacts, documents } from "@opentab/db/schema";
+import { numberColumns } from "@/lib/books";
 import type { TestDatabase } from "@opentab/db/test-utils";
 
 /** A sale in `document` with the defaults of `seedInvoice`: number "A 0040", client 987654321, 124.00 with VAT 24.00. */
@@ -24,7 +25,7 @@ export async function seedSaleDocument(
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: "A 0040",
+      ...numberColumns("A 0040"),
       contactId: contact.id,
       counterpartyName: "Fictional Client",
       counterpartyTaxId: "987654321",
@@ -39,6 +40,7 @@ export async function seedSaleDocument(
       payableTotal: "124.00",
       ...(kind === "credit_note" ? { reason: "correction" } : {}),
       ...rest,
+      ...(rest.number !== undefined && numberColumns(rest.number)),
     })
     .returning({ id: documents.id });
   return doc.id;

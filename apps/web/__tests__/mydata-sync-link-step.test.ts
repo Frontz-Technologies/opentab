@@ -31,8 +31,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
   requestPage: async () => page([]),
 }));
 
-const { runMydataSync } =
-  await import("../lib/country/providers/gr/integrations/mydata/inbound/sync");
+const { runMydataSync } = await import("./helpers/sync");
 let teardown: () => Promise<void>;
 beforeAll(async () => {
   const c = await createTestDb();

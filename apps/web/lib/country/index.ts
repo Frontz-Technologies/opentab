@@ -36,6 +36,7 @@ export {
   rescanHistory,
   setStartDate,
 } from "./providers/gr/integrations/mydata";
+export { readerOf, sourceSettleOptions } from "./source-records";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
   copyWordOf,

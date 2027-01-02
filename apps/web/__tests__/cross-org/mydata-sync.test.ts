@@ -55,8 +55,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
       : m.requestPage(c, op, q),
 }));
 
-const { runMydataSync } =
-  await import("../../lib/country/providers/gr/integrations/mydata/inbound/sync");
+const { runMydataSync } = await import("../helpers/sync");
 
 // The issued chain has nothing new in these tests.
 m.transmitted.mockResolvedValue(page([]));

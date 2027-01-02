@@ -7,7 +7,10 @@
 import { companyToday } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
-import type { IntegrationSyncTrigger } from "@opentab/country-kit";
+import type {
+  IntegrationSyncTrigger,
+  SourceRecords,
+} from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
 import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
 import {
@@ -216,7 +219,10 @@ function errorCodeOf(err: unknown): string {
 async function runDirection(
   orgId: string,
   dir: Direction,
-  trigger: IntegrationSyncTrigger,
+  {
+    trigger,
+    records,
+  }: { trigger: IntegrationSyncTrigger; records: SourceRecords },
 ): Promise<MydataSyncResult> {
   const scope = { orgId };
   const state = await inOrg(scope, (tx) =>
@@ -253,11 +259,18 @@ async function runDirection(
     startDate: cursor.startDate,
     dryRun,
     counts,
+    records,
   };
 
   try {
     if (!dryRun) {
-      cursor = await completeUnfinished(orgId, cursor, counts, dir.direction);
+      cursor = await completeUnfinished(
+        records,
+        orgId,
+        cursor,
+        counts,
+        dir.direction,
+      );
     }
     let result = await runPages({
       orgId,
@@ -292,19 +305,19 @@ async function runDirection(
  */
 export async function runMydataSync(
   orgId: string,
-  opts: { trigger: IntegrationSyncTrigger },
+  opts: { trigger: IntegrationSyncTrigger; records: SourceRecords },
 ): Promise<MydataSyncResult> {
   let result: MydataSyncResult = { status: "completed", more: false };
   let more = false;
   let partial = false;
   for (const dir of DIRECTIONS) {
-    result = await runDirection(orgId, dir, opts.trigger);
+    result = await runDirection(orgId, dir, opts);
     // Either chain stopped at its page cap: a follow-up run is needed.
     more = more || result.more;
     partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
-  await linkWaitingCredits(orgId);
+  await linkWaitingCredits(orgId, opts.records);
   // A gap in the first chain is not hidden by a clean second one.
   const status =
     partial && result.status === "completed" ? "partial" : result.status;

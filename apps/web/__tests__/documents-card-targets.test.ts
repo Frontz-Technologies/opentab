@@ -31,8 +31,7 @@ vi.mock("@/lib/db", () => ({
 import { createFlag } from "@/lib/inbox/create-flag";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 
-const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { applyCancelledTarget } = await import(`${base}/record-dispatch`);
+const { cancelRow } = await import("../lib/inbox/cancel-source");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -102,9 +101,9 @@ describe("a flag names its credit note", () => {
   it("CT-4 a cancellation of an own credit note flags it, once", async () => {
     const cn = await seedCreditNote(db(), orgId, {});
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
-    const target = { inboxItemId: row.id, creditNoteId: cn.id };
-    await applyCancelledTarget(orgId, target);
-    await applyCancelledTarget(orgId, target);
+    const cancel = () => cancelRow(dbHolder.current, orgId, row.id, cn.id);
+    await cancel();
+    await cancel();
     expect(await flagsOf()).toMatchObject([
       { kind: "cancelled_in_source", documentId: cn.id },
     ]);

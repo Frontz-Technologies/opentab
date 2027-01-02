@@ -28,7 +28,7 @@ export {
   totalsFromRows,
 } from "./totals";
 export { quoteFigures } from "./quote-figures";
-export { normalizeDocumentNumber } from "./document-number";
+export { normalizeDocumentNumber, numberColumns } from "./document-number";
 export {
   formatInvoiceNumber,
   renderInvoiceNumberPattern,

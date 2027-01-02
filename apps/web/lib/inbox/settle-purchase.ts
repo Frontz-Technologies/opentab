@@ -3,10 +3,8 @@ import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_SOURCE,
-  inboxItems,
   type InboxItem,
 } from "@opentab/db/schema";
-import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import {
@@ -16,6 +14,7 @@ import {
 } from "@/lib/books";
 import { isSupportedCurrency } from "@/lib/currency";
 import { companyToday } from "./company-day";
+import { BuildError } from "./build-error";
 import {
   billAtRate,
   billHeldBy,
@@ -319,8 +318,7 @@ export async function settlePurchaseIn(
     key: draftKeyFor(row),
     suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
-  const result = await written.catch((e: unknown) => keptInInbox(db, e, row));
-  if (!result) return null;
+  const result = await written.catch(refusal);
   const outcome = outcomeOf(row, result);
   if (!outcome) return null;
   if (!("reason" in outcome)) return outcome;
@@ -328,26 +326,18 @@ export async function settlePurchaseIn(
 }
 
 /**
- * A bill the books refuse stays in the inbox, and the row says why: dated in a
- * closed period, unpaid and naming nobody to owe, or finer than its currency.
+ * A bill the books refuse stays in the inbox: dated in a closed period, unpaid
+ * and naming nobody to owe, or finer than its currency.
  */
-async function keptInInbox(
-  db: Db,
-  error: unknown,
-  row: InboxItem,
-): Promise<null> {
-  const buildFailure =
-    error instanceof PeriodClosedError
-      ? "period_closed"
-      : error instanceof InvalidContentError &&
-          (error.code === "supplier_required" ||
-            error.code === "too_many_decimals")
-        ? error.code
-        : null;
-  if (!buildFailure) throw error;
-  await db
-    .update(inboxItems)
-    .set({ buildFailure, updatedAt: new Date() })
-    .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, row.orgId)));
-  return null;
+function refusal(error: unknown): never {
+  if (error instanceof PeriodClosedError) {
+    throw new BuildError("period_closed");
+  }
+  if (
+    error instanceof InvalidContentError &&
+    (error.code === "supplier_required" || error.code === "too_many_decimals")
+  ) {
+    throw new BuildError(error.code);
+  }
+  throw error;
 }

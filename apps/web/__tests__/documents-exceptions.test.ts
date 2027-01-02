@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { numberColumns } from "@/lib/books";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -278,7 +279,7 @@ describe("listExceptions", () => {
       typeCode: "380",
       issuer: "external",
       status: "issued",
-      number: "EXT 1",
+      ...numberColumns("EXT 1"),
       counterpartyName: "Client",
       issueDate: "2026-03-10",
       currencyCode: "EUR",
@@ -293,7 +294,7 @@ describe("listExceptions", () => {
       .insert(documents)
       .values({
         ...values,
-        number: "EXT 2",
+        ...numberColumns("EXT 2"),
         origin: "integration",
         integration: "mydata",
       })

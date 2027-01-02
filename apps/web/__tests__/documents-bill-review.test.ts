@@ -77,10 +77,9 @@ import type { Db } from "@opentab/db";
 import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { type AfterLink, type SourceRecordInput } from "@/lib/inbox";
-import { ingestSourceRecord } from "./helpers/ingest";
+import { ingestSourceRecord, refreshStoredRow } from "./helpers/ingest";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
-import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 

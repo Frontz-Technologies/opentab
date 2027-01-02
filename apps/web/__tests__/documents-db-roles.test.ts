@@ -32,12 +32,12 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
+import { planBillFromRecord } from "@/lib/inbox";
 import {
   completeSourceRecord,
-  planBillFromRecord,
   refreshStoredRow,
-} from "@/lib/inbox";
-import { resumeSourceRecord } from "./helpers/ingest";
+  resumeSourceRecord,
+} from "./helpers/ingest";
 import { eq } from "drizzle-orm";
 import {
   asRole,
@@ -64,7 +64,7 @@ import {
   ignoreStillUnmatched,
 } from "@/lib/inbox/ignore-row";
 import { identityOfRow } from "@/lib/inbox/identity";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { openFlagId } from "@/lib/inbox/open-flag";
 import { reconcileDocument } from "@/lib/inbox/reconcile";
 import { raiseSourceReview } from "@/lib/inbox/source-review";
@@ -225,12 +225,12 @@ describe("document helpers take the db of the scope", () => {
         ] as const;
       },
     );
-    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE"))).toBe(
-      invoiceA.id,
-    );
-    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE-B"))).toBe(
-      null,
-    );
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE", "invoice")),
+    ).toBe(invoiceA.id);
+    expect(
+      await inA((tx) => findSubmittedSale(tx, a, "MARK-ROLE-B", "invoice")),
+    ).toBe(null);
 
     // createFlag reads the target's own total through `canonicalOf`.
     const targets = [

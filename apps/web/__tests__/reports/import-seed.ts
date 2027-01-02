@@ -24,13 +24,13 @@ export async function seedImport(db: Exec, orgId: string, contactId: string) {
   await db.execute(sql`
     INSERT INTO document (org_id, kind, direction, type_code, origin, issuer, status, number, contact_id,
       issue_date, due_date, reason, currency_code, exchange_rate, amounts_mode, line_net_total,
-      tax_exclusive_total, vat_total, tax_inclusive_total, payable_total, paid_total)
+      tax_exclusive_total, vat_total, tax_inclusive_total, payable_total, paid_total, number_key)
     SELECT ${orgId}, k.kind, k.direction, k.type_code, 'manual', k.issuer, k.status, k.kind || '-' || g,
       CASE WHEN k.direction = 'sale' THEN ${contactId}::uuid END,
       DATE '2026-01-01' + (g % 300),
       CASE WHEN k.kind <> 'credit_note' THEN DATE '2026-01-15' + (g % 300) END,
       CASE WHEN k.kind = 'credit_note' THEN 'return' END, 'EUR', 1, 'recorded', 100, 100, 24, 124, 124,
-      CASE WHEN g % 5 = 0 THEN 50 ELSE 0 END
+      CASE WHEN g % 5 = 0 THEN 50 ELSE 0 END, k.kind || '-' || g
     FROM generate_series(1, 400) g
     CROSS JOIN LATERAL (VALUES
       ('invoice', 'sale', '380', 'opentab', CASE WHEN g % 10 = 0 THEN 'void' ELSE 'issued' END),

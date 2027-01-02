@@ -10,6 +10,7 @@ import { assertVersion, nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import { CREDIT_KINDS, DIRECTION, type Kind } from "./kinds";
+import { numberColumns } from "./document-number";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "invoice",
@@ -56,7 +57,7 @@ async function leavingDraft(
       doc.seriesId,
       doc.issueDate,
     );
-    set.number = next.number;
+    Object.assign(set, numberColumns(next.number));
     set.seriesId = next.seriesId;
   }
   return set;

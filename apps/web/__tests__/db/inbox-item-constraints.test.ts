@@ -18,7 +18,7 @@ async function seed(slug: string) {
     sql`insert into contact (org_id, display_name) values (${orgId}, 'C') returning id`,
   );
   const documentId = await idOf(
-    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
+    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number, number_key) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1', 'INV-1') returning id`,
   );
   const fileId = await idOf(
     sql`insert into file (org_id, storage_key, sha256, mime_type, size, original_name) values (${orgId}, ${`k/${slug}`}, ${"0".repeat(64)}, 'application/pdf', 1, 'a.pdf') returning id`,

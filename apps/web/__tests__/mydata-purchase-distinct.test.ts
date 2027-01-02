@@ -67,8 +67,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
   };
 });
 
-const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 
 const production = {
   aadeUserId: "user1",

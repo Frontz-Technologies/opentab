@@ -70,8 +70,9 @@ vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 import { processMailboxPoll } from "@/lib/mailbox";
 import { purchasesOf, voidedByPerson } from "./helpers/purchase-view";
 import { saveMailbox } from "./helpers/mailbox-save";
-import { completeSourceRecord, stageSourceFile } from "@/lib/inbox";
+import { stageSourceFile } from "@/lib/inbox";
 import { orgScope } from "./helpers/org-scope";
+import { completeSourceRecord } from "./helpers/ingest";
 
 const base = {
   preset: "custom" as const,

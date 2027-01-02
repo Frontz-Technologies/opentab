@@ -9,7 +9,11 @@ import {
   fiscalPeriods,
   organisations,
 } from "@opentab/db/schema";
-import { applyTransition, createDocumentOnce } from "@/lib/books";
+import {
+  applyTransition,
+  createDocumentOnce,
+  numberColumns,
+} from "@/lib/books";
 import { groupSaleRows } from "@/lib/import/sales/group";
 import { saleImportKey } from "@/lib/import/sales/input";
 import { loadContactIndex } from "@/lib/import/sales/contacts";
@@ -655,7 +659,7 @@ describe("writeSale saves an imported sale document", () => {
       origin: "manual",
       issuer: "external",
       status: "issued",
-      number: "T12-1",
+      ...numberColumns("T12-1"),
       contactId: bContact.id,
       issueDate: "2026-03-01",
       currencyCode: "EUR",

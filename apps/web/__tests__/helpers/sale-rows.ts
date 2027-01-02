@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { numberColumns } from "@/lib/books";
 import {
   documentLinks,
   documentLines,
@@ -88,7 +89,7 @@ async function insertSale(
       integration: v.external ? "mydata" : null,
       issuer: external ? "external" : "opentab",
       status: status === "paid" ? "issued" : status,
-      number: v.number === undefined ? `S-${++seq}` : v.number,
+      ...numberColumns(v.number === undefined ? `S-${++seq}` : v.number),
       contactId: v.contactId ?? null,
       counterpartyName: v.contactName ?? null,
       counterpartyTaxId: v.contactVatNumber ?? null,
