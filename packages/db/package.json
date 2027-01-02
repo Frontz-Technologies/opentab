@@ -16,7 +16,8 @@
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "test:affected": "vitest run --changed",
-    "check": "tsc --noEmit && vitest run"
+    "check": "pnpm lint && tsc --noEmit && vitest run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@opentab/country-kit": "workspace:*",
@@ -27,8 +28,11 @@
     "@electric-sql/pglite": "^0.2.0",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "^1.6.30",
     "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.4",
     "typescript": "^5.8.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   }
 }
