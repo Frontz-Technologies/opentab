@@ -169,8 +169,7 @@ export async function raiseNumberConflict(
         eq(documentFlags.documentId, documentId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.NUMBER_CONFLICT),
       ),
-    )
-    .limit(1);
+    );
   if (existing) return false;
   const added = await db
     .insert(documentFlags)
