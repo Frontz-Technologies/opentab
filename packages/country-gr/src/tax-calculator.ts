@@ -142,9 +142,11 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
       bands,
     ));
   } else {
-    // Flat 22% (art. 58 par. 1a, L. 4172/2013). Advance 80%, halved 3 years for
-    // a new entity, not a conversion or merger. OE, EE dividend tax depends on
-    // books: null.
+    // Flat 22%, also for OE and EE and for single-entry books (art. 58 par. 1a,
+    // L. 4172/2013; L. 4646/2019 art. 22, L. 4799/2021 art. 120). Advance 80%,
+    // halved for a new entity's first 3 years, not after a conversion or merger
+    // (art. 71 par. 1, 3). The 5% distribution tax of OE and EE depends on
+    // books and payout: null.
     incomeTax = Math.round(taxableIncome * corporate.corporateRate * 100) / 100;
     if (input.entityType !== "oe" && input.entityType !== "ee") {
       dividendTax =

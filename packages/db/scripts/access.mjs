@@ -1,7 +1,10 @@
 // The one place for roles and rights, run after migrations at every db-sync, so
-// no migration holds GRANT, REVOKE or ROLE. app: web and worker, under RLS.
-// system: cross-org sweeps, narrow grants. backup: read only, by SET ROLE only.
-// Only our schemas and database are touched. Needs PostgreSQL 16.
+// a new table gets its rights and a restored database is repaired. No migration
+// holds GRANT, REVOKE or ROLE. app: web and worker, under RLS. system:
+// cross-org sweeps, narrow grants. backup: reads everything, no login; system
+// reaches it by SET ROLE only. Only our schemas and database are touched,
+// except that backup also gets read rights in other schemas, so a dump covers
+// them. Needs PostgreSQL 16.
 const ROLES = {
   opentab_app: { bypassrls: false },
   opentab_system: { bypassrls: true },
@@ -159,8 +162,8 @@ export async function unreadableRelations(run) {
 
 /**
  * Runs in the caller's transaction; warns about a role it may not create, and
- * throws with the fixing SQL if something is wrong. `backupLogin`: null means
- * none.
+ * throws with the fixing SQL if something is wrong. `backupLogin`, the login
+ * that switches to backup: undefined is this user, null is no switch needed.
  */
 export async function applyAccess(run, { warn, backupLogin }) {
   const [{ v, n }] = await run(
