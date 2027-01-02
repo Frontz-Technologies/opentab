@@ -51,9 +51,8 @@ function parseEntry(entry: string): string {
 }
 
 /**
- * Parses a comma-separated allowlist; empty or unset yields an empty list. Only
- * exact host:port entries pass; anything else throws, so a typo
- * stops the process instead of changing the list.
+ * Only exact host:port entries; anything else throws, so a typo stops the
+ * process instead of changing the list.
  */
 export function parseAllowlist(raw: string | undefined): Allowlist {
   const entries = (raw ?? "")

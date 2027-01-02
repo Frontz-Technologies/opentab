@@ -1,6 +1,6 @@
 /**
- * Guarded outbound HTTPS for URLs that originate outside the app. safeFetch:
- * https only, re-validates each hop, caps size and time.
+ * For URLs from outside the app: https only, every hop re-checked, size and
+ * time capped.
  *
  * @example
  *   import { safeFetch } from "@/lib/net-safety";

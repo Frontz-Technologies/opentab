@@ -18,8 +18,7 @@ const log = createLogger("ai-threads");
 const ATTEMPTS = 5;
 
 /**
- * Never throws. Writes only this turn's reply, so a second tab's messages stay;
- * a deleted thread stays deleted.
+ * Writes only this turn's reply, so a second tab's messages stay; never throws.
  *
  * @param afterId id of the message this turn answers
  */

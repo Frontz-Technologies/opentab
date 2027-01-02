@@ -77,11 +77,8 @@ function userLanguage(stored: string | null, demo: boolean) {
 }
 
 /**
- * The signed-in user's session, read once per rendered request: React's
- * request cache shares it between the layout, the page and `authorize`, and a
- * new request never sees an older one. Outside a render (a route handler or a
- * server action) the cache does not apply, so a changed session (sign-out,
- * role change) is read afresh.
+ * Cached per render only, so a route handler or server action reads a changed
+ * session (sign-out, role change) afresh.
  */
 export const getSession = cache(async (): Promise<SessionContext | null> => {
   const session = await auth.api.getSession({
@@ -92,9 +89,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   // The demo account works only while the demo is on: an old session ends.
   if (await isDemoAccountClosed(session.user)) return null;
 
-  // One read-only statement in the user's own scope: the membership, the
-  // organisation behind it and the language preference (a stored preference,
-  // not a Better Auth user field).
+  // One read-only statement in the user's own scope.
   const row = await inUser(
     session.user.id,
     async (db) => {

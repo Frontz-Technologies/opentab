@@ -48,8 +48,7 @@ function differenceOf(
 
 /**
  * Totals may differ by 2 cents, VAT by 2 cents plus half a cent a line. A line
- * without a rate has no VAT yet: then VAT is not compared, nor the total when
- * prices are before VAT.
+ * with no rate has no VAT yet, so VAT is not compared.
  */
 export function receiptNoticeOf(
   input: ReceiptNoticeInput,

@@ -20,10 +20,8 @@ const MAX_WAIT_SLOTS = 6;
 const WAIT_MS = 8_000;
 
 /**
- * Limits from the libuv thread pool size (`UV_THREADPOOL_SIZE`, read the way
- * libuv reads it: unset is 4, zero or text is 1, at most 1024). libuv runs
- * name lookups in at most half the threads; we use all but two of those slots,
- * up to six, and give one key two of them (one when the total is under four).
+ * libuv runs lookups in at most half its threads. Leave two of those slots
+ * free, use up to six, two per key. The size is read as libuv reads it.
  */
 export function lookupLimits(env: string | undefined): {
   total: number;
@@ -38,13 +36,8 @@ export function lookupLimits(env: string | undefined): {
 }
 
 /**
- * Runs `work` for at most `total` callers at once and `perKey` per key; the
- * rest wait in order, and a queued caller whose key is at its share is passed
- * over. A caller that has not finished after `waitMs` (queue time included)
- * gets an error with code ETIMEDOUT. A caller that timed out in the queue is
- * never started; one that timed out while running keeps its slot until `work`
- * ends, so the thread pool is never over-committed. The same holds when the
- * caller's `signal` aborts: the caller gets the signal's reason at once.
+ * A caller that timed out while running keeps its slot until `work` ends, so
+ * the thread pool is never over-committed. An abort does the same.
  */
 export function createLookupLimiter({
   total,

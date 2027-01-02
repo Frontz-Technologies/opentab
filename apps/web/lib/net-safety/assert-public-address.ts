@@ -58,10 +58,9 @@ function isPublicIp(ip: string): boolean {
   return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
-// Known cloud metadata endpoints, refused in every mode: some are unique-local
-// or public, so range checks alone would miss them. The local-use NAT64 range
-// (RFC 8215) is blocked; other NAT64 prefixes are covered by the exact-host
-// allowlist.
+// Cloud metadata addresses, refused in every mode: some are unique-local or
+// public, so range checks miss them. The local-use NAT64 range (RFC 8215) is
+// blocked; other NAT64 prefixes are covered by the exact-host allowlist.
 const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
 const LOCAL_NAT64_PREFIX = ipaddr.IPv6.parse("64:ff9b:1::");
 const METADATA_ADDRESSES = new Set([
@@ -127,15 +126,8 @@ export function isAllowedInPrivateMode(ip: string): boolean {
 }
 
 /**
- * Resolves host once and asserts every address is public unicast; returns all
- * answers in resolver order so a caller can try the next on failure.
- * allowPrivate also accepts private, unique-local and loopback; link-local and
- * cloud metadata stay blocked. Throws UnsafeAddressError.
- *
- * A name lookup runs a few at a time and waits at most 8 seconds (an error with
- * code ETIMEDOUT, not UnsafeAddressError; so is EAI_AGAIN from the resolver). `lookupKey` (the organisation id)
- * gives each key its own share; hosts the operator chose pass
- * `OPERATOR_LOOKUPS`. IP literals are never limited.
+ * Every answer must be public; `allowPrivate` never allows link-local or
+ * metadata. A lookup timeout (ETIMEDOUT, EAI_AGAIN) is no UnsafeAddressError.
  */
 export async function assertPublicAddresses(
   host: string,

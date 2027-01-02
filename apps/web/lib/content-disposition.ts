@@ -3,11 +3,8 @@ import contentDisposition from "content-disposition";
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
 
 /**
- * `Content-Disposition: attachment` value for a download name. Anything but
- * printable ASCII (incl. control chars) gets a ?-filled ASCII filename= plus RFC
- * 5987 filename*, so the header stays valid and cannot be broken out of. Path
- * separators become -: the library keeps only text after the last one, and
- * document numbers may contain /.
+ * Non-ASCII and control characters cannot break out of the header. "/" becomes
+ * "-" as the library keeps only the text after the last one.
  */
 export function attachmentDisposition(filename: string): string {
   const name = filename.replace(/[\\/]/g, "-");
