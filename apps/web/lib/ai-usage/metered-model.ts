@@ -60,7 +60,7 @@ export function meteredModel(
 
   const record = createRecorder(model, meta, deps.base);
 
-  /** A call that was aborted or timed out may be billed for its input: store the estimate. Other failures before the start cost 0. */
+  /** An aborted or timed out call may be billed for its input: store the estimate. Other early failures cost 0. */
   async function recordFailure(
     error: unknown,
     params: Parameters<typeof withEstimate>[1],

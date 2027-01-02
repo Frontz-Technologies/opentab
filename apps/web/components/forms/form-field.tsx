@@ -14,7 +14,7 @@ interface FieldProps {
 export function Field({ label, children, hint, required }: FieldProps) {
   return (
     <div className="space-y-1.5">
-      {/* `block` replaces the Label's flex, `select-auto` re-enables text selection, `leading-5` sets the line height. */}
+      {/* `block` replaces the Label's flex, `select-auto` re-enables selection, `leading-5` is the line height. */}
       <Label className="block leading-5 select-auto text-on-surface">
         {label}
         {required && <span className="text-tertiary ml-0.5">*</span>}

@@ -14,7 +14,7 @@ const STATUS_KEYS: Record<string, string> = {
 
 const TH = "text-left px-2 py-2 font-label text-sm text-on-surface/60";
 
-/** The credit notes against an invoice, with the totals; nothing when there are none. Same layout as the old section, so a phone stacks the rows. */
+/** Credit notes against an invoice, with totals; nothing when none. Same layout as before: a phone stacks the rows. */
 export function SaleCreditSection({ sale }: { sale: SaleDetail }) {
   const t = useTranslations("invoices");
   const tCn = useTranslations("creditNotes");

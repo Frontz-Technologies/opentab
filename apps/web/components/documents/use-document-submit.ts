@@ -16,7 +16,7 @@ export type SavedDocument = CapabilityResult<{
 /** What stops a save: the error to show, or `true` when the form shows it itself. */
 export type Stop = FormError | true | undefined;
 
-/** What the form shows after a save that did not open the document: a refusal, the document that was saved with the first content, or a lost answer. */
+/** After a save that did not open the document: a refusal, the document saved with the first content, or lost. */
 export type DocumentOutcome =
   | { refused: CapabilityErrorDto | FormError }
   | { kept: string }

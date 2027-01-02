@@ -18,7 +18,7 @@ export function showsMismatchLine(groupKey: string): boolean {
   );
 }
 
-/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
+/** "Yours / Source" amounts of a mismatch, each in its currency; a flag with no expense says why (server's reason). */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,

@@ -10,7 +10,7 @@ import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import type { SaleDetail } from "../sale-load";
 import { ResolveSendDialog } from "./resolve-send-dialog";
 
-/** What a person can do about the copy at the tax authority: settle a send nobody knows the result of, or ask for the cancel again. */
+/** What a person can do about the tax authority copy: settle a send with unknown result, or ask to cancel again. */
 export function SaleCopyActions({ sale }: { sale: SaleDetail }) {
   const t = useTranslations("saleActions");
   const { run, pending } = useSaleRun();

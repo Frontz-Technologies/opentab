@@ -70,7 +70,7 @@ export class InvalidLinkError extends Error {
   }
 }
 
-/** A call repeated with the same attempt found the document it made, not in the state the call needs: `state` is draft, deleted or unpaid (a bill a repeat wants paid). */
+/** A repeated attempt found its document not in the needed state: `state` is draft, deleted or unpaid (bill). */
 export class ReplayedDocumentError extends Error {
   constructor(
     readonly documentId: string,
@@ -143,7 +143,10 @@ export type ContentErrorCode =
   | "cannot_merge"
   | "unconfirmed_payment";
 
-/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed), `line` the number of the line at fault (exemption_reason_*, quantity_not_positive). */
+/**
+ * Content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed),
+ * `line` the line at fault (exemption_reason_*, quantity_not_positive).
+ */
 export class InvalidContentError extends Error {
   constructor(
     readonly code: ContentErrorCode,
@@ -214,7 +217,7 @@ export async function translateDbError<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** A search is refused: a status the kind does not have (`allowed` lists its own), a broken cursor, or a date range turned around. */
+/** A refused search: a status the kind lacks (`allowed` lists its own), broken cursor or reversed date range. */
 export class InvalidSearchError extends Error {
   constructor(
     readonly code:

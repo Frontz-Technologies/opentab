@@ -30,7 +30,7 @@ interface SaleCreditFormProps {
   today: string;
 }
 
-/** The new credit note form: copies the invoice's lines, stays under what is left to credit, and saves through the credit actions. */
+/** New credit note form: copies the invoice lines, stays under what is left to credit, saves by the credit actions. */
 export function SaleCreditForm({
   invoice,
   baseCurrency,

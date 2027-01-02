@@ -216,7 +216,7 @@ export async function findSourceRow(
   return row;
 }
 
-/** The policy action that becomes a record: the direction's, `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4; also 13.31 and 14.31 when transmitted), or `expense` for a transmitted purchase. */
+/** The action that becomes a record: the direction's, `credit` (5.1/5.2/11.4; sent 13.31/14.31) or `expense`. */
 function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
@@ -333,7 +333,7 @@ export async function dispatchInvoice(
     return dispatchKnown(ctx, invoice, known, policy, intake.manualOnly, sent);
   }
 
-  // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
+  // Our own document, already void: the end of the run settles its attempt and links this row; no card.
   const ownVoid = sent.kind === "cancelled" && sent.voided;
   const ignoreReason = ownVoid
     ? IGNORE_REASON.CANCELLED_IN_SOURCE

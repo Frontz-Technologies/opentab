@@ -41,7 +41,7 @@ export const sendDocumentPayloadSchema = z.object({
 
 export type SendDocumentPayload = z.infer<typeof sendDocumentPayloadSchema>;
 
-/** Nobody waits for the answer of a job, so every refusal is logged: codes only, the message can carry document data. */
+/** Nobody waits for a job's answer, so each refusal is logged: codes only, messages can carry document data. */
 function logRefusals(
   { orgId, documentId, task }: SendDocumentPayload,
   results: SubmitInvoiceResult[],

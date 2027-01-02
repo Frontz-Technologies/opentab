@@ -10,7 +10,7 @@ import type { ImportMessage } from "./types";
  */
 export type OrgWork = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
 
-// Driver codes starting with CONNECT/ECONN/EHOST, plus the Node network errors EPIPE, ETIMEDOUT, ENOTFOUND, EAI_AGAIN and ENETUNREACH.
+// Driver codes CONNECT/ECONN/EHOST*, plus Node's EPIPE, ETIMEDOUT, ENOTFOUND, EAI_AGAIN and ENETUNREACH.
 const CONNECTION_CODES =
   /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH)$/;
 

@@ -13,7 +13,7 @@ export function deferExitUntilFlushed(): void {
   }) as typeof process.exit;
 }
 
-/** Nodejs runtime only. Skipped when NEXT_MANUAL_SIG_HANDLE is set: Next registers no handler then, and our listener would keep the process alive. */
+/** Nodejs only. Skipped with NEXT_MANUAL_SIG_HANDLE: Next registers none then; ours would keep it alive. */
 export function flushOnShutdown(): void {
   if (process.env.NEXT_MANUAL_SIG_HANDLE) return;
   process.once("SIGTERM", deferExitUntilFlushed);

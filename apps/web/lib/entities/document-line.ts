@@ -6,10 +6,8 @@ import {
 } from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
 
-/**
- * No default: an empty or unreadable quantity, price or rate is refused. Client
- * forms import this: no db schema.
- */
+/** No default: an empty or unreadable quantity, price or rate is refused. Client forms import this: no db schema. */
+
 /** The reason code of a refused line name (empty, blank or too long). */
 export const NAME_INVALID_MESSAGE = "name_invalid";
 

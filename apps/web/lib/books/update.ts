@@ -32,7 +32,7 @@ import type { Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
 import { numberColumns } from "./document-number";
 
-/** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
+/** Editable header columns. Sales are edited as drafts only (client snapshot frozen); purchases edit the number. */
 const HEADER_FIELDS = [
   "contactId",
   "counterpartyName",
@@ -77,9 +77,9 @@ export async function updateDocumentWith(
     rateBase?: string;
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
-    /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
+    /** A credit note's links, all of them: sent with new lines or a currency they are checked together. */
     credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
-    /** A rule of another module that looks at the document before and after the write, under the lock; a throw rolls the write back. */
+    /** Another module's rule on the document before and after the write, under lock; a throw rolls back. */
     check?: (before: Document, after: Document) => Promise<void>;
   },
   /** For updateBill only: it applies the supplier rule and moves the payment itself. */
@@ -189,7 +189,7 @@ function headerSet(changes: HeaderChanges): HeaderChanges {
     : { ...changes, ...numberColumns(changes.number) };
 }
 
-/** The currency stays while the document is paid or has a credit link (the links of a call that replaces them are already gone). */
+/** The currency stays while the document is paid or has a credit link (replaced links are already gone). */
 async function assertCurrencyFree(
   db: Db,
   orgId: string,
@@ -217,7 +217,7 @@ async function assertCurrencyFree(
   }
 }
 
-/** A credit note and its invoice belong to one client: the contact of a credit note cannot move while it still links to an invoice (the links of the same call are checked as they are stored). */
+/** A credit note and invoice share a client: a still linked note cannot move (new links checked as stored). */
 async function assertClientKept(
   db: Db,
   doc: Document,

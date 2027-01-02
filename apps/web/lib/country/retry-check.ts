@@ -78,7 +78,7 @@ export async function findSentAs(
   return cannotClear(integration, input, sent) ? { state: "unknown" } : found;
 }
 
-/** True when "not found" can never hold for this attempt (other tax ID or account, no stored issuer): a person must ask the authority. */
+/** "Not found" can never hold (other tax ID or account, no stored issuer): a person must ask the authority. */
 export function cannotClear(
   integration: Integration,
   input: IntegrationInvoiceInput,

@@ -36,6 +36,6 @@ export const RECEIPT_TYPES = [
   },
 ] as const;
 
-/** File extensions that log scrubbing recognises as receipt file names, derived from the table. The upload check reads the file's first bytes, not its name. */
+/** Receipt file extensions log scrubbing recognises, from the table; uploads check the first bytes, not the name. */
 export const RECEIPT_FILE_EXTENSIONS: readonly (typeof RECEIPT_TYPES)[number]["ext"][] =
   RECEIPT_TYPES.map((t) => t.ext);

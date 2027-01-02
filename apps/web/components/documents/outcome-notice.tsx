@@ -22,7 +22,7 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-/** What a save answered: a refusal, a notice that the first content was kept, or a lost answer. With `currencyCode`, the amount of a refusal is money in that currency. */
+/** A save's answer: refusal, "first content kept" notice, or lost answer. `currencyCode` makes the amount money. */
 export function DocumentOutcomeNotice({
   outcome,
   path,

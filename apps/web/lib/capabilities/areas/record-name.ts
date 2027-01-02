@@ -4,7 +4,7 @@ import { contacts, products } from "@opentab/db/schema";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";
 
-/** A record's name as stored: nothing removed, nothing cut. Only the proposal card reads it, in a frame that shows hidden characters. */
+/** A record's name as stored, nothing cut. Only the proposal card reads it, in a frame showing hidden chars. */
 const getRecordName = defineCapability({
   name: "get_record_name",
   entity: "proposal",

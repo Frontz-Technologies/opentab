@@ -56,7 +56,7 @@ export function selectContactsWithVat<
     );
 }
 
-/** The row of `selectContactsWithVat` with `vatNumber` in place of the joined parts: the prefix of its country, unless that is the organisation's own. */
+/** `selectContactsWithVat` row with `vatNumber` for the joined parts: country prefix unless the org's own. */
 export function withVatNumber<
   T extends {
     vatValue: string | null;

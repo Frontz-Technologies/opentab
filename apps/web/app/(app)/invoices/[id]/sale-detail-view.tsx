@@ -39,7 +39,10 @@ const ADDRESS_FIELDS = [
   "region",
 ] as const;
 
-/** The client and the dates; a draft shows the contact as it is today, an issued sale what it was issued to. A quote shows its valid-until day where an invoice shows its due date. */
+/**
+ * Client and dates; a draft shows today's contact, an issued sale what it was issued to.
+ * A quote shows its valid-until day where an invoice shows its due date.
+ */
 function SaleParties({ sale }: { sale: SaleDetail }) {
   const t = useTranslations("invoices");
   const tQuotes = useTranslations("quotes");
@@ -100,7 +103,7 @@ function SaleParties({ sale }: { sale: SaleDetail }) {
   );
 }
 
-/** An invoice or credit note read from `document`: the client, lines, totals, payments, credit notes and the state at the tax authority. */
+/** An invoice or credit note from `document`: client, lines, totals, payments, credits and tax authority state. */
 export function SaleDetailView({
   sale,
   baseCurrency,

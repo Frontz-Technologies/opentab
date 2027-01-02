@@ -5,8 +5,8 @@ import type { SourceParty } from "@/lib/contacts";
 import type { Tx } from "./link";
 
 /**
- * One key per tax office UID (else reference), so the unique index stops a second bill.
- * `own` hashes the row id for "Not a duplicate"; cut to the column's 64 characters.
+ * One key per tax office UID (else reference): a unique index stops a 2nd bill.
+ * `own` hashes the row id, so "Not a duplicate" replays no sibling's draft.
  */
 export function draftKeyFor(
   row: {

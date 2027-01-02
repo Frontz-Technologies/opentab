@@ -51,7 +51,7 @@ export function assertExemptionCodes(content: ContentInput): void {
   assertCodes(numbered(content));
 }
 
-/** A line may wait for its reason in a draft; a sale that OpenTab issues, or a quote it sends, names it (BR-E-10, BR-O-10, BR-AE-10, BR-IC-10, BR-G-10). */
+/** A draft may wait for a line's reason; an issued sale or sent quote names it (BR-E/O/AE/IC/G-10). */
 export function assertExemptionReasons(content: ContentInput): void {
   assertReasons(numbered(content));
 }

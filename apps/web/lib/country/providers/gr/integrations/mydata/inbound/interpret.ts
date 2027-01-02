@@ -45,7 +45,7 @@ export interface PurchaseReading {
  */
 const CALCULATION_CATEGORY = "category2_95";
 
-/** What a document cost as printed: the gross plus the withheld part, which is paid to the tax office and does not lower the cost. */
+/** Printed cost: gross plus withheld part, which goes to the tax office and does not lower the cost. */
 const printedAmount = (s: ParsedInvoice["invoiceSummary"]) =>
   fromCents(toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount));
 

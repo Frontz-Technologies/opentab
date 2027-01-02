@@ -72,7 +72,7 @@ export async function storeOutcome(
     ...NO_ERROR,
     submittedAt: new Date(),
   };
-  // A person decided meanwhile ("it is not there", or a MARK nobody checked): the authority's answer replaces it, never dropped.
+  // A person decided meanwhile (not there, or an unchecked MARK): the authority's answer replaces it.
   const mine =
     (await finish(db, orgId, attempt, confirmed)) ||
     (await lateConfirm(db, orgId, attempt, confirmed));

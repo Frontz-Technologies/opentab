@@ -7,7 +7,7 @@ export type SaleDetail = CapabilityOutput<"get_invoice">;
 /** One page of the list, typed by the capability's own schema. */
 export type SalePage = CapabilityOutput<"search_invoices">;
 
-/** One page of the list the URL asks for through `search_invoices` or `search_credit_notes`; a failure is a bug, not an empty list. */
+/** One page of the URL's list through `search_invoices` or `search_credit_notes`; a failure is a bug, not empty. */
 export async function loadSaleList(
   params: Record<string, string | string[] | undefined>,
   today: string,

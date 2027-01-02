@@ -140,7 +140,7 @@ export function deriveSyncPhase(
   return rows.some((r) => r.lastSuccessAt) ? "ok" : "never";
 }
 
-/** True while a run of this organisation started, has not finished and has stored no error: a failed run stores its error and counts as finished. */
+/** True while a run started, not finished, with no stored error; a failed run stores one and counts as done. */
 export async function isSyncRunning(
   db: Db,
   orgId: string,

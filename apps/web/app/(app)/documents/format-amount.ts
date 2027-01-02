@@ -21,7 +21,7 @@ export function formatAmount(
   }
 }
 
-/** The `useSource` prop of a row: the amounts to send back, and the same formatted for the dialog; null when the action would refuse. */
+/** A row's `useSource` prop: the amounts to send back, and formatted for the dialog; null when the action refuses. */
 export function sourceChangeProp(
   change: SourceChange | null,
   currency: string | null,

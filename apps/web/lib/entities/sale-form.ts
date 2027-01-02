@@ -68,7 +68,7 @@ const serverLine = lineSchema.extend({
   }),
 });
 
-/** What the sale form shows for its lines: the amounts and totals the server stores (VAT rounded once over the document), and the lines it would refuse. */
+/** What the sale form shows: the amounts the server stores (VAT rounded once per document) and refused lines. */
 export function saleFormFigures(
   items: Parameters<SavedFigures>[0],
   pricesIncludeTax: boolean,

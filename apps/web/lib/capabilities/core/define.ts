@@ -85,7 +85,7 @@ export type CapabilityDef<
     output?: z.output<O>,
     before?: Facts,
   ) => Promise<Facts>;
-  /** Names of facts (`prefix*` for a group) that are always in the diff, changed or not: context the approval covers. */
+  /** Names of facts (`prefix*` for a group) always in the diff, changed or not: context the approval covers. */
   shown?: readonly string[];
   handler: (
     ctx: HandlerContext,

@@ -114,7 +114,7 @@ async function save(
   return { id: orgId };
 }
 
-/** The company currency cannot change once a record holds amounts in it. The row lock waits for records being written and blocks new ones until commit. */
+/** Currency is fixed once a record holds amounts in it. The row lock waits for writers and blocks new ones. */
 async function assertCurrencyMayChange(
   db: Db,
   orgId: string,

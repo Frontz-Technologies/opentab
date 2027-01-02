@@ -26,7 +26,7 @@ export const STATE_KEYS = {
   overdue: "statusOverdue",
 } as const;
 
-/** Unpaid, with something open, and due before today (a due date of today is not late). A quote has no due date, so a sent quote is never overdue. */
+/** Unpaid, something open, due before today (today is not late). A quote has no due date, so is never overdue. */
 export function saleBadge(
   row: Pick<SaleRow, "state" | "openBalance" | "dueDate">,
   today: string,

@@ -3,10 +3,9 @@ import type { propose } from "@/lib/capabilities";
 import { checkAmounts, lineSchema } from "@/lib/entities";
 
 /**
- * The forms' strict reader: a wrong quantity, price or rate is refused, never
- * filled in.
+ * The forms' strict reader: a wrong quantity, price or rate is refused, never filled in.
+ * At most the 50 lines a bill's card lists, so none is booked unseen.
  */
-/** The card of a bill lists 50 lines; one more would be booked unseen. */
 export const draftExpenseLines = z
   .array(lineSchema.omit({ sortOrder: true }))
   .min(1)

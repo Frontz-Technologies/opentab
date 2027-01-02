@@ -51,7 +51,7 @@ interface SaleLinesCardProps {
   onExemption: (id: string, choice: ExemptionChoice) => void;
 }
 
-/** The card with the line items of the sale form: the title, the hint when there is no line, the tax-included toggle and the builder. */
+/** The sale form's line items card: title, empty hint, tax-included toggle and builder. */
 export function SaleLinesCard({
   items,
   onChange,

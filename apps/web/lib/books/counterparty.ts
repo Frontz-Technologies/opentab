@@ -157,7 +157,7 @@ export async function canonicalParty<
   );
 }
 
-/** Purchase documents state the supplier's country: the contact's, unless the document states another. A blank ("" or spaces) is not stated. */
+/** Purchases state the supplier's country: the contact's unless the document states another; blank is none. */
 export async function withContactCountry<
   T extends Pick<Own, "contactId" | "counterpartyCountry">,
 >(db: Db, orgId: string, kind: Kind, input: T): Promise<T> {

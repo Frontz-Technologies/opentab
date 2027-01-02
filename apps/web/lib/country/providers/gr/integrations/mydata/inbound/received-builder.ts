@@ -65,7 +65,7 @@ export function receivedRecordInput(row: InboxItem, invoice: ParsedInvoice) {
 }
 
 /**
- * The bill (or supplier credit) of a received document as plain data. Returns null when a person must review. Throws as `receivedRecordInput`.
+ * A received bill or supplier credit as plain data; null if a person must review. Throws as `receivedRecordInput`.
  */
 export async function prepareReceived(
   row: InboxItem,
