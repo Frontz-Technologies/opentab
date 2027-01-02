@@ -3,7 +3,11 @@ import { PgDialect } from "drizzle-orm/pg-core";
 
 const { statements, refuse } = vi.hoisted(() => ({
   statements: [] as unknown[],
-  refuse: { roleSwitch: false, listing: false },
+  refuse: {
+    roleSwitch: false,
+    listing: false,
+    with: undefined as Error | undefined,
+  },
 }));
 
 vi.mock("@opentab/db", () => ({
@@ -12,6 +16,7 @@ vi.mock("@opentab/db", () => ({
       run({
         execute: async (query: unknown) => {
           statements.push(query);
+          if (refuse.with) throw refuse.with;
           if (
             refuse.roleSwitch &&
             new PgDialect().sqlToQuery(query as never).sql.includes("role")
@@ -49,6 +54,7 @@ vi.mock("@opentab/db", () => ({
 
 import { files } from "@opentab/db/schema";
 import { withBackupSnapshot } from "../../lib/tenancy/backup";
+import { failedQuery, VALUE } from "../helpers/query-error-fixtures";
 
 const stored = { path: "org/files/abc.pdf", size: 3, sha256: "abc" };
 const rowsOf = (table: unknown) => (table === files ? [stored] : []);
@@ -61,6 +67,7 @@ describe("the backup snapshot transaction", () => {
     statements.length = 0;
     refuse.roleSwitch = false;
     refuse.listing = false;
+    refuse.with = undefined;
     delete process.env.BACKUP_DATABASE_URL;
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
   });
@@ -106,5 +113,27 @@ describe("the backup snapshot transaction", () => {
     } finally {
       error.mockRestore();
     }
+  });
+
+  it("reports a failed query without its values, in the log and the cause", async () => {
+    refuse.with = failedQuery("opentab_backup");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const thrown = (await withBackupSnapshot(async () => {}).catch(
+      (e: unknown) => e,
+    )) as Error;
+    const log = error.mock.calls.join("\n");
+    error.mockRestore();
+    expect(thrown.message).toMatch(/BACKUP_DATABASE_URL/);
+    expect((thrown.cause as Error).name).toBe("QueryError");
+    expect(log).toContain("Failed query (select opentab_backup 22P02)");
+    expect(log).not.toContain(VALUE);
+  });
+
+  it("throws a failed query of the transaction as a QueryError", async () => {
+    process.env.BACKUP_DATABASE_URL = "postgres://u:p@h:5432/d";
+    refuse.with = failedQuery();
+    await expect(withBackupSnapshot(async () => {})).rejects.toMatchObject({
+      name: "QueryError",
+    });
   });
 });

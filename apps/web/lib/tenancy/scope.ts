@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
+import { cleanQueryErrors } from "@opentab/db/query-error";
 import { appDb } from "./pool";
 import { commandScope } from "./db-guard";
 import { store, type NestedFailure } from "./store";
@@ -111,8 +112,8 @@ async function run<T>(
   if (store.getStore()) throw new NestedTenantScopeError();
   // Outside any command scope: a `db: "none"` handler runs in one, and the
   // guarded pool would refuse its short `inOrg` work.
-  return commandScope.exit(
-    async () => await openScope(orgId, userId, fn, options),
+  return cleanQueryErrors(() =>
+    commandScope.exit(async () => await openScope(orgId, userId, fn, options)),
   );
 }
 

@@ -9,6 +9,7 @@ import {
   mailboxAccounts,
   proposals,
 } from "@opentab/db/schema";
+import { cleanQueryErrors } from "@opentab/db/query-error";
 import { pdfDue } from "./pdf-due";
 import { systemDb } from "./system-pool";
 
@@ -25,7 +26,7 @@ export type ClaimedOutboxRow = {
  * Runs across organisations: routing keys or one maintenance statement only. No
  * tenant row leaves this module; ESLint limits importers.
  */
-export const system = {
+const lookups = {
   /**
    * Claims due outbox rows with SKIP LOCKED and pushes their next attempt
    * back with exponential backoff, so a crashed drain retries later.
@@ -158,4 +159,14 @@ export const system = {
   },
 };
 
-export type SystemLookups = typeof system;
+export const system = Object.fromEntries(
+  Object.entries(lookups).map(([name, lookup]) => [
+    name,
+    (...args: unknown[]) =>
+      cleanQueryErrors(() =>
+        (lookup as (...a: unknown[]) => Promise<unknown>)(...args),
+      ),
+  ]),
+) as typeof lookups;
+
+export type SystemLookups = typeof lookups;

@@ -3,6 +3,7 @@
  * createLogger("module") scopes context; debug is suppressed in production.
  */
 
+import { cutFailedQuery } from "@opentab/db/query-error";
 import { currentTraceId } from "./trace";
 import { defaultEvent, redactLocal } from "./redact";
 import { captureIssue, forwardLog } from "./remote-sinks";
@@ -31,8 +32,8 @@ function emit(
 ) {
   if (!shouldLog(level)) return;
 
-  // Stdout keeps the key deny-list. Remote sinks do not use `safe`: they
-  // build their own fields from `data` through the allow-list.
+  // Every sink gets the redacted fields; remote sinks apply an allow-list on top.
+  const text = cutFailedQuery(message);
   const safe = data ? redactLocal(data) : null;
 
   // Fixed fields come from the logger, never from caller data. They go first
@@ -44,8 +45,8 @@ function emit(
   const entry = {
     ts: new Date().toISOString(),
     level,
-    event: typeof event === "string" ? event : defaultEvent(module, message),
-    msg: message,
+    event: typeof event === "string" ? event : defaultEvent(module, text),
+    msg: text,
     module,
     traceId: currentTraceId(),
     orgId,
@@ -69,7 +70,13 @@ function emit(
   }
 
   // After stdout. Remote sinks never throw and never block the caller.
-  const remote = { level, module, message, traceId: entry.traceId, data };
+  const remote = {
+    level,
+    module,
+    message: text,
+    traceId: entry.traceId,
+    data: safe ?? undefined,
+  };
   forwardLog(remote);
   if (level === "error") captureIssue(remote);
 }
