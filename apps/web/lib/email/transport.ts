@@ -1,5 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { createLogger } from "../logging/logger";
+import { createLogger } from "../logging";
 
 const log = createLogger("email-transport");
 

@@ -1,8 +1,7 @@
 "use server";
 
 import { auth } from "@/lib/auth-server";
-import { ensureDemoAccount, isDemoModeEnabled } from "@/lib/demo";
-import { DEMO_USER } from "@/lib/demo/data-pool";
+import { DEMO_USER, ensureDemoAccount, isDemoModeEnabled } from "@/lib/demo";
 import { createLogger } from "@/lib/logging";
 
 const logger = createLogger("demo");
