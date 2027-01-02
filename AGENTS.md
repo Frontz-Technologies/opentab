@@ -191,7 +191,7 @@ When you finish migrating something, remove its row, or tighten the rule that en
 
 Before completing any task:
 
-- [ ] The four commands of the `checking-changes` skill pass (format, `pnpm check`, lint ceiling, quality gate). `.husky/pre-push` runs the lint ceiling, typecheck and quality gate from them
+- [ ] The five commands of the `checking-changes` skill pass (format, `pnpm check`, lint ceiling, `pnpm lint:root`, quality gate). `.husky/pre-push` runs the lint ceiling, root lint, typecheck and quality gate from them
 - [ ] Changes are minimal and surgical
 - [ ] Dev server stopped after testing
 - [ ] No hardcoded English strings (use i18n)
