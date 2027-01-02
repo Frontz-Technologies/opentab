@@ -46,8 +46,9 @@ export function closedPeriodsOn(
 }
 
 /**
- * Only the date of the record being written is checked, never that of a
- * document it points to. The shared lock lets a passed write commit.
+ * Only the date of the record being written: an invoice of a closed year can
+ * still be paid and credited. The shared lock makes a close wait until a write
+ * that passed has committed.
  */
 export async function assertPeriodOpen(
   db: Db,

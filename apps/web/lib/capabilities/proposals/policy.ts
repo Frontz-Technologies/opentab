@@ -5,8 +5,8 @@ import type { Risk } from "../core/define";
 export type Decision = "run" | "ask" | "refuse";
 
 /**
- * Whether an agent or MCP write runs alone: R0 runs, R3 never, Manual asks,
- * Auto asks for R2. An MCP write always asks.
+ * Whether an agent or MCP write runs alone. An MCP client has no thread, so
+ * nothing marks outside text there: its writes always ask, whatever the mode.
  */
 export function policy(input: {
   risk: Risk;

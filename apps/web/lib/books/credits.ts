@@ -153,6 +153,7 @@ export function room(limit: string, taken: string, external: boolean): Amount {
 
 /**
  * Used at issue and restore: at link time the caps saw only what was issued.
+ * The caller has locked the credit and its targets.
  */
 export async function assertCreditCaps(
   db: Db,

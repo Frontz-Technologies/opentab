@@ -11,8 +11,8 @@ const recordStatuses = sql.join(
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
 
 /**
- * Links come first and credits are looked up by key: a join started from
- * `document` scans every document per row.
+ * Links first, then each credit by key: on a table without statistics the
+ * planner may start a join from `document` and scan every document per row.
  */
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");

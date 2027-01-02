@@ -133,7 +133,8 @@ function hidesNewLines(diff: Diff): boolean {
 
 /**
  * A dry run of the input: its diff, or why it cannot be proposed. `fromClient`
- * is true only for MCP; its rules must not bind the editor.
+ * is true only while an MCP client proposes: its rules must not hold for the
+ * person who edits the card.
  */
 async function preview(
   execute: Execute,
@@ -450,8 +451,8 @@ export function createProposals(registry: Registry) {
   }
 
   /**
-   * Approves what the user saw. Claim, write and audit row commit together, so
-   * a failure leaves the card open.
+   * Not a capability: a command cannot run inside a command. Claim, write and
+   * audit row commit together; a failure leaves the card open with the reason.
    */
   async function runProposal(
     ctx: ExecutionContext,

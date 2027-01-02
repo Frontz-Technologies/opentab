@@ -388,8 +388,9 @@ async function movePayment(
 }
 
 /**
- * A payment larger than the bill needs is what really was paid: it stays on its
- * day, and another day is refused.
+ * The own day of an automatic payment counts as not sent: an edit changes that
+ * payment in place (`followTotal`). A bill paid in parts shows null too, so
+ * null leaves its payments.
  */
 export async function updateBill(
   db: Db,

@@ -64,7 +64,8 @@ export async function assertNoHolder(
 
 /**
  * Not guarded by closed periods: a receipt can be added to a booked record at
- * any time. A source never goes back.
+ * any time. A file attached by hand can become the original or fetched source,
+ * never the reverse.
  */
 export async function attachFile(
   db: Db,

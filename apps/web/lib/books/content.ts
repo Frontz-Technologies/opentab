@@ -118,8 +118,8 @@ function assertFits(lines: ComputedLine[], totals: Totals): void {
 }
 
 /**
- * The one place these are written; the header, status and rights are checked by
- * the callers.
+ * The one place the lines, line taxes and totals of a document are written. The
+ * callers check the header, status and rights.
  */
 export async function writeContent(
   db: Db,

@@ -8,8 +8,8 @@ import { setCreditLinks } from "./links";
 import type { Totals } from "./totals";
 
 /**
- * One transaction in this order, so a refused link or issue leaves no row, no
- * link and no number.
+ * Runs in the caller's transaction: draft, links, issue. So a refused link or
+ * issue leaves no row, no link and no number.
  */
 export async function createSale(
   db: Db,
