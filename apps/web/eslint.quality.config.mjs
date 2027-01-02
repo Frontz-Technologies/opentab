@@ -14,6 +14,17 @@ if (!tsConfig) {
 }
 
 const config = [
+  // Only defined here, so the disable directives of `pnpm lint` resolve.
+  {
+    plugins: {
+      "opentab-comments": {
+        rules: {
+          "max-comment-lines": require("./eslint-rules/max-comment-lines.cjs"),
+        },
+      },
+    },
+    linterOptions: { reportUnusedDisableDirectives: "off" },
+  },
   {
     ignores: [
       "components/ui/**",
