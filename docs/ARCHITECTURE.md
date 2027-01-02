@@ -19,12 +19,15 @@ opentab/
 │       ├── lib/              # Auth, utilities, domain modules
 │       └── messages/         # i18n translation files
 ├── packages/
-│   └── db/                   # Drizzle ORM schema + client
-│       └── src/
-│           ├── schema/       # Table definitions
-│           ├── client.ts     # Drizzle client factory
-│           ├── index.ts      # Public exports
-│           └── test-utils.ts # PGlite test helpers
+│   ├── db/                   # Drizzle ORM schema + client
+│   │   └── src/
+│   │       ├── schema/       # Table definitions
+│   │       ├── client.ts     # Drizzle client factory
+│   │       ├── index.ts      # Public exports
+│   │       └── test-utils.ts # PGlite test helpers
+│   ├── country-kit/          # The country contract (zod only)
+│   ├── country-gr/           # Greece: provider facts, tax tables, myDATA
+│   └── country-fixture/      # Test-only country "ZZ"
 ├── docker/                   # Docker Compose for self-hosting
 ├── docs/                     # Architecture, design, conventions
 ├── turbo.json                # Turborepo pipeline config
@@ -88,7 +91,7 @@ Better Auth is used **as a library**, not a hosted service. The auth logic runs 
 - Session stored in an `httpOnly` cookie (no localStorage, no JWTs in JS-accessible storage)
 - Email/password as the primary credential method
 - On first sign-up, Better Auth automatically creates an organisation for the user
-- The organisation is linked via `org_memberships` — the user is always an `owner` of their auto-created org
+- The organisation is linked via `org_membership` — the user is always an `owner` of their auto-created org
 - Session expiry and rotation are handled by Better Auth internally
 
 **Auth files:**
@@ -139,7 +142,7 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 ### Inbox module (`lib/inbox/`)
 
-`ingestSourceRecord(orgId, record)` stores one normalised source record in `inbox_item`, then links it or drafts it. Calling it again with the same `(source, external_ref)` returns `duplicate` (or `ignored` after the user deleted the linked bill). The document number is stored as printed (`document_number`) and normalised (`document_number_normalized`, see `normalizeDocumentNumber`), and matching reads the normalised column. Bills keep the printed supplier number, so the org's bills are filtered by normalised tax ID in SQL and the number is compared in code (no extra index). `reconcileDocument` is conservative (`findSubmittedInvoice` finds the MARK): a link needs the same tax ID, normalised number, total and currency (`vat_number_amount`), or the MARK of an invoice OpenTab sent (`mark`). A different total raises an `amount_mismatch` flag, and the same tax ID and total within 7 days with a number missing raises `possible_duplicate`; neither links. A transmitted sale invoice is decided by `reconcileDocument` too (`settleSaleIn`): the same number and values link, another value or a cancelled invoice raises a `number_conflict` flag that carries the differences, and the same UID as an earlier record links to that record's invoice. An unmatched received record becomes a bill (`document.origin = 'integration'`); an unmatched transmitted record stays UNMATCHED. The module never issues an invoice or submits to a tax system, and makes no network calls. `listExceptions` reports what needs attention (missing receipt, category or VAT, missing PDFs, unprocessed records, open flags), the capabilities `resolve_inbox_flag` and `confirm_no_vat` settle flags, and `markSourceRecordsDeleted` runs when a bill is voided, so the source row is IGNORED instead of being drafted again.
+`ingestSourceRecord` stores one normalised source record in `inbox_item`, then has it booked: the job command `book_source_record` links it or drafts it. Calling it again with the same `(source, external_ref)` returns `duplicate` (or `ignored` after the user deleted the linked bill). An inbox item stores the document number as printed (`document_number`) and normalised (`document_number_normalized`, see `normalizeDocumentNumber`). A document keeps the printed number and its normalised form in the indexed column `number_key`, and matching compares the normalised forms. `reconcileDocument` is conservative (`findSubmittedSale` finds the MARK): a link needs the same tax ID, normalised number, total and currency (`vat_number_amount`), or the MARK of an invoice OpenTab sent (`mark`). A different total raises an `amount_mismatch` flag, and the same tax ID and total within 7 days with a number missing raises `possible_duplicate`; neither links. A transmitted sale invoice is decided by `reconcileDocument` too (`settleSaleIn`): the same number and values link, another value or a cancelled invoice raises a `number_conflict` flag that carries the differences, and the same UID as an earlier record links to that record's invoice. An unmatched received record becomes a bill (`document.origin = 'integration'`); an unmatched transmitted record stays UNMATCHED. The module never issues an invoice or submits to a tax system, and makes no network calls. `listExceptions` reports what needs attention (missing receipt, category or VAT, missing PDFs, unprocessed records, open flags), the capabilities `resolve_inbox_flag` and `confirm_no_vat` settle flags, and `markSourceRecordsDeleted` runs when a bill is voided, so the source row is IGNORED instead of being drafted again.
 
 **Inbox** (`/inbox`). One flat list of what needs a decision: open flags first, then unmatched source records, newest first, built by `listInbox` and `describeExceptions`. The number in the heading is the length of the whole list, so a page and its total agree. Checks on booked expenses (missing receipt, category or VAT) are not listed here; they are the "Needs attention" filter on the Expenses list. The actions are amount-mismatch flags (`use_source`, `keep`), possible duplicates (`not_duplicate` drafts the received record as its own expense and closes the flag in one transaction; `dismiss` ignores it), and unprocessed source records (create an expense through the same drafting code ingest uses, only for received invoices and receipts in a convertible currency; or ignore, for every kind). Create and ignore claim the source row with a conditional update, so a double click or a second tab produces one expense. The capabilities are in `lib/capabilities/areas/inbox.ts`; accountants are read-only. The page issues and submits nothing.
 
@@ -192,12 +195,12 @@ Mailbox intake runs in the worker. A repeating `mailbox-poll-tick` (every 10 min
 ### One-Org-Per-User Model
 
 ```
-user (users table)
-  └─▶ org_membership (org_memberships table)
-        └─▶ organisation (organisations table)
+user
+  └─▶ org_membership
+        └─▶ organisation
 ```
 
-- `org_memberships.user_id` has a unique constraint — one user, one org
+- `org_membership.user_id` has a unique constraint — one user, one org
 - No multi-tenancy in the traditional sense; each user _is_ their own financial entity
 - Org context is loaded from the session and passed down through server components; it never comes from a URL segment
 
@@ -279,7 +282,7 @@ The factory layer lives in `apps/web/lib/demo/` and is composed of:
 
 Prod-safety guards (two independent layers):
 
-1. Env flag must be `"true"` both server- and client-side.
+1. Env flag must be `"true"`, read on the server.
 2. `resetDemoAction` re-checks `role === "owner"` and `org.isDemo === true` at call time.
 
 ---
@@ -347,24 +350,13 @@ apps/web/lib/country/
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
+    ├── eu.ts                      # EU countries without a package: standard VAT rate only
     ├── greece.ts                  # Greek provider: package facts + core myDATA parts
-    └── gr/
-        └── integrations/
-            └── mydata/
-                ├── client.ts        # AADE SOAP client
-                ├── xml-builder.ts
-                ├── xml-parser.ts
-                ├── document-types.ts
-                ├── classification-codes.ts
-                ├── retry.ts
-                ├── endpoints.ts     # Fixed production and sandbox base URLs
-                ├── inbound/         # Read-only RequestDocs / RequestTransmittedDocs client,
-                │                    #   strict XML parser (saxes) and mapper; GET only,
-                │                    #   never submits, cancels or classifies
-                ├── encryption.ts
-                └── services/aade.ts  # AFM lookup SOAP call
+    └── gr/integrations/mydata/    # What needs the app: transport, credentials' encryption,
+        └── inbound/               #   checks, and the read-only sync (GET only)
 packages/country-gr/
 ├── src/provider.ts            # Greek provider facts (VAT rates, offices, brackets, EFKA)
+├── src/mydata/                # AADE client, XML builder and parsers, codes, endpoints
 ├── src/tax-calculator.ts      # calculateGreekTax, missingGreekTaxTable, RULES_YEAR
 ├── src/tax-tables/            # one JSON file per table (vat, income-tax, social-security, corporate, advance) + index.ts that loads and checks them
 └── test/                      # calculator goldens, provider, tax-tables-source
@@ -376,7 +368,7 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
 
-- Registration: add the package as a dependency of `apps/web`, one line in `apps/web/lib/country/countries.ts` and, for its time zone, one in `client.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
+- Registration: add the package as a dependency of `apps/web`, and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
 - `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
 
 ### CountryProvider contract
@@ -442,7 +434,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts` (and its time zone in `client.ts`), then add its `integrations.<kind>.*` translation keys.
+Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts`, then add its `integrations.<kind>.*` translation keys.
 
 ### Plugin marketplace
 
@@ -452,12 +444,12 @@ Future / optional (#145). Phases 1-3 build a clean `CountryProvider` + `Integrat
 
 Expense categories use a universal-then-local architecture:
 
-1. **Expense groups** (`expense_groups` table) — universal groups with string PKs (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). These are seeded once and shared across all organisations.
-2. **Expense categories** (`expense_categories` table) — per-organisation categories linked to a group. Country-specific seed data creates localised category names and descriptions.
+1. **Expense groups** (`expense_group` table) — universal groups with string keys (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). They are rows of the baseline migration, shared by all organisations.
+2. **Expense categories** (`expense_category` table) — per-organisation categories linked to a group. An organisation without any gets its country's default names (`lib/expenses/category-seed.ts`).
 
 Each country provider implements `mapGroupToTaxCode(groupId)` to map universal groups to country-specific tax deduction codes (e.g. Greek E3 codes, German SKR03/04). This allows the reporting and integration layers to derive tax treatment from the category without country-specific branching.
 
-Each group also carries an accounting-classification `type` enum (`operating_expense` / `purchase` / `asset` / `other`) that drives P&L grouping and VAT-report splits. Every category under a group inherits its type; users don't pick a classification per-expense. The seed is upserted on every call so adding groups or changing types propagates to existing environments.
+Each group also carries an accounting-classification `type` enum (`operating_expense` / `purchase` / `asset` / `other`) that drives P&L grouping and VAT-report splits. Every category under a group inherits its type; users don't pick a classification per-expense. A new group or a changed type is a migration.
 
 ---
 
@@ -471,7 +463,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `periods.ts` — period utilities (month/quarter/year boundaries, comparison periods)
 - `types.ts` — shared TypeScript types for report data
 - `tax/types.ts` — org tax settings; the projection types live in `@opentab/country-kit` (country-specific calculators live under `lib/country/providers/*`)
-- `insights/` — AI-powered financial insight generation via OpenRouter
+- `insights/` — insight cards made by plain rules over the same figures
 - `export/` — report export utilities
 
 ### What the numbers mean (VAT basis)
@@ -488,7 +480,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 `apps/web/components/reports/` contains the presentation layer:
 
 - `kpi-card.tsx` — reusable KPI display card
-- `insight-cards-row.tsx` — AI insight summary cards
+- `insight-cards-row.tsx` — insight summary cards
 - `period-selector.tsx` — month/quarter/year period picker
 - `charts/` — Recharts-based chart components (revenue trend, expense breakdown, income comparison)
 
@@ -530,7 +522,7 @@ Tools are role-scoped: accountants see different capabilities than owners. Tool 
 
 ### Capability layer
 
-Every server action and write route, and every assistant and MCP tool, runs a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). The few actions and routes that are no capability (sign-in, the chat and MCP transports, approving a proposal, temporary and file uploads) are named with their reason in `EXEMPT` of `__tests__/capability-coverage.repo.test.ts`. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
+Every server action and write route, and every assistant and MCP tool, runs a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). The few actions and routes that are no capability (sign-in, the chat and MCP transports, approving a proposal, temporary and file uploads) are named with their reason in `EXEMPT` of `__tests__/capability-coverage.repo.test.ts`. Background jobs book through commands too: the worker runs job-only commands such as `book_source_record` with a context from `contextForJob`, and each write is audited with the job and the inbox item that caused it. Outside a command a job writes only what books nothing: received records, fetched files and the log of send attempts. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
 
 ### Assistant Tools (Capability Queries)
 
@@ -545,7 +537,7 @@ Outside AI apps get the generic tools (`describe`, `search`, `get`, `report`) ov
 `get_contact` is the one read that can send personal details to the AI provider: with `fields` the assistant asks for any detail saved on one contact (name, company, email, phone, address, tax ID, tax office, payment terms, currency, language, notes), and the contact goes to the provider set in AI settings. It is chat only (never MCP) and one contact per call; notes come back marked as untrusted text. The notice "What goes to the AI provider" in AI settings says so (`settingsAi.privacy.chat`, en, el, es). Keep it in step when a read adds data; `contact-privacy-notice.test.ts` fails when `CONTACT_FIELDS` gains a field the notice does not cover.
 
 - **One entry point.** `execute(name, rawInput, ctx)` from `@/lib/capabilities` checks the surface and the permission, parses the input, runs the handler in a read-only tenant transaction (`ctx.db` is that transaction), validates the output and caps it at 32 KB on the agent and MCP channels. It returns `{ ok: true, data }` or `{ ok: false, error: { code, message } }` and never throws for a business error; failures are logged as `capability.<code>`. Adapters (`tools/definitions.ts` with `createGenericTools(ctx, readRegistry)` for the chat, `adapters/mcp.ts` with `registerCapabilityTools(server, ctx)`) serve the registry for their channel; MCP serves the generic read tools only and hides every write; server code (dashboard widgets) calls `execute` too, so every caller gets identical numbers. Tools read the database only through `ctx.db`.
-- **Context is never model input.** `ExecutionContext` (principal `{ orgId, userId, role }`, actor, channel, `org` `{ countryCode, baseCurrency, timeZone, locale }`, now, db) is built on the server by `contextForWeb()`, `contextForAgent()` or `contextForMcp()` and closed over by the adapter. The schema the model sees has no org, user or role field. `todayFor(ctx)` gives today in the user's zone.
+- **Context is never model input.** `ExecutionContext` (principal `{ orgId, userId, role }`, actor, channel, `org` `{ countryCode, baseCurrency, timeZone, locale }`, now, db) is built on the server by `contextForWeb()`, `contextForAgent()`, `contextForMcp()` or `contextForJob()` and closed over by the adapter. The schema the model sees has no org, user or role field. `todayFor(ctx)` gives today in the user's zone.
 - **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
 - **Caveats.** `meta.caveats` lists known limits of a figure (an estimate, an assumption, data that is not modelled) as a fixed `code` plus English text. Add a code to `CAVEAT_TEXT` in `meta.ts` (`lib/capabilities/areas/insights/`) instead of writing the limit into prose. The list holds at most `MAX_CAVEATS` (16); the output schema fails past that. `get_tax_set_aside` is at the limit (its estimate caveats plus the fallback and two sync caveats), so one more code fails the schema.
 - **Periods** go through `resolvePeriod` in `lib/reports` (`period.ts`, with `monthsBetween`; `todayInZone` is in `lib/iso-date.ts`): calendar months, quarters and years, comparison window one year earlier. Do not write another period parser.

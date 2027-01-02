@@ -71,7 +71,6 @@
     "reports": "Informes",
     "sales": "Ventas",
     "settings": "Ajustes",
-    "support": "Soporte",
     "approvalsCount": "Aprobaciones ({count})"
   },
   "ai": {
@@ -516,7 +515,6 @@
     "confirmPassword": "Confirmar contraseña",
     "name": "Nombre completo",
     "forgotPassword": "¿Olvidó su contraseña?",
-    "resetPassword": "Restablecer contraseña",
     "sendResetLink": "Enviar enlace de restablecimiento",
     "noAccount": "¿No tiene una cuenta?",
     "hasAccount": "¿Ya tiene una cuenta?",
@@ -869,7 +867,6 @@
     "region": "Región",
     "phone": "Teléfono",
     "email": "Email de contacto",
-    "logo": "Logotipo",
     "logoPlaceholder": "Carga de logotipo próximamente",
     "saved": "Cambios guardados exitosamente"
   },
@@ -1118,8 +1115,6 @@
   },
   "settingsFx": {
     "title": "Proveedor de cambio",
-    "provider": "Proveedor",
-    "hosting": "Alojamiento",
     "description": "Tasas de referencia diarias del Banco Central Europeo, gratuitas, sin clave de API.",
     "comingSoon": "Más proveedores próximamente."
   },
@@ -1165,9 +1160,6 @@
     "backToDashboard": "Volver al Panel",
     "goToSignIn": "Iniciar sesión"
   },
-  "mobileNav": {
-    "more": "Más"
-  },
   "contacts": {
     "title": "Contactos",
     "addContact": "Agregar contacto",
@@ -1203,7 +1195,6 @@
     "vatLookupError": "No se pudieron encontrar los datos de la empresa",
     "taxIdUnreadable": "No se puede leer este ID fiscal. Use dígitos y letras latinas.",
     "inputTooLong": "Una de las entradas es demasiado larga. Acórtela e inténtelo de nuevo.",
-    "vatValidated": "Validado",
     "taxOffice": "Oficina fiscal",
     "address": "Dirección",
     "addressLine1": "Dirección línea 1",
@@ -1538,24 +1529,6 @@
     "deleted": "Cotización eliminada",
     "restoreInvoice": "Restaurar la factura",
     "convertedDeleted": "La factura creada a partir de esta cotización se eliminó."
-  },
-  "expenseGroups": {
-    "rent": "Alquiler y arrendamiento",
-    "utilities": "Servicios públicos",
-    "telecom": "Telecomunicaciones",
-    "office_supplies": "Suministros de oficina",
-    "software": "Software y suscripciones",
-    "hardware": "Hardware y equipos",
-    "professional_services": "Servicios profesionales",
-    "marketing": "Marketing y publicidad",
-    "travel": "Viajes",
-    "transport": "Transporte",
-    "insurance": "Seguros",
-    "meals_entertainment": "Comidas y entretenimiento",
-    "bank_fees": "Comisiones bancarias",
-    "training": "Capacitación y educación",
-    "taxes_contributions": "Impuestos y contribuciones",
-    "other": "Otros"
   },
   "inbox": {
     "title": "Bandeja de entrada",
@@ -1982,9 +1955,7 @@
     "pnl": "Ganancias y pérdidas",
     "vat": "IVA",
     "taxProjection": "Proyección fiscal",
-    "apply": "Aplicar",
     "loading": "Cargando...",
-    "dateTo": "hasta",
     "dateRange": "Rango de fechas",
     "pnlEmptyTitle": "Aún nada que reportar",
     "pnlComparedWith": "Los cambios se comparan con las mismas fechas del año pasado.",
@@ -2009,7 +1980,6 @@
     "overdue": "Vencido",
     "byClient": "Por cliente",
     "byCategory": "Por categoría",
-    "byPeriod": "Por período",
     "comparison": "Comparación de períodos",
     "exportCsv": "Exportar CSV",
     "noData": "Sin datos para el período seleccionado",
@@ -2041,15 +2011,9 @@
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
-    "taxableIncome": "Ingreso gravable",
-    "incomeTax": "Impuesto sobre la renta",
     "taxPrepayment": "Anticipo de impuestos",
     "efka": "Contribuciones EFKA",
     "efkaCategory": "Categoría EFKA",
-    "dividendTax": "Impuesto sobre dividendos",
-    "totalObligations": "Obligaciones totales",
-    "effectiveRate": "Tasa efectiva",
-    "bracketBreakdown": "Desglose por tramo",
     "from": "Desde",
     "to": "Hasta",
     "rate": "Tasa",

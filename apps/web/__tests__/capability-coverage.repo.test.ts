@@ -168,6 +168,8 @@ const MYDATA = "lib/country/providers/gr/integrations/mydata/inbound";
 const KEPT: Record<string, string[]> = {
   // A person's "mark all as paid", run by a command.
   [`${MYDATA}/mark-paid.ts`]: ["recordPayment"],
+  // A supplier of a synced record, saved by the booking command.
+  "lib/contacts/source-contact.ts": ["insert contacts"],
   // Saves a contact inside the command that asked for it.
   "lib/contacts/save.ts": [
     "insert contactIdentifiers",
@@ -199,8 +201,6 @@ const BOOKING: Record<string, string[]> = {
   // Intake: stores the record, which book_source_record books, and notes why
   // one could not be read or stored.
   [`${MYDATA}/record-dispatch.ts`]: ["ingestSourceRecord", "noteBuildFailure"],
-  // A supplier of a synced record.
-  "lib/contacts/source-contact.ts": ["insert contacts"],
   // The PDF fetch's own state on the record.
   "lib/document-fetch/fetch-document.ts": ["update inboxItems"],
   "lib/document-fetch/states.ts": ["update inboxItems"],

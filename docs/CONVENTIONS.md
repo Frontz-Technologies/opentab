@@ -42,28 +42,34 @@ All components are Server Components unless they need interactivity. Do not add 
 **Pattern: push `"use client"` to the leaves.** Keep the data-fetching logic in a Server Component parent, pass data as props to a small `"use client"` interactive leaf.
 
 ```tsx
-// app/contacts/page.tsx — Server Component (no directive)
-import { ContactList } from "@/components/contact-list";
-import { getContacts } from "@/lib/contacts";
+// app/(app)/contacts/page.tsx — Server Component (no directive)
+import { listContacts } from "@/lib/contacts";
+import { ContactList } from "./contact-list";
 
 export default async function ContactsPage() {
-  const contacts = await getContacts();
+  const session = await getSession();
+  const { contacts } = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => listContacts(db, session.org.id, { limit: 50, offset: 0 }),
+  );
   return <ContactList contacts={contacts} />;
 }
 
-// components/contact-list.tsx — Client Component (needs onClick)
+// app/(app)/contacts/contact-list.tsx — Client Component (needs onClick)
 "use client";
 export function ContactList({ contacts }: ContactListProps) { ... }
 ```
 
 ### Server Actions
 
-Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `app/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `app/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateCompanySettings`.
 
 ```typescript
 // app/(app)/contacts/actions.ts
 "use server";
-export async function createContact(formData: FormData) { ... }
+export async function createContact(formData: FormData) {
+  return runAction("create_contact", formDataToObject(formData));
+}
 ```
 
 ---
@@ -82,8 +88,8 @@ the caller is operating on the same session's org. Inserts MUST set
 their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
-**Org-owned tables** (non-exhaustive): `documents`, `document_line`,
-`document_attachment`, `file`, `expense_category`, `contacts`, `products`,
+**Org-owned tables** (non-exhaustive): `document`, `document_line`,
+`document_attachment`, `file`, `expense_category`, `contact`, `product`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right
@@ -91,7 +97,7 @@ org is implied by `getSession()`.
 
 **Org-agnostic tables** (safe without `orgId`): `fx_rate_cache`,
 `organisation` (queries scope by `id`), `auth.*` (Better Auth managed),
-`expense_group` (global system table keyed by `code`), `org_members`
+`expense_group` (global system table keyed by `code`), `org_membership`
 (uses `orgId` as a key by design).
 
 **Foreign-key same-org validation:** Cross-table FKs (`*.contactId`,
@@ -333,7 +339,7 @@ git grep -nE '#[0-9]{2,4}' apps packages e2e -- '*.ts' '*.tsx'
 
 ### Locks
 
-A writer that holds more than one row takes the locks in one order: the organisation's turn (`takeOrgTurn`, `lib/inbox/lock.ts`), the period lock (shared), the tax-ID lock (`lockedContactIdByTaxId`), the contact row, payments (`lockPayments`), the documents by id (`lockExistingDocuments`), then the file, the inbox item and the flags (`document_flags`). `createBill` and `saveBillForInboxItem` follow it. Every write that books, links or refreshes a source record takes the turn itself, inside its own transaction; there is no lock around several transactions. Ask what needs the network (the exchange rate) before the transaction, then re-read the row under the turn: `settleInTurn` (`lib/inbox/settle.ts`) leaves a row that moved, like a busy turn, to the next run (`to_be_settled`). Use `lockRecordAndTarget` (`lib/inbox/link.ts`) for a record and its target. When you only know the record, read its target without a lock, lock target then record, and check again that the record still points there. A writer that takes a lock out of order can wait on another writer that took them in order. The sweep of unused files (`lib/files/sweep.ts`) skips locked rows and never waits.
+A writer that holds more than one row takes the locks in one order: the organisation's turn (`takeOrgTurn`, `lib/inbox/lock.ts`), the period lock (shared), the tax-ID lock (`lockedContactIdByTaxId`), the contact row, payments (`lockPayments`), the documents by id (`lockExistingDocuments`), then the file, the inbox item and the flags (`document_flag`). `createBill` and `saveBillForInboxItem` follow it. Every write that books, links or refreshes a source record takes the turn itself, inside its own transaction; there is no lock around several transactions. Ask what needs the network (the exchange rate) before the transaction, then re-read the row under the turn: `settleInTurn` (`lib/inbox/settle.ts`) leaves a row that moved, like a busy turn, to the next run (`to_be_settled`). Use `lockRecordAndTarget` (`lib/inbox/link.ts`) for a record and its target. When you only know the record, read its target without a lock, lock target then record, and check again that the record still points there. A writer that takes a lock out of order can wait on another writer that took them in order. The sweep of unused files (`lib/files/sweep.ts`) skips locked rows and never waits.
 
 ---
 

@@ -60,7 +60,7 @@ apps/web/
 │   │   ├── contacts/   # Contact CRUD + VAT lookup
 │   │   ├── products/   # Product/service CRUD
 │   │   ├── invoices/   # Invoice CRUD + country e-invoicing submission
-│   │   ├── quotes/     # Estimate CRUD + conversion
+│   │   ├── quotes/     # Quote CRUD + conversion
 │   │   ├── reports/    # Reports overview, P&L, VAT, tax projection
 │   │   ├── settings/   # Company settings, country integrations + credentials
 │   │   └── dashboard/  # Dashboard with KPIs
