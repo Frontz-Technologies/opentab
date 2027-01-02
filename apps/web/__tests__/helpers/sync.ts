@@ -7,6 +7,8 @@ export const records = (orgId: string): SourceRecords => ({
   book: async (id) => (await sourceRecords(orgId, "integration-sync")).book(id),
   correct: async (...args) =>
     (await sourceRecords(orgId, "integration-sync")).correct(...args),
+  cancel: async (...args) =>
+    (await sourceRecords(orgId, "integration-sync")).cancel(...args),
 });
 
 export const runMydataSync = (

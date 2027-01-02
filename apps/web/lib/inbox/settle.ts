@@ -14,6 +14,8 @@ import { inOrg } from "@/lib/tenancy";
 import { orgCurrencyOf } from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
+import { cancelRow } from "./cancel-source";
+import { cancelMarkOf } from "./stored-payload";
 import { isCredit } from "./document-kind";
 import type { IngestOptions } from "./ingest";
 import type { RefreshRecord } from "./refresh-stored-row";
@@ -157,6 +159,16 @@ export async function priceCorrection(
   });
 }
 
+/** The bill or sale an outcome names. */
+export function documentOf(out: object): string | undefined {
+  const ids = out as {
+    expenseId?: string;
+    invoiceId?: string;
+    creditNoteId?: string;
+  };
+  return ids.expenseId ?? ids.invoiceId ?? ids.creditNoteId;
+}
+
 /** What the write made of a row; `unchanged` is one that is not to be settled. */
 export type SettleResult = IngestOutcome | { kind: "unchanged" };
 
@@ -190,6 +202,11 @@ export async function settleInTurn(
   // A row left as it is keeps its card.
   if (outcome.kind !== "unmatched" && outcome.kind !== "flagged") {
     await db.delete(documentFlags).where(cancelCard(orgId, id));
+  }
+  // The booking of a cancelled record and its cancellation are one write.
+  if ("inboxItemId" in outcome && cancelMarkOf(row.rawPayloadJson)) {
+    const documentId = documentOf(outcome);
+    if (documentId) await cancelRow(db, orgId, id, documentId);
   }
   return outcome;
 }

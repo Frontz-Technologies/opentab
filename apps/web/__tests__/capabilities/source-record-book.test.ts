@@ -274,6 +274,7 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
     : {
         book: async () => ({ kind: "unchanged" }),
         correct: async () => ({ kind: "unchanged" }),
+        cancel: async () => ({ kind: "unchanged" }),
       },
 });
 

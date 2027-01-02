@@ -24,7 +24,11 @@ vi.mock("../../lib/jobs/queues", () => ({
 
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 vi.mock("../../lib/worker/source-records", () => ({
-  sourceRecords: vi.fn(async () => ({ book: vi.fn(), correct: vi.fn() })),
+  sourceRecords: vi.fn(async () => ({
+    book: vi.fn(),
+    correct: vi.fn(),
+    cancel: vi.fn(),
+  })),
 }));
 import { processIntegrationSync } from "../../lib/worker/integration-sync";
 

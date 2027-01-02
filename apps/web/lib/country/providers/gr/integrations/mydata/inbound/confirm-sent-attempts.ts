@@ -14,6 +14,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
+import { flagCancelled } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
 import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/resolve-submission";
@@ -27,7 +28,6 @@ import {
   type SentPair,
 } from "./confirm-sent-copy";
 import { payloadAsInvoice } from "./received-builder";
-import { flagCancelled } from "./record-dispatch";
 
 const log = createLogger("mydata-confirm-sent");
 const BATCH = 500;

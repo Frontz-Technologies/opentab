@@ -14,9 +14,8 @@ import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import type { MydataDirection } from "./mapper";
 import {
-  applyCancelledTarget,
+  cancelRecord,
   failureCode,
-  hasCancellableTarget,
   isWaiting,
   noteSourceFailure,
   writesWith,
@@ -30,10 +29,13 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
-export const linkWaitingCredits = async (orgId: string) => {
+export const linkWaitingCredits = async (
+  orgId: string,
+  records: SourceRecords,
+) => {
   await linkStoredCredits(orgId);
   await confirmSentAttempts(orgId);
-  await retryWaitingCancels(orgId);
+  await retryWaitingCancels(orgId, records);
 };
 
 /** Counts what a repaired row turned into. */
@@ -94,8 +96,8 @@ export async function completeUnfinished(
       if (!outcome) continue;
       next = clearAttempt(next, mark);
       tallyRepair(counts, outcome, policy.kind === "credit_note");
-      if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
-        await applyCancelledTarget(orgId, outcome);
+      if (invoice.cancelledByMark && outcome.kind !== "ignored") {
+        await cancelRecord(records, row.id);
       }
     } catch (err) {
       // A busy turn: nothing is wrong, and the row stays to be settled.

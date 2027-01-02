@@ -7,7 +7,9 @@ import { sourceSettleOptions } from "@/lib/country";
 import {
   attachSourceFile,
   BuildError,
+  cancelInTurn,
   correctInTurn,
+  documentOf,
   noteBuildFailure,
   OrgLockTimeoutError,
   priceCorrection,
@@ -106,15 +108,6 @@ const booked = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["unchanged", "busy", "updated"]) }),
   z.object({ kind: z.literal("refused"), code: z.string() }),
 ]);
-
-const documentOf = (out: object) => {
-  const ids = out as {
-    expenseId?: string;
-    invoiceId?: string;
-    creditNoteId?: string;
-  };
-  return ids.expenseId ?? ids.invoiceId ?? ids.creditNoteId;
-};
 
 async function isRecord(ctx: HandlerContext, id: string) {
   const [row] = await ctx.db
@@ -279,4 +272,58 @@ export const applySourceCorrection = defineCapability({
           : stored;
       }),
     ),
+});
+
+const notFound = () => new CapabilityError("not_found", "Not found");
+
+export const applySourceCancellation = defineCapability({
+  ...sourceWrite,
+  name: "apply_source_cancellation",
+  action: "cancel_source",
+  title: "Apply a cancellation of a received record",
+  description:
+    "Voids the sale a source cancelled, or asks a person about the record.",
+  input: z.object({
+    inboxItemId: id,
+    cancellationMark: z.string().min(1).max(255).optional(),
+  }),
+  output: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("voided"),
+      documentId: id,
+      documentKind: z.enum(KINDS),
+    }),
+    z.object({
+      kind: z.enum(["waiting", "carded", "settled", "unchanged", "busy"]),
+    }),
+  ]),
+  prepare: ({ inboxItemId }, orgId) => priceStoredRow(orgId, inboxItemId),
+  cause: ({ inboxItemId }) => inboxItemId,
+  audit: ({ inboxItemId }, out) => {
+    if (out.kind === "voided") {
+      return { entityId: out.documentId, entity: out.documentKind };
+    }
+    return out.kind === "unchanged" || out.kind === "busy"
+      ? null
+      : { entityId: inboxItemId };
+  },
+  handler: async (ctx, { inboxItemId, cancellationMark }, pricing) => {
+    try {
+      const out = await ctx.db.transaction((tx) =>
+        cancelInTurn(
+          tx,
+          ctx.principal.orgId,
+          inboxItemId,
+          cancellationMark,
+          () => settle(ctx, tx, inboxItemId, pricing),
+        ),
+      );
+      if (!out) throw notFound();
+      if (out.kind !== "voided") return out;
+      return { ...out, documentKind: await kindOf(ctx, out.documentId) };
+    } catch (e) {
+      if (e instanceof OrgLockTimeoutError) return { kind: "busy" as const };
+      throw e;
+    }
+  },
 });

@@ -1,6 +1,6 @@
-// A sale issued elsewhere and cancelled at the source: its active payments are
-// voided, then the document. One transaction, safe to repeat. Nothing is sent
-// to the tax authority.
+// What a cancellation stated by a source does to the books: a sale issued
+// elsewhere is voided with its payments, anything else gets a card for a person.
+// Safe to repeat. Nothing is sent to the tax authority.
 
 import {
   and,
@@ -22,6 +22,7 @@ import {
   documentFlags,
   documents,
   inboxItems,
+  INBOX_ITEM_STATUS,
   paymentAllocations,
   payments,
 } from "@opentab/db/schema";
@@ -36,14 +37,14 @@ import {
   lockPayments,
   voidPayment,
 } from "@/lib/books";
+import { takeOrgTurn } from "./lock";
 
 /**
  * `person`: a card decides (our own document, a payment shared with other
  * documents, a kind this does not handle). `waiting`: a closed period; nothing
  * was changed and a later run tries again.
  */
-export type CancelOutcome =
-  "voided" | "already" | "person" | "waiting" | "gone";
+type SaleOutcome = "voided" | "already" | "person" | "waiting" | "gone";
 
 /** The cancellation the tax office stated for a record, as its row keeps it. */
 export const CANCEL_IN_PAYLOAD = sql<
@@ -51,7 +52,7 @@ export const CANCEL_IN_PAYLOAD = sql<
 >`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`;
 
 /** Keeps the cancellation on the record's row, before anything acts on it. */
-export async function storeCancellation(
+async function storeCancellation(
   db: Db,
   orgId: string,
   inboxItemId: string,
@@ -73,7 +74,7 @@ export async function storeCancellation(
 }
 
 /** A cancellation card that a person decides, open or answered: none that waits. */
-export const decidingCard = () =>
+const decidingCard = () =>
   and(
     eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
     isNull(sql`${documentFlags.detailJson} ->> 'waiting'`),
@@ -175,11 +176,11 @@ async function sharesAPayment(db: Db, orgId: string, ids: string[]) {
  * Runs in the caller's transaction. The payment rows lock before the document,
  * the order a person's void of a payment takes, so the two cannot deadlock.
  */
-export async function cancelSaleDocument(
+async function cancelSaleDocument(
   tx: Db,
   orgId: string,
   documentId: string,
-): Promise<CancelOutcome> {
+): Promise<SaleOutcome> {
   const first = await activePayments(tx, orgId, documentId);
   await lockPayments(
     tx,
@@ -231,14 +232,15 @@ export async function cancelSaleDocument(
 
 /**
  * A closed period holds the cancellation back: a card says so, every run tries
- * again, and `closeWaiting` closes the card when it went through.
+ * again, and `closeWaiting` closes the card when it went through. True when the
+ * card is new.
  */
-export async function keepWaiting(
+async function keepWaiting(
   db: Db,
   orgId: string,
   inboxItemId: string,
   documentId: string,
-): Promise<void> {
+): Promise<boolean> {
   // To the back of the retry queue, which takes the oldest first.
   await db
     .update(inboxItems)
@@ -255,7 +257,7 @@ export async function keepWaiting(
       ),
     )
     .limit(1);
-  if (card) return;
+  if (card) return false;
   await db
     .insert(documentFlags)
     .values({
@@ -266,10 +268,11 @@ export async function keepWaiting(
       detailJson: { waiting: "period_closed" },
     })
     .onConflictDoNothing();
+  return true;
 }
 
 /** Closes the card of a waiting cancellation; a card a person has to decide is left open. */
-export async function closeWaiting(
+async function closeWaiting(
   db: Db,
   orgId: string,
   inboxItemId: string,
@@ -286,4 +289,136 @@ export async function closeWaiting(
         sql`${documentFlags.detailJson} ->> 'waiting' = 'period_closed'`,
       ),
     );
+}
+
+/**
+ * Raises `cancelled_in_source`, once per source row, open or handled. A card
+ * that waited becomes one a person decides. True when it wrote.
+ */
+export async function flagCancelled(
+  db: Db,
+  orgId: string,
+  target: { inboxItemId: string; documentId?: string },
+): Promise<boolean> {
+  const [existing] = await db
+    .select({ id: documentFlags.id, detail: documentFlags.detailJson })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, target.inboxItemId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    if (!(existing.detail as { waiting?: string } | null)?.waiting) {
+      return false;
+    }
+    await db
+      .update(documentFlags)
+      .set({
+        status: DOCUMENT_FLAG_STATUS.OPEN,
+        detailJson: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(documentFlags.id, existing.id), eq(documentFlags.orgId, orgId)),
+      );
+    return true;
+  }
+  await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+      inboxItemId: target.inboxItemId,
+      documentId: target.documentId ?? null,
+    })
+    .onConflictDoNothing();
+  return true;
+}
+
+export type Cancelled =
+  | { kind: "voided"; documentId: string }
+  /** `settled`: the booking that ran for it linked or ignored the record. */
+  | { kind: "waiting" | "carded" | "settled" | "unchanged" };
+
+/** Applies a stored cancellation to the row's bill or sale, or to the row alone. */
+export async function cancelRow(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  documentId: string | null,
+): Promise<Cancelled> {
+  const unchanged = { kind: "unchanged" } as const;
+  const carded = { kind: "carded" } as const;
+  // A card a person decides, open or answered, is left to them.
+  const [decided] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        decidingCard(),
+      ),
+    )
+    .limit(1);
+  if (decided) return unchanged;
+  if (!documentId) {
+    const wrote = await flagCancelled(db, orgId, { inboxItemId });
+    return wrote ? carded : unchanged;
+  }
+  const outcome = await db.transaction((tx) =>
+    cancelSaleDocument(tx, orgId, documentId),
+  );
+  if (outcome === "waiting") {
+    const isNew = await keepWaiting(db, orgId, inboxItemId, documentId);
+    return isNew ? { kind: "waiting" } : unchanged;
+  }
+  if (outcome === "person" || outcome === "gone") {
+    const wrote = await flagCancelled(db, orgId, { inboxItemId, documentId });
+    return wrote ? carded : unchanged;
+  }
+  await closeWaiting(db, orgId, inboxItemId);
+  return outcome === "voided" ? { kind: "voided", documentId } : unchanged;
+}
+
+/**
+ * Stores the cancellation a source states and applies it. An unbooked record is
+ * booked first, by `book`, in the same write. Null for a row that is not there.
+ */
+export async function cancelInTurn(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  mark: string | undefined,
+  book: () => Promise<object>,
+): Promise<Cancelled | null> {
+  await takeOrgTurn(db, orgId);
+  if (mark) await storeCancellation(db, orgId, inboxItemId, mark);
+  const read = () =>
+    db
+      .select({
+        status: inboxItems.status,
+        documentId: inboxItems.documentId,
+        toBeSettled: inboxItems.toBeSettled,
+        mark: CANCEL_IN_PAYLOAD,
+      })
+      .from(inboxItems)
+      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, inboxItemId)));
+  let [row] = await read();
+  if (!row) return null;
+  if (!row.mark || row.status === INBOX_ITEM_STATUS.IGNORED) {
+    return { kind: "unchanged" };
+  }
+  if (!row.documentId && row.toBeSettled) {
+    await book();
+    [row] = await read();
+    if (row.documentId || row.status === INBOX_ITEM_STATUS.IGNORED) {
+      return { kind: "settled" };
+    }
+  }
+  return cancelRow(db, orgId, inboxItemId, row.documentId);
 }

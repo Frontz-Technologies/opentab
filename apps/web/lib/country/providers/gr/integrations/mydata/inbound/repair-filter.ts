@@ -1,5 +1,4 @@
-// Rows the repair step selects. Cancellation shares it to tell if repair flags
-// a row or must flag it now.
+// Rows the repair step selects.
 
 import {
   and,
@@ -21,7 +20,6 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import { closedPeriodsOn } from "@/lib/books";
 import type { MydataCursor } from "./cursor";
@@ -84,26 +82,4 @@ export function repairableRows(
     ),
     gaveUp.length > 0 ? notInArray(inboxItems.externalRef, gaveUp) : undefined,
   ) as SQL;
-}
-
-/** True when the repair step will pick this row up on a coming run. */
-export async function willBeRepaired(
-  db: Db,
-  orgId: string,
-  direction: MydataDirection,
-  cursor: MydataCursor,
-  rowId: string,
-): Promise<boolean> {
-  const [hit] = await db
-    .select({ id: inboxItems.id })
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.id, rowId),
-        eq(inboxItems.orgId, orgId),
-        repairableRows(orgId, direction, cursor),
-      ),
-    )
-    .limit(1);
-  return !!hit;
 }

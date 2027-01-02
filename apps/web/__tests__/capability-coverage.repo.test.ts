@@ -143,9 +143,7 @@ const CATEGORY_SEED_CALLERS = [
 /** Every queue of the worker. A new one is listed here with what it writes. */
 const QUEUES: Record<string, QueueUse> = {
   DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
-  INTEGRATION_SYNC: {
-    pending: "cancellations and credit links have no command",
-  },
+  INTEGRATION_SYNC: { command: "lib/worker/source-records.ts" },
   PROCESS_SOURCE_RECORD: { command: "lib/worker/source-records.ts" },
   CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
   DELETE_STORED_FILES: { technical: "storage objects of removed files" },

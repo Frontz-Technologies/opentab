@@ -534,6 +534,7 @@ describe("our own document that the record cancels", () => {
     const port = (kind: "unchanged" | "unmatched") => ({
       book: async (inboxItemId: string) => ({ kind, inboxItemId }),
       correct: async (inboxItemId: string) => ({ kind, inboxItemId }),
+      cancel: async () => ({ kind: "unchanged" as const }),
     });
     await dispatchInvoice(
       { ...ctx(), records: port("unchanged") },

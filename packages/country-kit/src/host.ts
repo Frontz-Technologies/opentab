@@ -80,6 +80,10 @@ export type BookOutcome =
   | { kind: "busy" }
   | { kind: "refused"; code: string };
 
+export type CancelResult = {
+  kind: "voided" | "waiting" | "carded" | "settled" | "unchanged" | "busy";
+};
+
 /** The books as a sync writes them, bound to one organisation. */
 export interface SourceRecords {
   /** Books a stored record; throws when the booking failed unexpectedly. */
@@ -90,4 +94,6 @@ export interface SourceRecords {
     record: object,
     manualOnly?: boolean,
   ): Promise<BookOutcome>;
+  /** Applies a cancellation: the stated one, else the one the record already holds. */
+  cancel(inboxItemId: string, cancellationMark?: string): Promise<CancelResult>;
 }

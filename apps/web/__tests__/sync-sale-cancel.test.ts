@@ -39,22 +39,16 @@ vi.mock("@/lib/db", () => ({
 }));
 // One test makes the cancel of a chosen document throw.
 const failing = vi.hoisted(() => ({ documentId: null as string | null }));
-vi.mock(
-  "../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document",
-  async (importOriginal) => {
-    const real =
-      await importOriginal<
-        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document")
-      >();
-    return {
-      ...real,
-      cancelSaleDocument: (tx: never, org: string, id: string) => {
-        if (id === failing.documentId) throw new Error("boom");
-        return real.cancelSaleDocument(tx, org, id);
-      },
-    };
-  },
-);
+vi.mock("@/lib/books", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/books")>();
+  return {
+    ...real,
+    applyTransition: (...args: Parameters<typeof real.applyTransition>) => {
+      if (args[1].documentId === failing.documentId) throw new Error("boom");
+      return real.applyTransition(...args);
+    },
+  };
+});
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,

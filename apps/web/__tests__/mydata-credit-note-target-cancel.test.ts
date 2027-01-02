@@ -86,7 +86,6 @@ describe("a source row linked to a credit note", () => {
         counts,
       },
       { invoiceMark: "400000000099999", cancellationMark: "400000000099998" },
-      emptyCursor("2026-01-01", "production", "acct"),
     );
 
     const flags = await db
