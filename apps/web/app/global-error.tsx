@@ -1,7 +1,7 @@
 "use client";
 
-// The (app) boundary reports to Sentry already. Copy is English, as next-intl
-// is unreliable in this state.
+// For a root layout crash or a route with no closer error.tsx, which the (app)
+// boundary does not report. Copy is English: next-intl is unreliable here.
 
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
