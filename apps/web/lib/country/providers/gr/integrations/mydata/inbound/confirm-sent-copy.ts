@@ -405,12 +405,15 @@ export async function findSentCopy(
   return { kind: "confirmed", documentId };
 }
 
+type SentAnswer =
+  "unchanged" | "confirmed" | "settled_cancelled" | "differs" | "cancelled";
+
 export async function answerSentCopy(
   db: Db,
   orgId: string,
   invoice: ParsedInvoice,
   documentId: string,
-) {
+): Promise<SentAnswer> {
   const [doc] = await db
     .select()
     .from(documents)
@@ -431,7 +434,7 @@ async function answerPair(
   orgId: string,
   pair: SentPair,
   invoice: ParsedInvoice,
-) {
+): Promise<SentAnswer> {
   const verdict = await judgeSentCopy(db, orgId, pair, invoice);
   if (verdict === "differs") return verdict;
   if (verdict === "cancelled" && pair.doc.status !== "void") return verdict;
