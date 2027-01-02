@@ -4,9 +4,8 @@ import type { ShareLocale } from "./share-email";
 const LOCALES: readonly ShareLocale[] = ["en", "el", "es"];
 
 /**
- * Best supported language from an Accept-Language header, `en` when none
- * matches. The share page reads this header, not the session or locale cookie,
- * so a visitor and the owner see the same page.
+ * Reads the header, not session or locale cookie, so a visitor and the owner
+ * see the same page.
  */
 export function pickShareLocale(acceptLanguage: string | null): ShareLocale {
   if (!acceptLanguage) return "en";

@@ -53,9 +53,8 @@ export interface ClaimedDownload {
 }
 
 /**
- * Claims one download in a single UPDATE, checked against the database clock.
- * Two parallel requests at the last allowed download get one claim. Null means
- * the link is no longer usable.
+ * A single UPDATE by the database clock, so two requests at the last download
+ * get one claim. Null: the link is no longer usable.
  */
 export async function claimDownload(
   tokenHash: string,

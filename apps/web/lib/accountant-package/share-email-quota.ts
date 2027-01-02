@@ -11,9 +11,8 @@ export type EmailReservation =
   { ok: true; id: string } | { ok: false; reason: "packageLimit" | "orgLimit" };
 
 /**
- * Reserves one email slot before sending; the audit row is the count. Per-org
- * lock guards check+insert; two sends can't both take the last slot. Release
- * the slot if the send fails.
+ * Reserved before sending, under a per-org lock, so two sends cannot take the
+ * last slot. Release it if the send fails.
  */
 export async function reserveEmailSlot(
   input: {

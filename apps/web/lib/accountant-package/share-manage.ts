@@ -36,11 +36,8 @@ export interface CreatedShare {
 }
 
 /**
- * Creates or replaces a ready package's share link: new token and password,
- * cleared download count, lock and revoke mark, expiry capped at the package's
- * own. Returns null if not this org's, not ready or expired. The old link stops
- * at once because the token hash changes. A command passes `secrets` made
- * before its transaction.
+ * The old link stops at once: the token hash changes. Expiry is capped at the
+ * package's. A command makes `secrets` before its transaction.
  */
 export async function createShare(
   input: {
@@ -150,11 +147,7 @@ export async function shareMatchesToken(
   return { period: row.period, expiresAt: row.expiresAt };
 }
 
-/**
- * Live share links of a month: package id to link end (ISO), not revoked or
- * expired by the database clock. Labels only; every access check runs in the
- * database.
- */
+/** Labels only: every access check runs in the database, by its clock. */
 export async function listLiveShares(
   orgId: string,
   period: string,

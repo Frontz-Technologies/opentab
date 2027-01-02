@@ -24,12 +24,8 @@ export interface ExpireResult {
 }
 
 /**
- * Expires one org's `ready` packages past `EXPIRY_GRACE_HOURS`: delete the ZIP,
- * mark the row `expired`, clear its file path. Month, counts, share hashes stay.
- * Deletes only the key from the org id and package id, never the stored
- * `file_path`; foreign paths are logged and left alone. File goes before the
- * row, so a crash leaves a `ready` row the next run finishes. Safe to run twice
- * and in parallel; one failing row does not block the rest.
+ * Deletes only the key built from ids, never the stored `file_path`. File
+ * before row, so a crash is finished by the next run; safe in parallel.
  */
 export async function expireOrgPackages(
   inOrg: FileScope,
