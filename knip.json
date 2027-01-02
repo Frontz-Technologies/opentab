@@ -23,6 +23,9 @@
         "components/ui/**": ["exports", "types"]
       }
     },
+    "packages/country-kit": {
+      "entry": ["test/schema-types.ts"]
+    },
     "packages/db": {
       "entry": ["src/seed.ts"],
       "ignore": ["scripts/access.d.mts"]
