@@ -10,11 +10,15 @@ import {
   IMPORT_ID_REGEX,
   importBills,
   importSales,
+  loadContactIndex,
   parseCsv,
   planBatch,
+  previewContacts,
   resolveExpenseRows,
   runImport,
   SALE_KINDS,
+  settleRows,
+  takeContactName,
   type ImportBatch,
   type OrgWork,
   type RunCounts,
@@ -98,16 +102,27 @@ async function readFile(orgId: string, importId: string) {
 }
 
 /** One row per contact, with its tax fields, on the command's transaction. */
-function importContacts(
+async function importContacts(
   ctx: HandlerContext,
   batch: ImportBatch,
 ): Promise<RunCounts> {
   const { orgId } = ctx.principal;
-  return runImport({
+  // One contact per name, whatever the spelling: the others are duplicates.
+  const index = await loadContactIndex(ctx.db, orgId);
+  const rows = batch.rows.filter(
+    (r) =>
+      r.kind === "blocked" ||
+      takeContactName(
+        index,
+        String(r.data.displayName),
+        String(r.data.vatNumber ?? ""),
+      ),
+  );
+  const done = await runImport({
     db: ctx.db,
     orgId,
     descriptor: getImporter("contacts"),
-    rows: batch.rows,
+    rows,
     fileRows: batch.fileRows,
     table: contacts,
     buildInsert: (row) => ({
@@ -130,6 +145,8 @@ function importContacts(
     afterInsert: (db, landed, values) =>
       addImportedTaxFields(db, orgId, ctx.org.countryCode, landed, values),
   });
+  const known = batch.rows.length - rows.length;
+  return { ...done, skippedDup: done.skippedDup + known };
 }
 
 async function writeBatch(
@@ -230,5 +247,49 @@ export const importRecords = defineCapability({
       existingDraftRows: done.existingDraftRows ?? [],
       nextRow: batch.nextRow,
     };
+  },
+});
+
+/** Lines the review step shows; `total` says how many there are. */
+const PREVIEW_LINES = 50;
+
+export const previewImportContacts = defineCapability({
+  name: "preview_import_contacts",
+  entity: "import",
+  operation: "act",
+  action: "preview_import_contacts",
+  target: "entity",
+  effect: "read",
+  title: "Preview the contacts of an import",
+  description:
+    "Which spellings of an uploaded file will use which saved contact, and which rows a contact will refuse. Reads only.",
+  input: input.omit({ afterRow: true }),
+  output: z.object({
+    lines: z.array(
+      z.object({
+        key: z.string(),
+        values: z
+          .record(z.string(), z.union([z.string(), z.number()]))
+          .optional(),
+      }),
+    ),
+    total: z.int(),
+  }),
+  risk: "R0",
+  permission: "settings.manage",
+  surfaces: ["web"],
+  prepare: async (request, orgId) => {
+    const fileRows = await readFile(orgId, request.importId);
+    const currency = await inOrg({ orgId }, (db) => orgCurrencyOf(db, orgId));
+    const plan = { ...request, orgId };
+    return settleRows(plan, fileRows, currency.toUpperCase()).rows;
+  },
+  handler: async (ctx, request, rows) => {
+    const lines = await previewContacts(ctx.db, {
+      ...request,
+      orgId: ctx.principal.orgId,
+      rows,
+    });
+    return { lines: lines.slice(0, PREVIEW_LINES), total: lines.length };
   },
 });

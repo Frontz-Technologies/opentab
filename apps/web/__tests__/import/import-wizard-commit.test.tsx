@@ -16,7 +16,10 @@ const { importRecords, cleanupImport } = vi.hoisted(() => ({
   importRecords: vi.fn(),
   cleanupImport: vi.fn(),
 }));
-vi.mock("@/app/(app)/import/[entity]/actions", () => ({ importRecords }));
+vi.mock("@/app/(app)/import/[entity]/actions", () => ({
+  importRecords,
+  previewContacts: vi.fn(async () => ({ ok: false })),
+}));
 vi.mock("@/app/(app)/import/[entity]/temp-file-actions", () => ({
   cleanupImport,
   getAiSuggestions: vi.fn(async () => []),

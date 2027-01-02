@@ -16,9 +16,10 @@ import {
   WINDOW_DAYS,
   withinDays,
 } from "@/lib/inbox";
-import { matchSupplier } from "@/lib/expenses";
 import { lockOrgWork } from "@/lib/tenancy";
 import { cellText } from "../core/cell-text";
+import type { ContactIndex } from "../sales/contacts";
+import { decideSupplier } from "./supplier";
 
 /** One validated row of a bills file, with its category and rate resolved. */
 export type BillRow = Record<string, unknown>;
@@ -115,16 +116,16 @@ async function documentOf(
   tx: Db,
   orgId: string,
   row: BillRow,
+  contactId: string | null,
 ): Promise<NewDocument> {
   const taxId = cellText(row.supplierVat) || null;
   const supplier = cellText(row.supplierName) || taxId;
   const number = cellText(row.supplierInvoiceNumber) || null;
-  const contact = taxId ? await matchSupplier(tx, orgId, taxId, null) : null;
   return {
     orgId,
     kind: "bill",
     origin: "import",
-    contactId: contact?.contactId ?? null,
+    contactId,
     counterpartyName: supplier,
     counterpartyTaxId: taxId,
     number,
@@ -173,7 +174,11 @@ async function billIsThere(
 }
 
 /** A replay of this very row is answered by the books, not refused here. */
-async function isReplay(tx: Db, orgId: string, key: string): Promise<boolean> {
+export async function isReplay(
+  tx: Db,
+  orgId: string,
+  key: string,
+): Promise<boolean> {
   const [row] = await tx
     .select({ id: documents.id })
     .from(documents)
@@ -192,15 +197,24 @@ export async function writeBill(
   orgId: string,
   row: BillRow,
   key: string,
+  index: ContactIndex,
 ): Promise<"created" | "exists"> {
   // The turn mail and sync take, so neither books this invoice meanwhile.
   await lockOrgWork(tx, "documents", orgId);
-  const document = await documentOf(tx, orgId, row);
-  if (
-    !(await isReplay(tx, orgId, key)) &&
-    (await billIsThere(tx, orgId, document, String(row.total)))
-  ) {
-    throw new BillRefused("errorBillThere", { number: document.number! });
+  const supplier = decideSupplier(index, row);
+  const contactId = supplier?.kind === "found" ? supplier.contact.id : null;
+  const document = await documentOf(tx, orgId, row, contactId);
+  // A row imported before is never refused for its contact or its number.
+  if (!(await isReplay(tx, orgId, key))) {
+    if (supplier?.kind === "ambiguous") {
+      throw new BillRefused("errorContactAmbiguous", {
+        name: supplier.name,
+        contacts: supplier.contacts.map((c) => c.displayName).join(", "),
+      });
+    }
+    if (await billIsThere(tx, orgId, document, String(row.total))) {
+      throw new BillRefused("errorBillThere", { number: document.number! });
+    }
   }
   try {
     const made = await createBill(tx, {

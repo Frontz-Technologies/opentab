@@ -16,6 +16,7 @@ import type {
   RowResult,
   RunCounts,
 } from "../core/types";
+import { loadContactIndex } from "../sales/contacts";
 import { BillRefused, writeBill, type BillRow } from "./write";
 
 const log = createLogger("import:bills");
@@ -52,6 +53,7 @@ export async function importBills(
   const refused: RefusedRow[] = [];
   let created = 0;
   let skippedDup = 0;
+  const index = await work((db) => loadContactIndex(db, orgId));
   for (const row of input.rows) {
     const { rowNumber } = row;
     if (row.kind === "blocked") {
@@ -60,7 +62,7 @@ export async function importBills(
     }
     const done = await writeImportDocument({
       work,
-      write: (tx) => writeBill(tx, orgId, row.data, row.idempotencyKey),
+      write: (tx) => writeBill(tx, orgId, row.data, row.idempotencyKey, index),
       refusal: refusalOf,
       context: { orgId, kind: "bill" },
     });

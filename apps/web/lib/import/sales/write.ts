@@ -10,7 +10,12 @@ import {
   unreadableField,
   type SaleKind,
 } from "./input";
-import { contactFor, type ContactIndex, type SavedContact } from "./contacts";
+import {
+  contactFor,
+  type ContactIndex,
+  type Refusal,
+  type SavedContact,
+} from "./contacts";
 import { linkCredit, linkMissing } from "./credit";
 import { SaleRefused } from "./refusal";
 import { cellText } from "../core/cell-text";
@@ -149,7 +154,15 @@ async function neededContact(tx: Db, input: SaleWrite) {
   };
   const found = await contactFor(tx, index, orgId, client, createContacts);
   if (!("refused" in found)) return found;
-  const { names } = found;
+  const { key, values } = contactRefusal(name, found);
+  throw new SaleRefused(key, values);
+}
+
+/** The message of a row its contact refuses. */
+export function contactRefusal(
+  name: string,
+  { refused, names }: { refused: Refusal; names: string[] },
+) {
   const fail = {
     ambiguous: ["errorContactAmbiguous", { name, contacts: names.join(", ") }],
     taxIdDiffers: ["errorContactTaxIdDiffers", { name, contact: names[0] }],
@@ -157,8 +170,8 @@ async function neededContact(tx: Db, input: SaleWrite) {
     taxIdUnreadable: ["errorContactTaxIdUnreadable", { name }],
     notFound: ["errorContactUnknown", { name }],
   } as const;
-  const [key, values] = fail[found.refused];
-  throw new SaleRefused(key, values);
+  const [key, values] = fail[refused];
+  return { key, values };
 }
 
 function alreadyThere(stored: StoredRow, input: SaleWrite): SaleWritten {
@@ -259,11 +272,8 @@ function createdAnswer(
   };
 }
 
-/** Saves one imported document in the caller's transaction: creates it, answers with the stored row when it is already there, or throws SaleRefused. */
-export async function writeSale(
-  tx: Db,
-  input: SaleWrite,
-): Promise<SaleWritten> {
+/** Every check before the contact is asked: the amounts, and the stored document if there is one. */
+export async function checkSale(tx: Db, input: SaleWrite) {
   const { group, pricesIncludeTax } = input;
   const label = labelOf(group);
 
@@ -295,6 +305,16 @@ export async function writeSale(
   let stored: StoredRow | undefined = await byKey(tx, input);
   if (!stored && group.number !== null)
     stored = findNumber(input.numbers, group.number);
+  return { stored, amounts };
+}
+
+/** Saves one imported document in the caller's transaction: creates it, answers with the stored row when it is already there, or throws SaleRefused. */
+export async function writeSale(
+  tx: Db,
+  input: SaleWrite,
+): Promise<SaleWritten> {
+  const { group } = input;
+  const { stored, amounts } = await checkSale(tx, input);
   if (stored) return await existsAnswer(tx, stored, input);
 
   const contact = await neededContact(tx, input);

@@ -43,7 +43,11 @@ import {
   saleFormEntity,
 } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
-import { importEntity, importRecords } from "./areas/import";
+import {
+  importEntity,
+  importRecords,
+  previewImportContacts,
+} from "./areas/import";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
@@ -96,6 +100,7 @@ const capabilities = [
   getSaleRate,
   getSaleFormOptions,
   importRecords,
+  previewImportContacts,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,

@@ -1,5 +1,6 @@
 /** Public surface of the CSV import module. */
-export { planBatch, SALE_KINDS, type ImportBatch } from "./batch";
+export { planBatch, settleRows, SALE_KINDS, type ImportBatch } from "./batch";
+export { previewContacts } from "./contact-preview";
 export { resolveExpenseRows } from "./resolve-expense-rows";
 export { resolveRates } from "./resolve-rates";
 export { runImport } from "./core/runner";
@@ -14,6 +15,7 @@ export {
 } from "./ai-suggestions-input";
 export { importBills } from "./bills";
 export { importSales } from "./sales";
+export { loadContactIndex, takeContactName } from "./sales/contacts";
 export { getAiColumnMatches, type AiSuggestion } from "./core/ai-match";
 export type { RefusedRow } from "./core/types";
 export { IMPORTERS } from "./importers";
