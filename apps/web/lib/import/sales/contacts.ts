@@ -375,26 +375,6 @@ const sameTaxId = (a: TaxId, b: TaxId) =>
   a.number === b.number &&
   !(a.country !== null && b.country !== null && a.country !== b.country);
 
-/**
- * Claims a contacts-file row's name: false when a contact of it is saved or
- * earlier in the file. Another tax ID is another contact.
- */
-export function takeContactName(
-  index: ContactIndex,
-  name: string,
-  rawTaxId: string,
-): boolean {
-  const taxId = readTaxId(rawTaxId, null, index.orgCountry);
-  const known = (index.byKey.get(contactNameKey(name)) ?? []).some(
-    (c) =>
-      !taxId || !c.taxIds.length || c.taxIds.some((t) => sameTaxId(t, taxId)),
-  );
-  if (known) return false;
-  const taxIds = taxId ? [taxId] : [];
-  indexContact(index, { id: "", displayName: name, type: "client", taxIds });
-  return true;
-}
-
 /** The saved contact for a name and tax ID: the tax ID first, then the name. */
 export function findContact(
   index: ContactIndex,

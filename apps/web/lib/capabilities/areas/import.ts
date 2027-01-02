@@ -10,7 +10,6 @@ import {
   IMPORT_ID_REGEX,
   importBills,
   importSales,
-  loadContactIndex,
   parseCsv,
   planBatch,
   previewContacts,
@@ -18,7 +17,6 @@ import {
   runImport,
   SALE_KINDS,
   settleRows,
-  takeContactName,
   type ImportBatch,
   type OrgWork,
   type RunCounts,
@@ -102,27 +100,16 @@ async function readFile(orgId: string, importId: string) {
 }
 
 /** One row per contact, with its tax fields, on the command's transaction. */
-async function importContacts(
+function importContacts(
   ctx: HandlerContext,
   batch: ImportBatch,
 ): Promise<RunCounts> {
   const { orgId } = ctx.principal;
-  // One contact per name, whatever the spelling: the others are duplicates.
-  const index = await loadContactIndex(ctx.db, orgId);
-  const rows = batch.rows.filter(
-    (r) =>
-      r.kind === "blocked" ||
-      takeContactName(
-        index,
-        String(r.data.displayName),
-        String(r.data.vatNumber ?? ""),
-      ),
-  );
-  const done = await runImport({
+  return runImport({
     db: ctx.db,
     orgId,
     descriptor: getImporter("contacts"),
-    rows,
+    rows: batch.rows,
     fileRows: batch.fileRows,
     table: contacts,
     buildInsert: (row) => ({
@@ -145,8 +132,6 @@ async function importContacts(
     afterInsert: (db, landed, values) =>
       addImportedTaxFields(db, orgId, ctx.org.countryCode, landed, values),
   });
-  const known = batch.rows.length - rows.length;
-  return { ...done, skippedDup: done.skippedDup + known };
 }
 
 async function writeBatch(
@@ -176,7 +161,12 @@ async function writeBatch(
       ctx.org.countryCode,
       batch.rows,
     );
-    return importBills(work, { orgId, rows, fileRows: batch.fileRows });
+    return importBills(work, {
+      orgId,
+      rows,
+      fileRows: batch.fileRows,
+      suppliers: batch.suppliers!,
+    });
   }
   return importContacts(ctx, batch);
 }

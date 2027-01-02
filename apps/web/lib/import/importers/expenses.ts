@@ -111,5 +111,7 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     row.total,
     (row.supplierName ?? row.supplierVat ?? "").toLowerCase(),
     row.supplierInvoiceNumber ?? "",
+    // Two suppliers of one name are told apart by their tax IDs.
+    (row.supplierVat ?? "").toLowerCase(),
   ],
 };

@@ -16,6 +16,9 @@ export interface ContactPreviewRequest {
 
 type Preview = { lines: { key: string; values?: object }[]; total: number };
 
+// A change made just before Continue is never asked, so the import never waits.
+const DELAY_MS = 400;
+
 /** Which spellings of the file use which contact, asked again on every change. */
 export function ContactPreview({
   request,
@@ -23,25 +26,38 @@ export function ContactPreview({
   request: ContactPreviewRequest;
 }) {
   const t = useTranslations("import");
-  const [answer, setAnswer] = useState<{ to: string } & Preview>();
+  const [answer, setAnswer] = useState<{
+    to: string;
+    preview: Preview | null;
+  }>();
   const asked = JSON.stringify(request);
 
   useEffect(() => {
     let stale = false;
-    // A failed preview shows nothing: the import reports its own errors.
-    previewContacts(JSON.parse(asked))
-      .then((result) => {
-        if (!stale && result.ok) setAnswer({ to: asked, ...result.data });
-      })
-      .catch(() => {});
+    const answered = (preview: Preview | null) => {
+      if (!stale) setAnswer({ to: asked, preview });
+    };
+    const timer = setTimeout(() => {
+      previewContacts(JSON.parse(asked))
+        .then((result) => answered(result.ok ? result.data : null))
+        .catch(() => answered(null));
+    }, DELAY_MS);
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
   }, [asked]);
 
   // An answer to an earlier mapping or choice is never shown.
-  const preview = answer?.to === asked ? answer : null;
-  if (!preview?.total) return null;
+  if (answer?.to !== asked) return null;
+  const { preview } = answer;
+  if (!preview)
+    return (
+      <p className="text-sm text-on-surface-variant">
+        {t("contactPreviewFailed")}
+      </p>
+    );
+  if (!preview.total) return null;
   const more = preview.total - preview.lines.length;
   return (
     <section

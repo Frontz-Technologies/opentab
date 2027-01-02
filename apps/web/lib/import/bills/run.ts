@@ -16,7 +16,8 @@ import type {
   RowResult,
   RunCounts,
 } from "../core/types";
-import { loadContactIndex } from "../sales/contacts";
+import { loadContactIndex, noteSeveralTaxIds } from "../sales/contacts";
+import type { SupplierName } from "./supplier";
 import { BillRefused, writeBill, type BillRow } from "./write";
 
 const log = createLogger("import:bills");
@@ -27,6 +28,7 @@ interface BillsImport {
   rows: RowResult<BillRow>[];
   // Row n of the file is fileRows[n - 2].
   fileRows: Record<string, string>[];
+  suppliers: SupplierName[];
 }
 
 function refusalOf(e: unknown): ImportMessage | null {
@@ -54,6 +56,7 @@ export async function importBills(
   let created = 0;
   let skippedDup = 0;
   const index = await work((db) => loadContactIndex(db, orgId));
+  noteSeveralTaxIds(index, input.suppliers);
   for (const row of input.rows) {
     const { rowNumber } = row;
     if (row.kind === "blocked") {

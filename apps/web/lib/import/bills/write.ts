@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { documents, organisations } from "@opentab/db/schema";
+import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   createBill,
@@ -155,15 +155,24 @@ async function billIsThere(
 ): Promise<boolean> {
   const { number, issueDate } = document;
   if (!number || !document.counterpartyName) return false;
-  const live = await billsOfSupplier(
-    tx,
-    orgId,
-    document,
-    and(
-      ne(documents.status, "void"),
-      eq(documents.numberKey, normalizeDocumentNumber(number)),
-    ),
+  const where = and(
+    ne(documents.status, "void"),
+    eq(documents.numberKey, normalizeDocumentNumber(number)),
   );
+  const live = await billsOfSupplier(tx, orgId, document, where);
+  // A linked supplier abroad is saved with its country; an older bill may not be.
+  const [contact] = document.contactId
+    ? await tx
+        .select({ country: contacts.countryCode })
+        .from(contacts)
+        .where(
+          and(eq(contacts.orgId, orgId), eq(contacts.id, document.contactId)),
+        )
+    : [];
+  if (contact?.country) {
+    const abroad = { ...document, counterpartyCountry: contact.country };
+    live.push(...(await billsOfSupplier(tx, orgId, abroad, where)));
+  }
   return live.some(
     (bill) =>
       !!bill.number &&
@@ -174,11 +183,7 @@ async function billIsThere(
 }
 
 /** A replay of this very row is answered by the books, not refused here. */
-export async function isReplay(
-  tx: Db,
-  orgId: string,
-  key: string,
-): Promise<boolean> {
+async function isReplay(tx: Db, orgId: string, key: string): Promise<boolean> {
   const [row] = await tx
     .select({ id: documents.id })
     .from(documents)

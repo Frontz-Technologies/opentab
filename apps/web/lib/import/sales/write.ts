@@ -10,12 +10,7 @@ import {
   unreadableField,
   type SaleKind,
 } from "./input";
-import {
-  contactFor,
-  type ContactIndex,
-  type Refusal,
-  type SavedContact,
-} from "./contacts";
+import { contactFor, type ContactIndex, type SavedContact } from "./contacts";
 import { linkCredit, linkMissing } from "./credit";
 import { SaleRefused } from "./refusal";
 import { cellText } from "../core/cell-text";
@@ -78,7 +73,7 @@ export function addNumber(numbers: NumberIndex, saved: SavedSale): void {
 }
 
 /** Looks a file number up in the index: the exact spelling first, then the lower case. */
-function findNumber(
+export function findNumber(
   numbers: NumberIndex,
   number: string,
 ): SavedSale | undefined {
@@ -154,15 +149,7 @@ async function neededContact(tx: Db, input: SaleWrite) {
   };
   const found = await contactFor(tx, index, orgId, client, createContacts);
   if (!("refused" in found)) return found;
-  const { key, values } = contactRefusal(name, found);
-  throw new SaleRefused(key, values);
-}
-
-/** The message of a row its contact refuses. */
-export function contactRefusal(
-  name: string,
-  { refused, names }: { refused: Refusal; names: string[] },
-) {
+  const { names } = found;
   const fail = {
     ambiguous: ["errorContactAmbiguous", { name, contacts: names.join(", ") }],
     taxIdDiffers: ["errorContactTaxIdDiffers", { name, contact: names[0] }],
@@ -170,8 +157,8 @@ export function contactRefusal(
     taxIdUnreadable: ["errorContactTaxIdUnreadable", { name }],
     notFound: ["errorContactUnknown", { name }],
   } as const;
-  const [key, values] = fail[refused];
-  return { key, values };
+  const [key, values] = fail[found.refused];
+  throw new SaleRefused(key, values);
 }
 
 function alreadyThere(stored: StoredRow, input: SaleWrite): SaleWritten {
@@ -272,9 +259,8 @@ function createdAnswer(
   };
 }
 
-/** Every check before the contact is asked: the amounts, and the stored document if there is one. */
-export async function checkSale(tx: Db, input: SaleWrite) {
-  const { group, pricesIncludeTax } = input;
+/** Every check before the stored document and the contact are asked. */
+export function checkSale(group: SaleGroup, pricesIncludeTax: boolean) {
   const label = labelOf(group);
 
   const bad = unreadableField(group);
@@ -301,11 +287,7 @@ export async function checkSale(tx: Db, input: SaleWrite) {
       linesTotal: amounts.linesTotal,
     });
   }
-
-  let stored: StoredRow | undefined = await byKey(tx, input);
-  if (!stored && group.number !== null)
-    stored = findNumber(input.numbers, group.number);
-  return { stored, amounts };
+  return amounts;
 }
 
 /** Saves one imported document in the caller's transaction: creates it, answers with the stored row when it is already there, or throws SaleRefused. */
@@ -314,7 +296,10 @@ export async function writeSale(
   input: SaleWrite,
 ): Promise<SaleWritten> {
   const { group } = input;
-  const { stored, amounts } = await checkSale(tx, input);
+  const amounts = checkSale(group, input.pricesIncludeTax);
+  let stored: StoredRow | undefined = await byKey(tx, input);
+  if (!stored && group.number !== null)
+    stored = findNumber(input.numbers, group.number);
   if (stored) return await existsAnswer(tx, stored, input);
 
   const contact = await neededContact(tx, input);

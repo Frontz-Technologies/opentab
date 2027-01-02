@@ -10,6 +10,7 @@ import { oversizedDocumentBlocker } from "./core/document-limits";
 import type { RowResult } from "./core/types";
 import { getImporter } from "./importers";
 import { resolveRates } from "./resolve-rates";
+import { supplierNames, type SupplierName } from "./bills/supplier";
 import { planSales } from "./sales";
 import type { SalesPlan } from "./sales/run";
 import type { SaleKind } from "./sales/input";
@@ -79,6 +80,8 @@ export interface ImportBatch {
   skippedByUser: number;
   nextRow: number | null;
   sales?: SalesPlan;
+  // The suppliers of the whole expense file, not only of this call.
+  suppliers?: SupplierName[];
 }
 
 /** The rows the import would write or refuse, before any rate is asked. */
@@ -151,5 +154,6 @@ export async function planBatch(
     skippedByUser: taken.size - inBatch.length,
     nextRow,
     sales: kind && planSales(orgId, kind, rows),
+    suppliers: entityKey === "expenses" ? supplierNames(rows) : undefined,
   };
 }
