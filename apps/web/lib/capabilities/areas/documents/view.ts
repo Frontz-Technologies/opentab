@@ -103,9 +103,8 @@ export const detail = summary.extend({
   voidedAt: isoDate.nullable(),
   voidReason: nullableText,
   /**
-   * valid_at_tax_authority: a void document whose copy is not cancelled there;
-   * maybe_valid_at_tax_authority: its send got no clear answer.
-   * counterparty_tax_id_missing does not block the document.
+   * valid_at_tax_authority: void here, not cancelled there; maybe_: send
+   * unclear. counterparty_tax_id_missing does not block the document.
    */
   notices: z.array(z.string()),
   lines: z.array(

@@ -15,11 +15,7 @@ export interface PrewarmResult {
   provider: string;
 }
 
-/**
- * Pre-warms the fx rate cache with ECB rates against EUR. Idempotent via ON
- * CONFLICT DO NOTHING, so concurrent runs are safe. Throws on provider failure
- * or an empty rates map (upstream outage).
- */
+/** Runs concurrently without harm. Throws on an empty rates map (an outage). */
 export async function runPrewarmRates(dbInstance?: Db): Promise<PrewarmResult> {
   const provider = getActiveFxProvider();
   const today = new Date();

@@ -1,12 +1,8 @@
 import type { UIMessage } from "ai";
 
 /**
- * Reasoning parts carry ids, signatures and encrypted blobs that only the
- * provider that wrote them can read. A thread that moved to another provider
- * would send them as foreign data (and the SDK prints the part as a warning).
- * Only the turn in progress keeps its reasoning: from the last user message
- * on, tool calls still continue on the provider that began them.
- * Returns a copy; text and tool parts are kept.
+ * Only the provider that wrote reasoning parts can read them, so only the turn
+ * in progress keeps them: its tool calls continue on that provider.
  */
 export function dropStaleReasoning(messages: UIMessage[]): UIMessage[] {
   const lastUser = messages.findLastIndex((message) => message.role === "user");

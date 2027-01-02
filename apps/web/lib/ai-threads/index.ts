@@ -1,12 +1,8 @@
 /**
- * Saved assistant conversations, private to one user in one organisation.
- * Server owns history: prepareTurn accepts only new user text, so
- * the browser cannot fake history. Client code may import
- * types only.
+ * Private to one user in one organisation. The server owns history, so the
+ * browser cannot fake it. Client code imports types only.
  *
  * @example
- *   import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
- *
  *   const turn = await prepareTurn(orgId, userId, await req.json());
  *   if (!turn.ok) return new Response(turn.message, { status: turn.status });
  *   // ...stream with onEnd: saveOnEnd(orgId, userId, turn.threadId, afterId)

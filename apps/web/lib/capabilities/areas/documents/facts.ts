@@ -271,9 +271,8 @@ type Options = {
 };
 
 /**
- * Lock order of the writers in lib/books: a bill's active payments first, then
- * the document and all linked ones in one id order. An unknown id shows
- * nothing, so the handler answers "not found".
+ * Lock order of the writers in lib/books: a bill's active payments, then the
+ * documents in id order.
  */
 async function documentFacts(
   ctx: HandlerContext,

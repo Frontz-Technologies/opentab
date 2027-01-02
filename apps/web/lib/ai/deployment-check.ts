@@ -4,9 +4,8 @@ import { nativeAddressFor } from "./presets";
 const log = createLogger("ai-settings");
 
 /**
- * Start-up check of AI_BASE_URL: a maker's own host with another path would be
- * used as OpenAI-compatible and fail on every call (the address is refused at
- * use time). Logs the address the maker expects; never throws.
+ * A maker's host with another path runs as OpenAI-compatible and fails every
+ * call, so warn at start-up. Never throws.
  */
 export function checkDeploymentBaseUrl(
   baseUrl: string | undefined = process.env.AI_BASE_URL,

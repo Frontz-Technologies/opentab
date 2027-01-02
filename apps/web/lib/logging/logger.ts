@@ -58,9 +58,8 @@ function emit(
   switch (level) {
     case "error":
       console.error(output);
-      // Log messages must be static strings; dynamic data goes in `data`.
-      // Issues fingerprint by [module, message], so an ID in the message splits
-      // the list.
+      // Log messages must be static and data go in `data`: issues fingerprint
+      // by [module, message], so an ID in the message splits them.
       break;
     case "warn":
       console.warn(output);

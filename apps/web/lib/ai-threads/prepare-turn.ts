@@ -34,9 +34,8 @@ function firstUserText(message: UIMessage | undefined): string {
 }
 
 /**
- * Turns a chat request body into the full, validated history to answer from.
  * The message is saved before the model runs, so a stream that dies half-way
- * still leaves the user's message on record.
+ * still leaves it on record.
  */
 export async function prepareTurn(
   orgId: string,

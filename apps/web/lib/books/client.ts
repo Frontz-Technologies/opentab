@@ -1,6 +1,6 @@
 /**
- * The pure part of the books: money and totals, safe in a client component.
- * The index reaches the database, so a browser bundle imports this instead.
+ * The pure part of the books: the index reaches the database, so a browser
+ * bundle imports this.
  *
  * @example
  *   import { computeDocument, Money } from "@/lib/books/client";

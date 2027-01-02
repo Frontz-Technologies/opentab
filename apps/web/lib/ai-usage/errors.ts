@@ -31,9 +31,8 @@ export type AiLimitError =
   AiBudgetExceededError | AiConfigError | AiDemoUnavailableError;
 
 /**
- * Finds a budget or configuration error in `error`, also inside the AI SDK's
- * retry error (`lastError`) and in `cause`. Callers rethrow it instead of
- * treating it as a failed read.
+ * Also looks inside the AI SDK's retry error and `cause`. Callers rethrow it,
+ * not treat it as a failed read.
  */
 export function findAiLimitError(error: unknown): AiLimitError | undefined {
   const seen = new Set<unknown>();

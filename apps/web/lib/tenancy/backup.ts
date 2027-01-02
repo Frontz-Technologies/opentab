@@ -38,9 +38,8 @@ const reasonOf = (err: unknown) =>
   (err as Error).message;
 
 /**
- * `writeDump` runs while the snapshot is open, so the dump and the file list
- * agree. RLS is off, so a login that cannot skip it fails instead of listing
- * nothing. Backup code only (ESLint).
+ * The dump runs while the snapshot is open, so it agrees with the file list. A
+ * login that cannot skip RLS fails instead of listing nothing.
  */
 export async function withBackupSnapshot(
   writeDump: (snapshot: string) => Promise<void>,

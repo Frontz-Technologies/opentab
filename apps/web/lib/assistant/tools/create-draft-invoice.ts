@@ -88,11 +88,7 @@ async function dueByTerms(
   return due ?? undefined;
 }
 
-/**
- * Proposes a draft invoice. It saves nothing: the person decides on the card of
- * the stored proposal, and that stored input is what runs. It never issues or
- * sends an invoice.
- */
+/** Saves a proposal only: the person decides on its card. Never issues. */
 export function createCreateDraftInvoiceTool(ctx: ExecutionContext) {
   return defineTool({
     description:

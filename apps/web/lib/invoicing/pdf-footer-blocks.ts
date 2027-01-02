@@ -13,11 +13,8 @@ const { CONFIRMED, CANCELLED, CANCELLING } =
 const CANCELLED_NOTICE = `<p style="margin-top:30px;text-align:right;font-size:12px;color:#b3261e;">Cancelled at the tax authority</p>`;
 
 /**
- * Collects footer blocks (e.g. a QR code) that country integrations render on
- * a PDF. The submissions are the document's own, found by `document_id` in its
- * organisation, and `currentCopies` says which one counts: confirmed, or being
- * cancelled, prints the MARK; cancelled prints a notice; any other state prints
- * nothing.
+ * Only the copy `currentCopies` picks counts: confirmed or cancelling prints
+ * the MARK, cancelled a notice, else nothing.
  */
 export async function collectPdfFooterBlocks(
   invoice: { id: string; invoiceNumber: string | null },

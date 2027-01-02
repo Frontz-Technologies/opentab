@@ -30,9 +30,8 @@ export interface RateLimitOptions {
   /** Redis connection. Defaults to the shared one. */
   redis?: IORedis;
   /**
-   * A short second window checked with the first. A fixed window lets a caller
-   * spend the limit at its end and again at its start; the burst window caps
-   * what can be spent that fast.
+   * A fixed window lets a caller spend its limit at the end and again at the
+   * start; this caps how fast.
    */
   burst?: { points: number; windowSec: number };
 }

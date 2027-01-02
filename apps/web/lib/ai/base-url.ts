@@ -47,10 +47,8 @@ function checkShape(
 }
 
 /**
- * Validates an AI provider base URL; returns it normalised (no trailing slash).
- * Address rules come from lib/net-safety; this adds only AI-specific rules.
- * Run it on save and again on use. `orgId` is the key for the host lookup's
- * share of parallel lookups. `timeout`: the name was not looked up in time.
+ * Run on save and again on use. `orgId` keys the host lookup's share of
+ * parallel lookups. `timeout`: the name was not looked up in time.
  */
 export async function validateAiBaseUrl(
   raw: string,

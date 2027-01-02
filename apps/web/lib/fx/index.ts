@@ -1,15 +1,11 @@
 /**
- * Currency-rate lookups: cache → cross-rate → provider → stale fallback.
- * getFxRate returns a discriminated FxResult; getFxRateWithFallback throws.
+ * Currency rates: cache, cross-rate, provider, stale fallback.
  *
  * @example
- *   import { getFxRate, getFxRateWithFallback } from "@/lib/fx";
- *
- *   // Discriminated outcome:
  *   const result = await getFxRate(date, "EUR", "USD");
  *   if (result.kind === "Hit") use(result.value.rate);
  *
- *   // Or the rate alone, throwing when there is none:
+ *   // Throws when there is no rate:
  *   const rate = await getFxRateWithFallback(date, "EUR", "USD");
  */
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";

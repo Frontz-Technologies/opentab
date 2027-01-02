@@ -7,10 +7,8 @@ const RENAME_RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RENAME_ATTEMPTS = 6;
 
 /**
- * Windows refuses to replace a file that another handle holds for a moment: a
- * second writer of the same key mid-rename, a virus scanner or the indexer
- * looking at a fresh file. The lock clears in milliseconds, so retry a few
- * times, then fail with the original error. Other errors fail at once.
+ * Windows refuses the rename while a writer, scanner or indexer holds the file.
+ * The lock clears in milliseconds, so retry.
  */
 async function renameOverTarget(from: string, to: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {

@@ -132,9 +132,8 @@ function hidesNewLines(diff: Diff): boolean {
 }
 
 /**
- * A dry run of the input: its diff, or why it cannot be proposed. `fromClient`
- * is true only while an MCP client proposes: its rules must not hold for the
- * person who edits the card.
+ * `fromClient` is true only while an MCP client proposes: its rules must not
+ * bind the person who edits the card.
  */
 async function preview(
   execute: Execute,

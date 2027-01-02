@@ -1,10 +1,6 @@
 /**
- * What the shared demo account cannot do. Everybody who tries the demo uses
- * one account, so it may read, create books records and reset the demo data,
- * and nothing that changes the account itself, reaches outside, or stores a
- * secret. This file is the one list: the capability executor and the auth
- * layer ask it. A new capability or auth endpoint
- * must be put on one of the two lists of its kind, or the table test fails.
+ * One shared demo account: no changing the account, reaching outside or storing
+ * secrets. A new capability or auth endpoint must join a list, or a test fails.
  */
 
 /** The reason word a refused result carries; the screen shows the translation. */
@@ -191,9 +187,8 @@ export const DEMO_LIMITS = {
       "/admin/oauth2/update-client",
     ],
     /**
-     * Left open: sign-in and out, reading the session, and the endpoints that
-     * carry no session of the account (tokens, discovery, callbacks). The reset
-     * mail is not sent for the demo user (`auth-server.ts`).
+     * Left open: sign-in and out, the session, endpoints with no account
+     * session. The demo user gets no reset mail (`auth-server.ts`).
      */
     allowed: [
       "/.well-known/oauth-authorization-server",

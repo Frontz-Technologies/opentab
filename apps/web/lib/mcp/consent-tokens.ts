@@ -37,10 +37,8 @@ function invalidGrant(): APIError {
 }
 
 /**
- * Runs before the token endpoint. A refresh token is valid only while the
- * user's consent for that client exists and is not newer than the token.
- * Otherwise end the token and answer `invalid_grant`, whatever removed the
- * consent.
+ * A refresh token is valid only while a consent not newer than it exists,
+ * whatever removed the consent.
  */
 export async function refuseRefreshWithoutConsent(
   ctx: HookContext,
@@ -48,9 +46,8 @@ export async function refuseRefreshWithoutConsent(
   const body = ctx.body as Record<string, unknown> | undefined;
   if (body?.grant_type !== "refresh_token") return;
   const { client_id: bodyClientId, refresh_token: refreshToken } = body;
-  // Missing or odd input: the library's own checks answer it. Client id is not
-  // required in the body (a client may authenticate with an assertion), so use
-  // the row's own client.
+  // The library's checks answer odd input. A client may authenticate by
+  // assertion, so use the token row's client id.
   if (typeof refreshToken !== "string") return;
 
   const adapter = ctx.context.adapter;
@@ -79,9 +76,8 @@ export async function refuseRefreshWithoutConsent(
     await endClientTokens(adapter, row.userId, clientId);
     throw invalidGrant();
   }
-  // Issued before the current consent: a leftover of an earlier one. Both times
-  // are whole seconds, so a token from the same second as a new consent passes;
-  // that is also the normal order of a fresh connect.
+  // Older than the current consent: a leftover. Whole seconds, so the same
+  // second passes, as a fresh connect does.
   if (new Date(row.createdAt) < new Date(consent.createdAt)) {
     await adapter.deleteMany({
       model: "oauthAccessToken",

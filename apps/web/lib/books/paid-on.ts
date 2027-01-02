@@ -388,9 +388,8 @@ async function movePayment(
 }
 
 /**
- * The own day of an automatic payment counts as not sent: an edit changes that
- * payment in place (`followTotal`). A bill paid in parts shows null too, so
- * null leaves its payments.
+ * The automatic payment's own day counts as not sent: the edit changes it in
+ * place. A bill paid in parts shows null, so null leaves payments.
  */
 export async function updateBill(
   db: Db,

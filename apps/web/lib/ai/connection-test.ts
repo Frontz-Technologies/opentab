@@ -106,9 +106,8 @@ function pickModels(row: AiSettingsRow | null, typed: AiTestInput) {
 }
 
 /**
- * What to test: typed values first, then the saved ones, with the deployment's
- * key, models and address winning as in use. Nothing is written. A saved key
- * is never sent to an address other than its own.
+ * Typed values first, then saved; deployment values win. Nothing is written,
+ * and a saved key is never sent to an address other than its own.
  */
 export async function resolveTestTarget(
   orgId: string,
@@ -199,9 +198,8 @@ async function probe(
 }
 
 /**
- * One small real request per model, through the same factory and pinned fetch
- * as the assistant: the chat model with a tiny tool call, the extraction model
- * as plain text. A model named twice is tested once.
+ * Same factory and pinned fetch as the assistant. A model named twice is tested
+ * once.
  */
 export async function runAiConnectionTest(
   orgId: string,

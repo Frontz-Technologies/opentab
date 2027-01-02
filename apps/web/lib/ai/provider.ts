@@ -51,9 +51,8 @@ export function catalogueEntry(kind: AiKind, model: string): unknown {
   }
 }
 
-// OpenAI keeps a response for 30 days unless told not to, and the Responses
-// format then sends earlier replies as item references, which a stateless
-// gateway cannot resolve. Compatible endpoints may refuse the unknown field.
+// OpenAI stores responses 30 days by default, and later item references break a
+// stateless gateway. Compatible endpoints may refuse the field.
 const NOT_STORED = defaultSettingsMiddleware({
   settings: { providerOptions: { openai: { store: false } } },
 });

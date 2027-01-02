@@ -46,9 +46,8 @@ export function extraDetails(data: SalePdfData): string {
 }
 
 /**
- * VAT per rate before the tax row; withholding, other taxes and the payable
- * amount after the total, only when they apply. A credit note shows them with
- * the sign of its total: negative, and the withholding the other way.
+ * A credit note shows these with the sign of its total: negative, and the
+ * withholding the other way.
  */
 export function totalRows(data: SalePdfData, credit = false) {
   const t = data.totals;

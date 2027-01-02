@@ -1,9 +1,8 @@
 import type { Breadcrumb, NodeOptions } from "@sentry/nextjs";
 
 /**
- * Keeps Sentry out of our own trace context (OTel in instrumentation.ts, trace
- * id from middleware): no tracer provider, no outbound trace headers, and
- * outgoing-request breadcrumbs keep scheme and host only; console ones dropped.
+ * Sentry stays out of our trace context (OTel and middleware own it), and
+ * breadcrumbs keep scheme and host only.
  */
 export function hostOnlyBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   // Console output is free text: remote events carry only scrubbed fields.

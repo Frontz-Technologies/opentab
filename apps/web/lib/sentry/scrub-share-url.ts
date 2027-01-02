@@ -15,9 +15,8 @@ interface ScrubbableEvent {
 }
 
 /**
- * Scrubs share tokens from the request URL, transaction name and breadcrumbs in
- * place. Share requests also drop body (password), cookies and headers: Sentry
- * attaches them to errors raised during the request.
+ * Share tokens never reach Sentry, which attaches request body, cookies and
+ * headers to errors.
  */
 export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
   const request = event.request;

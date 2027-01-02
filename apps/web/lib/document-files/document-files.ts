@@ -115,9 +115,8 @@ async function waitsInInbox(
 }
 
 /**
- * The `file` row of a receipt whose expense does not exist yet, with every
- * refusal given before a byte moves. A file of another expense is refused with
- * the id of that expense.
+ * Every refusal is given before a byte moves. A file of another expense is
+ * refused with that expense's id.
  */
 export async function claimReceipt(
   db: Db,
@@ -146,10 +145,8 @@ export async function claimReceipt(
 }
 
 /**
- * Puts a stored file on an expense, under the expense's lock: the type was read
- * at the upload, and one receipt stays one record. Every refusal is given
- * before the first write; a file another expense holds, or one without bytes,
- * throws the error of the books.
+ * Under the expense's lock, so one receipt stays one record. Every refusal
+ * comes before the first write.
  */
 export async function attachReceiptFile(
   db: Db,

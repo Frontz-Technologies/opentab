@@ -55,9 +55,8 @@ async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
 }
 
 /**
- * One deadline covers waiting for Redis, Queue start-up and the command;
- * failures become QueueUnavailableError. fn calls live() before each command so
- * nothing runs after the deadline.
+ * One deadline covers Redis, start-up and the command. `fn` calls live() before
+ * each command so nothing runs after it.
  */
 async function withProducer<T>(
   fn: (client: IORedis, live: () => void) => Promise<T>,
@@ -265,9 +264,8 @@ export function enqueueIntegrationSync(
 }
 
 /**
- * Drops a second add while a read is waiting or running, and accepts it again
- * once it ends, so a file that waited for AI is read later. Failed reads retry 3
- * times, a minute apart.
+ * A second add is dropped only while one waits or runs, so a file that waited
+ * for AI is read later.
  */
 export function enqueueSourceRead(
   orgId: string,
@@ -283,11 +281,7 @@ export function enqueueSourceRead(
   );
 }
 
-/**
- * Drops a second poll while one is waiting or running; accepts the next add
- * once it ends. One try only: the next tick is the retry, so a refused login is
- * not hammered.
- */
+/** No retry: the next tick is the retry, so a refused login is not hammered. */
 export function enqueueMailboxPoll(
   orgId: string,
   accountId: string,

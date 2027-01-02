@@ -22,9 +22,8 @@ export type ClaimedOutboxRow = {
 };
 
 /**
- * Runs as the system role, across organisations: each function returns routing
- * keys or runs one maintenance statement. No tenant row leaves this module;
- * ESLint limits who may import it.
+ * Runs across organisations: routing keys or one maintenance statement only. No
+ * tenant row leaves this module; ESLint limits importers.
  */
 export const system = {
   /**

@@ -40,10 +40,8 @@ function isPdfAnchor(url: URL, type: string): boolean {
 }
 
 /**
- * Reads only the first 512 KiB; no page build, no script. A password field
- * means a login page. A candidate is a same-origin https anchor ending `.pdf`
- * or typed `application/pdf`; with several, the one whose address holds the
- * MARK or document number wins, else the page is ambiguous.
+ * A password field means login. Only same-origin https PDF anchors count; of
+ * several, the one naming the MARK or number, else none.
  */
 export function findPdfLink(
   html: Buffer,

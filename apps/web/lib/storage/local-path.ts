@@ -1,9 +1,8 @@
 import { join, resolve, sep } from "path";
 
 /**
- * Resolves a storage key to an absolute path under the local uploads directory.
- * Throws when the key points outside it. Every local read, write, move and
- * delete goes through this.
+ * Every local read, write, move and delete goes through this; a key outside the
+ * uploads directory throws.
  */
 export function resolveLocalPath(key: string): string {
   if (typeof key !== "string" || key.includes("\0")) {

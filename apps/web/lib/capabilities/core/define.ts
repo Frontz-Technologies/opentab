@@ -31,9 +31,8 @@ type CapabilityShape = {
   title: string;
   description: string;
   /**
-   * What an MCP client is told where it differs from chat: it has no system
-   * prompt, so the description says what to do. `output` lists only what the
-   * handler returns on that channel.
+   * MCP has no system prompt, so the description says what to do. `output`
+   * lists only what that channel returns.
    */
   mcp?: { description?: string; output?: z.ZodType };
   /** R0 read; R1 internal reversible write; R2 asks always; R3 web only. */
@@ -44,9 +43,8 @@ type CapabilityShape = {
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
   /**
-   * For a read whose handler calls an outside service: no tenant transaction,
-   * and `ctx.db` and the shared db throw. Short database work goes through
-   * `ctx.inOrg(db => ...)`.
+   * For a read that calls an outside service: no transaction may be held, so
+   * `ctx.db` throws. Use `ctx.inOrg` for short DB work.
    */
   db?: "none";
   /**
@@ -66,9 +64,8 @@ export type CapabilityDef<
   input: I;
   output: O;
   /**
-   * An outside lookup (DNS, network) before any transaction opens. It must
-   * change nothing outside: a dry run calls it too. Not for `db: "none"`, which
-   * has no transaction already.
+   * A network lookup before any transaction. It must change nothing outside: a
+   * dry run calls it too.
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
@@ -79,9 +76,8 @@ export type CapabilityDef<
   /** The inbox item behind the call, from the input: a refusal row names it too. */
   cause?: (input: z.output<I>) => string;
   /**
-   * What a user sees of the record, without ids or times, before the write and
-   * after it (with `output`): the user approves the difference. Lock the row it
-   * reads; a name starting with `_` is never shown.
+   * What the user approves: before and after, no ids or times. Lock the row
+   * read; names starting `_` are never shown.
    */
   facts?: (
     ctx: HandlerContext,

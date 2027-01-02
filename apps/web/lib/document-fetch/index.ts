@@ -1,10 +1,6 @@
 /**
- * Document-fetch module — downloads the PDF behind a provider link on a
- * myDATA document. The link was written by another company, so it is hostile
- * input: it goes only through the guarded client (`@/lib/net-safety`), with
- * no credential, and only real PDF bytes are kept.
- *
- * Nothing here issues, numbers, emails or submits an invoice.
+ * Fetches the PDF behind a provider's link. The link is hostile input: guarded
+ * client, no credential, real PDF bytes only. Never issues or submits.
  *
  * @example
  *   import { fetchPdf } from "@/lib/document-fetch";

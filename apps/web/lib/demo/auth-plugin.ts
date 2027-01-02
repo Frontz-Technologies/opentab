@@ -6,11 +6,7 @@ import {
 } from "better-auth/api";
 import { isDemoRefusedAuthPath } from "@/lib/permissions";
 
-/**
- * Closes the auth endpoints of `DEMO_LIMITS.authPaths.refused` to the demo
- * account's session. Only those paths read the session, so no other request
- * pays for it.
- */
+/** Only the refused paths read the session, so no other request pays for it. */
 export function demoLimitsPlugin(): BetterAuthPlugin {
   return {
     id: "demo-limits",

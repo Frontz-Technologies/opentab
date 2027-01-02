@@ -3,9 +3,8 @@ import type { propose } from "@/lib/capabilities";
 import { checkAmounts, lineSchema } from "@/lib/entities";
 
 /**
- * The lines a draft tool takes from the model. The same strict reader as the
- * forms: an empty or wrong quantity, price or rate is refused, never filled in.
- * The tool numbers the lines itself.
+ * The forms' strict reader: a wrong quantity, price or rate is refused, never
+ * filled in.
  */
 /** The card of a bill lists 50 lines; one more would be booked unseen. */
 export const draftExpenseLines = z

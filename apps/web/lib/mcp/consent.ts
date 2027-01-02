@@ -83,9 +83,8 @@ function isRegisteredRedirect(
 }
 
 /**
- * Consent page view. The client name is attacker-controlled: sanitize it and
- * always show it beside the host. Reject unregistered redirect_uri and any
- * scope beyond mcp:read, mcp:write and offline_access.
+ * The client name is attacker-controlled: sanitize it and show the host beside
+ * it. Reject unknown redirect URIs and scopes.
  */
 export function describeConsent(
   params: ConsentParams,

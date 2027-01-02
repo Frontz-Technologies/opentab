@@ -98,10 +98,8 @@ async function giveBack(orgId: string, docId: string): Promise<void> {
 }
 
 /**
- * Fetches the PDF behind one linked myDATA document and records the state. Only
- * one run claims a document at a time; others get "not_claimed". A file already
- * on the expense or invoice wins: state becomes `skipped`. Never submits or
- * issues anything.
+ * One run claims a document; others get "not_claimed". A file already attached
+ * wins (`skipped`). Never submits or issues anything.
  */
 export async function fetchDocumentPdf(
   orgId: string,
@@ -135,9 +133,8 @@ export async function fetchDocumentPdf(
   try {
     return await processClaimed(orgId, docId, claimed, attach, fetchImpl);
   } catch (err) {
-    // Storage or database errors count as transient so the five-try cap ends
-    // them.
-    // A demo organisation with no room left is refused at once, not retried.
+    // Storage or database errors are transient so the five-try cap ends them. A
+    // full demo organisation is refused at once.
     const decision: PdfDecision =
       err instanceof StorageLimitError
         ? { state: "failed", reason: "storage_limit" }

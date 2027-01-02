@@ -68,9 +68,8 @@ export type InOrgOptions = {
 };
 
 /**
- * The settings row-level security reads end with the transaction
- * (`set_config(..., true)`), so a pooled connection never carries them to the
- * next request. Never wrap a network call.
+ * Row-level security settings are transaction-local, so a pooled connection
+ * never carries them over. Never wrap a network call.
  */
 export function inOrg<T>(
   identity: TenantIdentity,
@@ -81,9 +80,8 @@ export function inOrg<T>(
 }
 
 /**
- * Sets only the user, for lookups before the organisation is known: row-level
- * security then shows their own memberships and organisations, and no other
- * organisation row.
+ * For lookups before the org is known: RLS then shows only the user's own
+ * memberships and organisations.
  */
 export function inUser<T>(
   userId: string,

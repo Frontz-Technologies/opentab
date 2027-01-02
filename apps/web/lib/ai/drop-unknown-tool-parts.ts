@@ -7,9 +7,8 @@ function toolNameOf(part: UIMessage["parts"][number]): string | null {
 }
 
 /**
- * A saved thread can hold tool parts for tools this turn does not offer (the
- * user's role changed); sending them makes the provider reject the result.
- * Returns a copy; text is kept.
+ * A saved thread can hold tool parts this turn does not offer (role changed),
+ * and the provider would reject them.
  */
 export function dropUnknownToolParts(
   messages: UIMessage[],

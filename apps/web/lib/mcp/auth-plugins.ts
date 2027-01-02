@@ -31,11 +31,8 @@ const REFRESH_TOKEN_SECONDS = 14 * 24 * 60 * 60;
 const CODE_SECONDS = 300;
 
 /**
- * Tokens are JWTs with the MCP resource as audience, ten minutes; the route
- * re-checks consent and membership on every call. jwt `/token` is off so a
- * session cannot become an MCP token; refresh tokens rotate, no reuse; metadata
- * fetch pins the address, no redirects. checkAccess is the real gate: a sign-in
- * resuming a stored request skips the role hook.
+ * `/token` is off so a session cannot become an MCP token. checkAccess is the
+ * real gate: a resumed sign-in skips the role hook.
  */
 export function buildMcpAuthOptions(
   config: McpConfig,

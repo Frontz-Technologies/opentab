@@ -13,9 +13,8 @@ function isS3Enabled(): boolean {
 }
 
 /**
- * Opens a stored object for reading without buffering it. A missing object
- * rejects with an error that `isMissingFileError` recognises. `toBrowser`: the
- * stream is the body of a response, so a paused reader must not cut it.
+ * `toBrowser`: the stream is a response body, so a paused reader must not cut
+ * it. A missing object satisfies `isMissingFileError`.
  */
 export async function getFileStream(
   key: string,

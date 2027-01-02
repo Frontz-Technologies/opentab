@@ -78,10 +78,8 @@ let shared: IORedis | null = null;
 let outageLogged = false;
 
 /**
- * The one fail-fast connection of this process, shared by the job producer and
- * the rate limits. Commands sent while Redis is down are rejected, never
- * queued, so nothing runs twice. Default retry reconnects forever, so later
- * calls recover on their own.
+ * Commands sent while Redis is down are rejected, never queued, so nothing runs
+ * twice. It reconnects for ever, so later calls recover.
  */
 export function getFailFastRedis(): IORedis {
   if (shared) return shared;
@@ -108,9 +106,8 @@ export function getFailFastRedis(): IORedis {
 }
 
 /**
- * Resolves when the client is ready; never rejects, the caller sets the
- * deadline. One shared promise so callers that give up do not pile up
- * listeners.
+ * Never rejects: the caller sets the deadline. One shared promise, so callers
+ * who give up do not pile up listeners.
  */
 export function waitForReady(client: IORedis): Promise<void> {
   if (client.status === "ready") return Promise.resolve();
@@ -139,11 +136,8 @@ function waitForFirstConnect(redis: IORedis): Promise<void> {
 }
 
 /**
- * Bounded readiness check for callers that refuse instead of wait. While Redis
- * is still making its first connection (down at boot), each caller waits up to
- * the bounded wait for it, all sharing one wait. A client that was ready once
- * and lost the connection is refused at once, so an outage does not slow
- * requests. Rejects when not ready.
+ * Waits, bounded, only for the first connection. A lost one is refused at once,
+ * so an outage does not slow requests.
  */
 export async function whenReady(redis: IORedis): Promise<void> {
   const state = stateOf(redis);

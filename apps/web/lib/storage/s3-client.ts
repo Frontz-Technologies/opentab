@@ -1,9 +1,8 @@
 import { S3Client } from "@aws-sdk/client-s3";
 
 /**
- * Without limits a hung store is waited for for ever. `requestTimeout` runs
- * until the answer's headers, so it holds a whole upload: it is a ceiling for a
- * slow line. `socketTimeout` is the longest pause with no byte either way.
+ * Without limits a hung store waits for ever. `requestTimeout` covers a whole
+ * upload, `socketTimeout` the longest pause.
  */
 export const S3_LIMITS = {
   connectionTimeout: 5_000,
