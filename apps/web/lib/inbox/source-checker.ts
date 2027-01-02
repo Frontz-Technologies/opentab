@@ -1,6 +1,6 @@
 import type { Document, InboxItem } from "@opentab/db/schema";
 import { billSourceChange, type SourceChange } from "./bill-source";
-import { sameMoney } from "./draft-expense";
+import { isAheadOf } from "./card-figures";
 import type { AfterLink } from "./missing-vat";
 import type { ExceptionRow } from "./types";
 
@@ -20,11 +20,8 @@ export function sourceChecker(
     const bill = row.documentId ? billById.get(row.documentId) : undefined;
     if (!bill) return null;
     // A read that could not be stored: its card is ahead of the record.
-    const card = row.flagDetail as Record<string, string> | null;
-    if (
-      card?.reason === "source_differs" &&
-      !sameMoney(card.documentAmount ?? null, doc.amount)
-    ) {
+    const card = row.flagDetail as { reason?: string } | null;
+    if (card?.reason === "source_differs" && isAheadOf(card, doc, bill)) {
       return null;
     }
     let fill = null;
