@@ -922,18 +922,49 @@ describe("a corrected read of a booked record", () => {
   it("raises a card for a correction it cannot store, with no values button", async () => {
     await read(record());
     const allow = await refuseAmount();
-    await read(record(doubled));
-    await allow();
+    m.received.mockResolvedValueOnce(page([record(doubled)]));
+    expect((await sync()).status).toBe("partial");
     expect(await row()).toMatchObject({ amount: "124.00" });
     expect(await cards()).toMatchObject([
       { kind: "amount_mismatch", detailJson: { documentAmount: "248.00" } },
     ]);
-    const [view] = await describeExceptions(
+    const buttons = await cardButtons();
+    expect(buttons).toContain("keep_mine");
+    expect(buttons).not.toContain("use_source");
+
+    // An answered card is not raised again by the next try.
+    await db()
+      .update(documentFlags)
+      .set({ status: "dismissed" })
+      .where(eq(documentFlags.orgId, orgId));
+    await read(record(doubled));
+    expect(await cards()).toMatchObject([{ status: "dismissed" }]);
+    await allow();
+  });
+
+  const cardButtons = async () => {
+    const views = await describeExceptions(
       orgId,
       await listExceptions(orgId),
       fillMissingVat,
     );
-    expect(view!.buttons).not.toContain("use_source");
+    return views.find((v) => v.flagKind === "amount_mismatch")!.buttons;
+  };
+
+  it("offers no values button while only the day is not stored", async () => {
+    await read(record());
+    await db().execute(
+      sql.raw(`create or replace function refuse_day() returns trigger
+        language plpgsql as $$ begin raise 'refused'; end $$`),
+    );
+    await db().execute(
+      sql.raw(`create trigger refuse_day before update on inbox_item
+        for each row when (new.issue_date is distinct from old.issue_date)
+        execute function refuse_day()`),
+    );
+    await read(record({ date: "2026-03-11" }));
+    await db().execute(sql`drop trigger refuse_day on inbox_item`);
+    expect(await cardButtons()).not.toContain("use_source");
   });
 
   it("asks nothing about the number of our own sale, and no card is left", async () => {
@@ -1050,7 +1081,7 @@ describe("a sale cancelled and issued again under the same number", () => {
         dead(),
       ),
     ).rejects.toThrow();
-    await sale(again());
+    await dispatchInvoice(sales(), again());
     await sync();
     await live();
   });
@@ -1102,6 +1133,19 @@ describe("a cancellation next to a write that fails", () => {
     await sync();
     await allow();
     expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("closes the amount card of the sale it voids", async () => {
+    await sold();
+    m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
+    await sync();
+    expect(await cards()).toMatchObject([{ status: "open" }]);
+    m.transmitted.mockResolvedValueOnce(page([dead(doubled)]));
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", status: "resolved" },
+    ]);
   });
 
   it("voids on the next run what a crash after the booking left live", async () => {
