@@ -31,7 +31,8 @@ export const proposals = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     channel: text("channel").notNull(),
     actorKind: text("actor_kind").notNull(),
-    // Null for MCP and agent rows without a chat thread. A threaded row goes with it; the rest purge after 30 days.
+    // Null for MCP and agent rows without a chat thread. A row with a thread goes with it;
+    // the daily purge deletes the rest 30 days after the decision or expiry.
     threadId: uuid("thread_id"),
     mcpClientId: text("mcp_client_id"),
     capability: text("capability").notNull(),

@@ -206,7 +206,7 @@ const updateShape = z.strictObject({
     .optional(),
 });
 
-/** Create: a sale needs its contact, a purchase a contact or name; quote and credit note need date and reason. */
+/** Create: a sale needs its contact, a purchase that or a name, a quote its validity date, a credit note its reason. */
 export function createDocumentSchema(kind: Kind) {
   const needs: Record<string, z.ZodType> = {};
   if (kind === "quote") needs.validUntil = date;

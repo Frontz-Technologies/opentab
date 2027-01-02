@@ -1,7 +1,7 @@
 import { scrubSharePath } from "../share-paths";
 import { RECEIPT_FILE_EXTENSIONS } from "../receipt-limits";
 
-/** Nothing leaves with tokens, full URLs, emails, IBANs, digit runs or file names. First line, cut to `max`. */
+/** No token, full URL, email, IBAN, digit run or file name leaves the process. First line only, cut to `max`. */
 
 // Accepted receipt types, plus other file kinds that show up in messages.
 const EXT = [

@@ -198,7 +198,7 @@ async function existsAnswer(
   return answer;
 }
 
-/** Cell checks of a group, in order: blank required cells, header agreement, quantities, due before issue. */
+/** Cell checks of a group, in order: required cells, equal headers, positive quantities, due date not before issue. */
 function checkCells(group: SaleGroup): void {
   const blank = blankCell(group);
   if (blank !== null)

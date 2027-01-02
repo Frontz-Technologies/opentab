@@ -1,5 +1,5 @@
-// Worst offenders of the report-only checks as markdown, for pr-check: `eslint -c eslint.quality.config.mjs .
-// -f json | node scripts/quality-summary.mjs eslint`, or `node scripts/quality-summary.mjs jscpd`.
+// Worst offenders of the report-only checks, as markdown for pr-check. Run: node scripts/quality-summary.mjs jscpd, or
+// eslint -c eslint.quality.config.mjs . -f json | node scripts/quality-summary.mjs eslint
 import { readFileSync } from "node:fs";
 
 const TOP_N = 20;

@@ -333,7 +333,7 @@ export async function dispatchInvoice(
     return dispatchKnown(ctx, invoice, known, policy, intake.manualOnly, sent);
   }
 
-  // Our own document, already void: the end of the run settles its attempt and links this row; no card.
+  // Our own document, already void: the end of the run settles its attempt and links this row; no reconcile, no card.
   const ownVoid = sent.kind === "cancelled" && sent.voided;
   const ignoreReason = ownVoid
     ? IGNORE_REASON.CANCELLED_IN_SOURCE

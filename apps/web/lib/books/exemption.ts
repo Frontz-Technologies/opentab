@@ -51,7 +51,7 @@ export function assertExemptionCodes(content: ContentInput): void {
   assertCodes(numbered(content));
 }
 
-/** A draft may wait for a line's reason; an issued sale or sent quote names it (BR-E/O/AE/IC/G-10). */
+/** A draft may wait for a line's reason; a sale OpenTab issues or a quote it sends names it (BR-E/O/AE/IC/G-10). */
 export function assertExemptionReasons(content: ContentInput): void {
   assertReasons(numbered(content));
 }

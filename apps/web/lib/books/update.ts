@@ -32,7 +32,8 @@ import type { Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
 import { numberColumns } from "./document-number";
 
-/** Editable header columns. Sales are edited as drafts only (client snapshot frozen); purchases edit the number. */
+// Sale kinds are edited as drafts only, so the client snapshot is frozen once issued.
+// Of the numbers, only a purchase document's (the supplier's) can be edited.
 const HEADER_FIELDS = [
   "contactId",
   "counterpartyName",
@@ -77,7 +78,7 @@ export async function updateDocumentWith(
     rateBase?: string;
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
-    /** A credit note's links, all of them: sent with new lines or a currency they are checked together. */
+    /** All links of a credit note; with new lines or a currency, those are checked against these links, not the old. */
     credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
     /** Another module's rule on the document before and after the write, under lock; a throw rolls back. */
     check?: (before: Document, after: Document) => Promise<void>;
@@ -217,7 +218,7 @@ async function assertCurrencyFree(
   }
 }
 
-/** A credit note and invoice share a client: a still linked note cannot move (new links checked as stored). */
+/** A credit note and its invoice share a client: its contact stays while linked (new links are checked as stored). */
 async function assertClientKept(
   db: Db,
   doc: Document,
