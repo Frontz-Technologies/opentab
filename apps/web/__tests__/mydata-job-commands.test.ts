@@ -371,6 +371,10 @@ describe("book_source_record on our own sent copy", () => {
       externalId: "400000000000039",
     });
     const doc = await own({ kind: "credit_note" });
+    await db()
+      .update(documents)
+      .set({ contactId: parent.contactId })
+      .where(eq(documents.id, doc.id));
     await attempt(doc.id, { status: STATUS.CONFIRMED });
     const inboxItemId = await storedInboxItem(
       { type: "5.1", correlated: ["400000000000039"] },
