@@ -11,7 +11,7 @@ import { createOrg } from "./seed-business";
 const ANALYZE = sql`VACUUM ANALYZE document, document_line, document_line_tax, document_link`;
 
 /** The bound and the hand-calculated figures of the seed, once per starting point. */
-async function withinBound(db: TestDatabase, orgId: string) {
+async function expectWithinBound(db: TestDatabase, orgId: string) {
   const { timings, results } = await asApp(db, orgId, (tx) =>
     timeReaders(orgId, tx),
   );
@@ -48,7 +48,7 @@ describe("readers on a fresh import without table statistics", () => {
   afterAll(async () => teardown());
 
   it("answers within the bound and gives the hand-calculated figures", async () => {
-    await withinBound(db, mine);
+    await expectWithinBound(db, mine);
   }, 300_000);
 
   it("the other organisation reads nothing of it", async () => {
@@ -73,7 +73,7 @@ describe("readers with statistics taken while the tables were empty", () => {
   afterAll(async () => teardown());
 
   it("answers within the bound and gives the hand-calculated figures", async () => {
-    await withinBound(db, mine);
+    await expectWithinBound(db, mine);
   }, 300_000);
 });
 
@@ -103,6 +103,6 @@ describe("readers with statistics taken while another organisation held three ro
   afterAll(async () => teardown());
 
   it("answers within the bound and gives the hand-calculated figures", async () => {
-    await withinBound(db, mine);
+    await expectWithinBound(db, mine);
   }, 300_000);
 });

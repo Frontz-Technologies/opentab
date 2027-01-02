@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["packages/eslint.*.mjs"],
   "globalPassThroughEnv": [
     "DATABASE_URL",
     "SYSTEM_DATABASE_URL",

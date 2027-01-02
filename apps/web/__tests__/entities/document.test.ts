@@ -39,12 +39,8 @@ function expectRefused(schema: Parser, c: Case) {
   expect(result.success).toBe(false);
   const issues = result.error?.issues ?? [];
   expect(issues.length).toBeGreaterThan(0);
-  expect(issues.map((i) => i.message)).toEqual(
-    expect.arrayContaining(c.message ? [c.message] : []),
-  );
-  expect(issues.map((i) => i.path.join("."))).toEqual(
-    expect.arrayContaining(c.path ? [c.path] : []),
-  );
+  if (c.message) expect(issues.map((i) => i.message)).toContain(c.message);
+  if (c.path) expect(issues.map((i) => i.path.join("."))).toContain(c.path);
 }
 
 const expectAccepted = (schema: Parser, input: unknown) =>

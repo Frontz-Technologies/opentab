@@ -715,7 +715,7 @@ const renameClient = (name: string) =>
 const snapshot = (kind: string, id: string) => ok(`get_${kind}`, { id });
 
 /** Approved, changed in between, run: `conflict`, and nothing written by the run. */
-async function lostRun(
+async function expectLostRun(
   name: string,
   input: object,
   change: () => Promise<unknown>,
@@ -735,7 +735,7 @@ describe("an approval covers everything the person relied on", () => {
   afterEach(() => renameClient("Client A"));
   it("issue_proforma: 124.00 became 12,400.00 in between", async () => {
     const id = await docIn("proforma", "draft");
-    await lostRun(
+    await expectLostRun(
       "issue_proforma",
       { id },
       () => ok("update_proforma", { id, lines: worth("10000") }),
@@ -753,7 +753,7 @@ describe("an approval covers everything the person relied on", () => {
     const lines = [
       { name: "Credit", quantity: "1", unitPrice: "9000", taxes: [] },
     ];
-    await lostRun(
+    await expectLostRun(
       "issue_credit_note",
       { id: made.id },
       () => ok("update_credit_note", { id: made.id, lines }),
@@ -763,7 +763,7 @@ describe("an approval covers everything the person relied on", () => {
   });
   it("issue_invoice: only the terms changed in between", async () => {
     const id = await docIn("invoice", "draft");
-    await lostRun(
+    await expectLostRun(
       "issue_invoice",
       { id },
       () => ok("update_invoice", { id, terms: "Net 60" }),
@@ -774,7 +774,7 @@ describe("an approval covers everything the person relied on", () => {
   it("send_invoice and delete_invoice: the total changed in between", async () => {
     for (const name of ["send_invoice", "delete_invoice"]) {
       const id = await docIn("invoice", "draft");
-      await lostRun(
+      await expectLostRun(
         name,
         { id },
         () => ok("update_invoice", { id, lines: worth("10000") }),
@@ -785,7 +785,7 @@ describe("an approval covers everything the person relied on", () => {
   });
   it("void_invoice and restore_invoice: the client was renamed in between", async () => {
     const issued = await docIn("invoice", "issued");
-    await lostRun(
+    await expectLostRun(
       "void_invoice",
       { id: issued },
       () => renameClient("Client B"),
@@ -794,7 +794,7 @@ describe("an approval covers everything the person relied on", () => {
     );
     await renameClient("Client A");
     const gone = await docIn("invoice", "deleted");
-    await lostRun(
+    await expectLostRun(
       "restore_invoice",
       { id: gone },
       () => renameClient("Client B"),
@@ -805,7 +805,7 @@ describe("an approval covers everything the person relied on", () => {
   it("record_payment_bill: the supplier and its number changed in between", async () => {
     const id = await docIn("bill", "booked");
     const input = { id, paidOn: "2026-03-20", amount: "10.00" };
-    await lostRun(
+    await expectLostRun(
       "record_payment_bill",
       input,
       () =>
@@ -822,7 +822,7 @@ describe("an approval covers everything the person relied on", () => {
     const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
     const paymentId = (await ok("get_bill", { id: b.id })).payments[0]
       .paymentId;
-    await lostRun(
+    await expectLostRun(
       "void_payment",
       { id: paymentId },
       () => ok("update_bill", { id: b.id, number: "SUP-98" }),
@@ -832,7 +832,7 @@ describe("an approval covers everything the person relied on", () => {
   });
   it("record_payment_bill and void_payment: only the terms of the bill changed in between", async () => {
     const id = await docIn("bill", "booked");
-    await lostRun(
+    await expectLostRun(
       "record_payment_bill",
       { id, paidOn: "2026-03-20", amount: "10.00" },
       () => ok("update_bill", { id, terms: "Net 60" }),
@@ -842,7 +842,7 @@ describe("an approval covers everything the person relied on", () => {
     const paid = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
     const paymentId = (await ok("get_bill", { id: paid.id })).payments[0]
       .paymentId;
-    await lostRun(
+    await expectLostRun(
       "void_payment",
       { id: paymentId },
       () => ok("update_bill", { id: paid.id, terms: "Net 60" }),
@@ -1293,7 +1293,7 @@ describe("send destination, tax authority notices, hidden-only changes", () => {
   });
   it("the destination changed between approval and run: conflict, nothing queued", async () => {
     const id = await docIn("invoice", "issued");
-    await lostRun(
+    await expectLostRun(
       "send_invoice",
       { id },
       () => setCountry("CH"),

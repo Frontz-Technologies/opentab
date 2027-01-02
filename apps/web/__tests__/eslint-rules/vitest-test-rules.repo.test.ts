@@ -93,6 +93,20 @@ const cases: {
     ),
   },
   {
+    // Reported even beside a certain assertion: nothing says the call fails.
+    rule: "opentab-tests/no-skippable-expect",
+    bad: inTest(
+      "await f().catch((e) => expect(e).toBe(1));\nexpect(await f()).toBe(1);",
+    ),
+    good: inTest("const e = await f().catch((x) => x);\nexpect(e).toBe(1);"),
+  },
+  {
+    // A helper with a certain assertion may check an optional one too.
+    rule: "opentab-tests/no-skippable-expect",
+    bad: `${inTest("await expectOne(await f());")}function expectOne(n: number) { if (n > 0) expect(n).toBe(1); }`,
+    good: `${inTest("await expectOne(await f());")}function expectOne(n: number, m?: number) { expect(n).toBe(1); if (m) expect(m).toBe(n); }`,
+  },
+  {
     rule: "vitest/no-focused-tests",
     bad: `import { it, expect } from "vitest";\nit.only("x", () => {\n  expect(1).toBe(1);\n});\n`,
     good: `import { it, expect } from "vitest";\nit("x", () => {\n  expect(1).toBe(1);\n});\n`,

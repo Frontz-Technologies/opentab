@@ -158,12 +158,12 @@ async function invoice(issued = false) {
   })) as { ok: boolean; data: { id: string } };
   expect(made.ok).toBe(true);
   const id = made.data.id;
-  if (issued) await expectIssued(id);
+  if (issued) {
+    expect(await issueSale({ id, version: (await read(id)).version })).toEqual({
+      ok: true,
+    });
+  }
   return id;
-}
-async function expectIssued(id: string) {
-  const version = (await read(id)).version;
-  expect(await issueSale({ id, version })).toEqual({ ok: true });
 }
 const pay = (id: string, amount: string, attemptKey: string) =>
   recordSalePayment({ id, amount, attemptKey, paidOn: "2026-03-11" });

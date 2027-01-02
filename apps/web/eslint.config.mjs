@@ -291,11 +291,7 @@ const eslintConfig = [
   // See docs/CONVENTIONS.md "Comment hygiene".
   commentConfig,
   // A test that can never fail or checks nothing. Rules: packages/eslint.vitest.mjs.
-  vitestTestConfig(
-    vitest,
-    ["__tests__/**/*.{ts,tsx}"],
-    ["staysWithTheLink", "moved", "lostRun", "unpaidWithCard", "withinBound"],
-  ),
+  vitestTestConfig(vitest, ["__tests__/**/*.{ts,tsx}"]),
   // "use server" files export async functions only. See the
   // adding-feature-page skill.
   {

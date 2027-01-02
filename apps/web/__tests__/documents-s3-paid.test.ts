@@ -651,7 +651,7 @@ describe("a later copy that speaks against the proof", () => {
     (await listExceptions(orgId)).filter(
       (r) => r.flagKind === "like_cancelled",
     );
-  const unpaidWithCard = async () => {
+  const expectUnpaidWithCard = async () => {
     const [again] = await open();
     expect(again).toMatchObject({ payableTotal: "124.00", paidTotal: "0.00" });
     expect(await live()).toEqual([]);
@@ -667,7 +667,7 @@ describe("a later copy that speaks against the proof", () => {
       await sync(bought(1, card));
       await voided();
       await mail({ documentNumber: mailNumber });
-      await unpaidWithCard();
+      await expectUnpaidWithCard();
     },
   );
 
@@ -675,7 +675,7 @@ describe("a later copy that speaks against the proof", () => {
     await mail();
     await voided();
     await sync(bought(1, card));
-    await unpaidWithCard();
+    await expectUnpaidWithCard();
   });
 
   it.each([
