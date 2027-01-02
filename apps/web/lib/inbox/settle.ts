@@ -15,8 +15,6 @@ import { inOrg } from "@/lib/tenancy";
 import { orgCurrencyOf } from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
-import { cancelRow } from "./cancel-source";
-import { cancelMarkOf } from "./stored-payload";
 import type { IngestOptions } from "./ingest";
 import { settlesAgain, type RefreshRecord } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
@@ -213,11 +211,6 @@ export async function settleInTurn(
   // A row left as it is keeps its card.
   if (outcome.kind !== "unmatched" && outcome.kind !== "flagged") {
     await db.delete(documentFlags).where(cancelCard(orgId, id));
-  }
-  // The booking of a cancelled record and its cancellation are one write.
-  if ("inboxItemId" in outcome && cancelMarkOf(row.rawPayloadJson)) {
-    const documentId = documentOf(outcome);
-    if (documentId) await cancelRow(db, orgId, id, documentId);
   }
   return outcome;
 }
