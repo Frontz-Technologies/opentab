@@ -294,6 +294,20 @@ async function keepWaiting(
   return true;
 }
 
+/** A void sale has no amount left to ask about. */
+const closeAmountCards = (db: Db, orgId: string, documentId: string) =>
+  db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.documentId, documentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+
 /** The cancelled record leaves the document to the live one. */
 const letGo = (db: Db, orgId: string, inboxItemId: string) =>
   db
@@ -423,6 +437,7 @@ export async function cancelRow(
     await letGo(db, orgId, inboxItemId);
     return { kind: "answered" };
   }
+  if (outcome === "voided") await closeAmountCards(db, orgId, documentId);
   return outcome === "voided" ? { kind: "voided", documentId } : unchanged;
 }
 

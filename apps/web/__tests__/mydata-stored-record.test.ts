@@ -1081,7 +1081,7 @@ describe("a sale cancelled and issued again under the same number", () => {
         dead(),
       ),
     ).rejects.toThrow();
-    await sale(again());
+    await dispatchInvoice(sales(), again());
     await sync();
     await live();
   });
@@ -1133,6 +1133,19 @@ describe("a cancellation next to a write that fails", () => {
     await sync();
     await allow();
     expect(await bills()).toMatchObject([{ status: "void" }]);
+  });
+
+  it("closes the amount card of the sale it voids", async () => {
+    await sold();
+    m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
+    await sync();
+    expect(await cards()).toMatchObject([{ status: "open" }]);
+    m.transmitted.mockResolvedValueOnce(page([dead(doubled)]));
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "void" }]);
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", status: "resolved" },
+    ]);
   });
 
   it("voids on the next run what a crash after the booking left live", async () => {
