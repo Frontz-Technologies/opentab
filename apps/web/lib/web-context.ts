@@ -38,7 +38,6 @@ export async function contextForAgent(opts: {
 }
 
 /**
- * Entry for a server action: builds the web context and runs the capability.
  * Only a missing session throws (`Unauthorized`). A retry with the same
  * `idempotencyKey` gets the first answer and changes nothing.
  */

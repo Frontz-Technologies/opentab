@@ -15,9 +15,8 @@ export type NewCompany = {
 };
 
 /**
- * Makes a company and its owner's membership, both or neither, and returns the
- * company's id. The only insert in the app. The currency is the one the
- * person chose: the country never decides it.
+ * The only insert of a company in the app: company and owner membership, both
+ * or neither. The chosen currency counts, never the country's.
  */
 export async function createCompany({
   userId,

@@ -1,7 +1,6 @@
 /**
- * Session-free paths reachable via the accountant share link. Consumed by
- * middleware, so keep it free of Next and Node-only imports. Exact patterns,
- * not prefixes: a prefix would also open /share/package/<anything>.
+ * Used by middleware: no Next or Node imports. Exact patterns, as a prefix
+ * would also open /share/package/<anything>.
  */
 const TOKEN = "[A-Za-z0-9_-]{43}";
 const SHARE_PATH = new RegExp(

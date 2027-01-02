@@ -31,9 +31,8 @@ export interface SafeFetchOptions {
   /** Caller abort signal. Aborting rejects with the signal's own error. */
   signal?: AbortSignal;
   /**
-   * Self-hosted opt-in: allows http and private/loopback addresses; link-local
-   * and cloud metadata stay blocked. Set from deployment config, never user
-   * input.
+   * Allows http and private or loopback, never link-local or metadata. Set from
+   * deployment config, never user input.
    */
   allowPrivate?: boolean;
   /**
@@ -42,22 +41,20 @@ export interface SafeFetchOptions {
    */
   allowedPorts?: readonly number[];
   /**
-   * Allow http and private/loopback for exact host:port in
-   * OUTBOUND_ALLOWED_HOSTS; metadata and link-local stay blocked. Set from
-   * deployment config only, never user, mail or provider input. A redirect into
-   * a listed host needs the previous hop listed too.
+   * Http and private or loopback for exact OUTBOUND_ALLOWED_HOSTS entries only;
+   * never metadata or link-local. Set from deployment config only, never from
+   * user, mail or provider input. A redirect into a listed host needs the
+   * previous hop listed too.
    */
   allowListedHosts?: boolean;
   /**
-   * Extra gate for every URL: the first one and each redirect hop. A hop it
-   * refuses fails the call, so a redirect cannot leave the caller's own host
-   * list. Unset: no extra gate.
+   * Applies to every hop, so a redirect cannot leave the caller's own host
+   * list.
    */
   hostAllowed?: (url: URL) => boolean;
   /**
-   * Whose lookups these are (the organisation id): each key gets its own share
-   * of the parallel name lookups, on every hop. A host the operator chose passes
-   * `OPERATOR_LOOKUPS`.
+   * The organisation id, so one cannot use up the parallel lookups. A host the
+   * operator chose passes `OPERATOR_LOOKUPS`.
    */
   lookupKey: string;
 }
@@ -201,9 +198,8 @@ function requestOnce(
   });
 }
 
-// Connect failures only: no connection was made, so try the next address.
-// Timeouts after connecting and aborts are excluded; a silent address uses the
-// whole deadline, so no later address is tried.
+// No connection was made, so try the next address. A silent address uses the
+// whole deadline, so no later one is tried.
 const CONNECT_FAILURE_CODES = new Set([
   "ECONNREFUSED",
   "EHOSTUNREACH",
@@ -451,9 +447,8 @@ function clampRedirects(requested: number | undefined): number {
 }
 
 /**
- * HTTPS-only fetch for URLs from outside the app. Each hop is checked: https
- * scheme, no URL credentials, and public DNS answers only. The socket connects
- * to the validated address, so DNS cannot swap it later.
+ * Every hop: https, no URL credentials, public DNS answers only. Connects to
+ * the validated address, so DNS cannot swap it later.
  */
 export async function safeFetch(
   url: string,
@@ -495,9 +490,8 @@ export async function safeFetch(
 }
 
 /**
- * Like safeFetch, but returns an unread stream with no size or time cap, for
- * long responses such as model output. timeoutMs bounds only the wait for the
- * response head; after that, cancel with the caller's signal.
+ * No size or time cap on the body, for model output: `timeoutMs` bounds only
+ * the response head. Cancel with the signal.
  */
 export async function safeFetchStream(
   url: string,

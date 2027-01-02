@@ -1,8 +1,6 @@
 /**
- * One text cell of a CSV export. Spreadsheets run a cell that starts with
- * = + - @ tab or CR as a formula, so it gets an apostrophe in front. Fields
- * with , " CR or LF are quoted and internal " doubled. Not for amounts: a
- * negative number must stay a number.
+ * Spreadsheets run a cell starting with = + - @ tab or CR as a formula, so it
+ * gets an apostrophe. Not for amounts: a negative number must stay one.
  */
 export function csvCell(value: string): string {
   let v = value;
