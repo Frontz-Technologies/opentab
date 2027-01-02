@@ -133,18 +133,20 @@ async function claimsOf(db: Db, orgId: string) {
 /**
  * Confirms (or settles, or raises a card for) every own attempt that a stored
  * record answers, by the criteria of the per-record check. One failing pair
- * never stops the others; a repeat changes nothing.
+ * never stops the others; a repeat changes nothing. False at a busy turn.
  */
 export async function confirmSentAttempts(
   orgId: string,
   records: SourceRecords,
-): Promise<void> {
+): Promise<boolean> {
   for (const claim of await inOrg({ orgId }, (db) => claimsOf(db, orgId))) {
     try {
-      await records.confirmSent(claim.rowId, claim.doc.id);
+      const out = await records.confirmSent(claim.rowId, claim.doc.id);
+      if (out.kind === "busy") return false;
     } catch {
       // Codes only: never the record or the MARKs.
       log.warn("confirm sent copy failed", { documentId: claim.doc.id });
     }
   }
+  return true;
 }

@@ -2,13 +2,10 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
-  countryIntegrationSubmissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentFlags,
-  documents,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   inboxItems,
@@ -49,7 +46,7 @@ import {
 } from "./cancel-sale-document";
 import {
   answerSentCopy,
-  bookSent,
+  answerOnBooking,
   confirmAfter,
   findSentCopy,
   type SentCopy,
@@ -87,12 +84,16 @@ export const bookWith =
 /** What settles a stored myDATA row, read from its stored record. */
 function settleOptionsOfRow(row: InboxItem): IngestOptions {
   if (!row.rawPayloadJson) return {};
-  return settleOptionsFor(
-    payloadAsInvoice(row.rawPayloadJson),
-    row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED
-      ? "received"
-      : "transmitted",
-  );
+  const invoice = payloadAsInvoice(row.rawPayloadJson);
+  const received = row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED;
+  const { kind, orgId } = row;
+  return {
+    ...settleOptionsFor(invoice, received ? "received" : "transmitted"),
+    // Only a sale we transmitted can be a copy of our own document.
+    ...(!received && (kind === "invoice" || kind === "credit_note")
+      ? { answerSent: (db: Db) => answerOnBooking(db, orgId, invoice, kind) }
+      : {}),
+  };
 }
 
 /** The myDATA rows and how each is read. */
@@ -312,56 +313,6 @@ async function applyInScope(
   await flagCancelled(db, orgId, { inboxItemId });
 }
 
-/**
- * True when the MARK is a credit note OpenTab itself submitted; a MARK a
- * person stated is no proof.
- *
- * @public Exported for its test.
- */
-export async function isOwnCreditNote(
-  orgId: string,
-  mark: string,
-): Promise<boolean> {
-  const [row] = await inOrg({ orgId }, (db) =>
-    db
-      .select({ id: countryIntegrationSubmissions.id })
-      .from(countryIntegrationSubmissions)
-      .innerJoin(
-        documents,
-        and(
-          eq(documents.orgId, countryIntegrationSubmissions.orgId),
-          eq(documents.id, countryIntegrationSubmissions.documentId),
-        ),
-      )
-      .where(
-        and(
-          eq(countryIntegrationSubmissions.orgId, orgId),
-          eq(countryIntegrationSubmissions.externalId, mark),
-          ne(countryIntegrationSubmissions.status, STATUS.STATED),
-          eq(documents.kind, "credit_note"),
-        ),
-      )
-      .limit(1),
-  );
-  return !!row;
-}
-
-async function ignoreReasonFor(
-  ctx: RecordContext,
-  invoice: ParsedInvoice,
-  policy: PolicyResult,
-): Promise<string | null> {
-  if (policy.action === "ignore") return policy.reason ?? null;
-  if (
-    policy.action === "credit" &&
-    ctx.direction === "transmitted" &&
-    (await isOwnCreditNote(ctx.orgId, invoice.mark))
-  ) {
-    return IGNORE_REASON.ISSUED_HERE;
-  }
-  return null;
-}
-
 /** An outcome that names a source row (and maybe a target) to cancel. */
 export function hasCancellableTarget(
   outcome: IngestOutcome,
@@ -408,13 +359,13 @@ async function dispatchKnown(
     orgId,
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    bookSent(ctx.records, sent, bookWith(ctx.records)),
+    bookWith(ctx.records),
     options,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
   // Before the cancellation, whose card would not name our document.
-  await confirmAfter(ctx.records, sent, known.id);
+  await confirmAfter(ctx.records, sent, known.id, settled);
   if (!invoice.cancelledByMark) return;
   if (settled) {
     if (hasCancellableTarget(settled))
@@ -500,7 +451,9 @@ export async function dispatchInvoice(
   const ownVoid = sent.kind === "cancelled" && sent.voided;
   const ignoreReason = ownVoid
     ? IGNORE_REASON.CANCELLED_IN_SOURCE
-    : await ignoreReasonFor(ctx, invoice, policy);
+    : policy.action === "ignore"
+      ? (policy.reason ?? null)
+      : null;
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -508,9 +461,9 @@ export async function dispatchInvoice(
       ...(ignoreReason ? { ignoreReason } : {}),
       ...intake,
     },
-    bookSent(ctx.records, sent, bookWith(ctx.records)),
+    bookWith(ctx.records),
   );
-  await confirmAfter(ctx.records, sent, outcome.inboxItemId);
+  await confirmAfter(ctx.records, sent, outcome.inboxItemId, outcome);
   tally(
     counts,
     outcome,

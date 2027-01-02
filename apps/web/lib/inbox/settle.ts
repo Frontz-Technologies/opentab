@@ -14,11 +14,10 @@ import { inOrg } from "@/lib/tenancy";
 import { orgCurrencyOf } from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
-import { isCredit } from "./document-kind";
 import type { IngestOptions } from "./ingest";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
-import { findSubmittedInvoice } from "./match";
+import { findSubmittedSale } from "./match";
 import { reviewInScope, settlePurchaseIn } from "./settle-purchase";
 import { settleSaleIn } from "./settle-sale";
 import type { IngestOutcome } from "./types";
@@ -44,27 +43,28 @@ async function priceOf(orgId: string, row: InboxItem): Promise<Pricing | null> {
   return { ...known, rate };
 }
 
-/** Links a row to the invoice a submitted MARK names; null when there is none. */
+/** Links a row to the invoice or credit note a submitted MARK names; null when there is none. */
 async function linkSubmitted(
   db: Db,
   orgId: string,
   row: InboxItem,
 ): Promise<IngestOutcome | null> {
-  // The tax office returns an invoice OpenTab sent: link it, not a new document.
-  if (isCredit(row.kind)) return null;
-  const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
-  if (!invoiceId) return null;
+  // The tax office returns a document OpenTab sent: link it, not a new one.
+  if (row.kind === "supplier_credit") return null;
+  const kind = row.kind === "credit_note" ? "credit_note" : "invoice";
+  const id = await findSubmittedSale(db, orgId, row.externalRef, kind);
+  if (!id) return null;
   const linked = await db.transaction((tx) =>
     linkRowToSaleDocument(tx, orgId, {
-      kind: "invoice",
+      kind,
       rowId: row.id,
-      documentId: invoiceId,
+      documentId: id,
       method: INBOX_ITEM_LINK_METHOD.MARK,
     }),
   );
-  return linked === "linked"
-    ? { kind: "linked", inboxItemId: row.id, invoiceId }
-    : null;
+  if (linked !== "linked") return null;
+  const target = kind === "invoice" ? { invoiceId: id } : { creditNoteId: id };
+  return { kind: "linked", inboxItemId: row.id, ...target };
 }
 
 /** Null when nothing is decided and the row stays to be settled. */
@@ -79,11 +79,14 @@ async function decide(
   if (row.reviewReason !== null) {
     return reviewInScope(db, orgId, row, options);
   }
+  // Before the MARK is looked up: a person's MARK links only once answered.
+  const ownCopy = await options.answerSent?.(db);
   const submitted = await linkSubmitted(db, orgId, row);
   if (submitted) return submitted;
+  const kept = ownCopy ? { ...row, manualOnly: true } : row;
   return pricing
-    ? settlePurchaseIn(db, orgId, row, pricing, options)
-    : settleSaleIn(db, orgId, row, options);
+    ? settlePurchaseIn(db, orgId, kept, pricing, options)
+    : settleSaleIn(db, orgId, kept, options);
 }
 
 /** The row while a sync may still settle it: unlinked and undecided. */

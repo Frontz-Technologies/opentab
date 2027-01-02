@@ -34,8 +34,9 @@ export const linkWaitingCredits = async (
   orgId: string,
   records: SourceRecords,
 ) => {
-  await linkStoredCredits(orgId, records);
-  await confirmSentAttempts(orgId, records);
+  // A busy turn ends the step: the next run does it again.
+  if (!(await linkStoredCredits(orgId, records))) return;
+  if (!(await confirmSentAttempts(orgId, records))) return;
   await retryWaitingCancels(orgId);
 };
 

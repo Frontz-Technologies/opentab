@@ -12,7 +12,10 @@ import {
 } from "@opentab/db/schema";
 import type { SourceRecords } from "@opentab/country-kit";
 import { inOrg } from "@/lib/tenancy";
+import { createLogger } from "@/lib/logging";
 import type { CreditKind } from "@/lib/inbox";
+
+const log = createLogger("mydata-credit-links");
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
 const CREDIT_SOURCES: [CreditKind, InboxItemSource][] = [
@@ -43,6 +46,7 @@ async function openCredits(
           eq(inboxItems.orgId, orgId),
           eq(inboxItems.source, source),
           eq(documents.kind, kind),
+          ne(documents.issuer, "opentab"),
           ne(documents.status, "void"),
           sql`jsonb_typeof(${marksOf}) = 'array'`,
           sql`(select count(*) from ${documentLinks} dl where dl.org_id = ${orgId} and dl.from_document_id = ${documents.id} and dl.type = 'credits') < jsonb_array_length(${marksOf})`,
@@ -54,15 +58,22 @@ async function openCredits(
 
 /**
  * Links every stored credit whose named document is stored and not linked yet,
- * one command each: a refusal leaves it for the next run and is no error.
+ * one command each: a refusal or a failure leaves it for the next run. False at
+ * a busy turn: the step stops there.
  */
 export async function linkStoredCredits(
   orgId: string,
   records: SourceRecords,
-): Promise<void> {
+): Promise<boolean> {
   for (const [kind, source] of CREDIT_SOURCES) {
     for (const id of await openCredits(orgId, kind, source)) {
-      await records.linkCredit(id);
+      try {
+        if ((await records.linkCredit(id)).kind === "busy") return false;
+      } catch {
+        // Ids only: never the record or the MARKs.
+        log.warn("link credit failed", { inboxItemId: id });
+      }
     }
   }
+  return true;
 }

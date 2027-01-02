@@ -330,10 +330,9 @@ describe("runMydataSync", () => {
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
-    expect(own.status).toBe(3);
-    expect(own.ignoreReason).toBe("issued_here");
+    expect(own).toMatchObject({ status: 2, documentId: cn });
     expect(other.status).toBe(1);
-    expect(ctx.counts.ignored.issued_here).toBe(1);
+    expect(ctx.counts.linked).toBe(1);
   });
 
   it("AC-7: self-recorded types stay unmatched and are never drafted; unused and unknown types and events are ignored", async () => {

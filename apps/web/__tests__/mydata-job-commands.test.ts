@@ -90,6 +90,7 @@ type Own = {
   number?: string;
   total?: string;
   org?: string;
+  taxId?: string | null;
 };
 /** An invoice OpenTab issued: A 40, 124.00, 2026-03-10. */
 async function own(o: Own = {}) {
@@ -113,7 +114,7 @@ async function own(o: Own = {}) {
       number: o.number ?? "A 40",
       contactId: contact.id,
       counterpartyName: "Client SA",
-      counterpartyTaxId: "987654321",
+      counterpartyTaxId: o.taxId === undefined ? "987654321" : o.taxId,
       issueDate: "2026-03-10",
       currencyCode: "EUR",
       exchangeRate: "1",
@@ -153,11 +154,11 @@ const audit = () =>
   db().select().from(auditEvents).where(eq(auditEvents.orgId, orgId));
 
 /** A stored source row, with nothing written by the commands. */
-const storedInboxItem = async (spec: InvoiceSpec = {}) => {
+const storedInboxItem = async (spec: InvoiceSpec = {}, manualOnly = true) => {
   const { inboxItemId } = await ingestSourceRecord(
     orgId,
     toSourceRecord(record(spec), "transmitted"),
-    { manualOnly: true },
+    { manualOnly },
     async () => null,
   );
   return inboxItemId;
@@ -209,7 +210,7 @@ describe("confirm_sent_document", () => {
       .select()
       .from(inboxItems)
       .where(eq(inboxItems.orgId, orgId));
-    expect(row.documentId).toBe(doc.id);
+    expect(row).toMatchObject({ documentId: doc.id, toBeSettled: false });
     expect(await audit()).toMatchObject([
       {
         capability: "confirm_sent_document",
@@ -277,6 +278,124 @@ describe("confirm_sent_document", () => {
     const res = await execute(
       "confirm_sent_document",
       { inboxItemId, documentId: doc.id },
+      await contextForJob(other, QUEUE.INTEGRATION_SYNC, db()),
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe("not_found");
+  });
+});
+
+const row = async () =>
+  (await db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId)))[0];
+const docs = () =>
+  db().select().from(documents).where(eq(documents.orgId, orgId));
+
+describe("confirm_sent_document on a cancelled record", () => {
+  const cancelled = { cancelledByMark: "500000000000001" };
+
+  it("settles the attempt of a void document as cancelled", async () => {
+    const doc = await own();
+    await db().update(documents).set({ status: "void" });
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem(cancelled);
+
+    expect(
+      await run("confirm_sent_document", { inboxItemId, documentId: doc.id }),
+    ).toMatchObject({ ok: true, data: { kind: "settled_cancelled" } });
+    expect((await subs())[0]).toMatchObject({ status: STATUS.CANCELLED });
+  });
+
+  it("raises a card for a live document and leaves the attempt", async () => {
+    const doc = await own();
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem(cancelled);
+
+    expect(
+      await run("confirm_sent_document", { inboxItemId, documentId: doc.id }),
+    ).toMatchObject({ ok: true, data: { kind: "cancelled" } });
+    expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+    expect((await subs())[0]).toMatchObject({ status: STATUS.STATED });
+  });
+
+  it("leaves a record we did not transmit alone", async () => {
+    const doc = await own();
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem();
+    await db()
+      .update(inboxItems)
+      .set({ source: "mydata_received" })
+      .where(eq(inboxItems.id, inboxItemId));
+
+    expect(
+      await run("confirm_sent_document", { inboxItemId, documentId: doc.id }),
+    ).toMatchObject({ ok: true, data: { kind: "unchanged" } });
+    expect((await subs())[0]).toMatchObject({ status: STATUS.STATED });
+  });
+});
+
+describe("book_source_record on our own sent copy", () => {
+  // With no confirm before it, as a repair or a run that died books the row.
+  it.each([
+    ["invoice", "1.1", "invoiceId"],
+    ["credit_note", "5.1", "creditNoteId"],
+  ] as const)(
+    "answers a stated %s and links it, with no card and no draft",
+    async (kind, type, key) => {
+      const doc = await own({ kind, taxId: null });
+      await attempt(doc.id);
+      const inboxItemId = await storedInboxItem({ type }, false);
+
+      expect(await run("book_source_record", { inboxItemId })).toMatchObject({
+        ok: true,
+        data: { kind: "linked", [key]: doc.id },
+      });
+      expect((await subs())[0]).toMatchObject({ status: STATUS.CONFIRMED });
+      expect(await row()).toMatchObject({ documentId: doc.id });
+      expect(await flags()).toHaveLength(0);
+      expect(await docs()).toHaveLength(1);
+
+      // Our own credit note was linked when it was made: no second link.
+      expect(await run("link_source_credit", { inboxItemId })).toMatchObject({
+        ok: true,
+        data: { kind: "unchanged" },
+      });
+    },
+  );
+
+  it("never drafts a record that carries our MARK and differs", async () => {
+    const doc = await own();
+    await attempt(doc.id);
+    const inboxItemId = await storedInboxItem(
+      { aa: "A 99", date: "2026-03-20" },
+      false,
+    );
+
+    expect(await run("book_source_record", { inboxItemId })).toMatchObject({
+      ok: true,
+      data: { kind: "unmatched" },
+    });
+    expect(await docs()).toHaveLength(1);
+  });
+});
+
+describe("link_source_credit", () => {
+  it("is busy while another write holds the turn", async () => {
+    const inboxItemId = await storedInboxItem();
+    state.held = true;
+
+    expect(await run("link_source_credit", { inboxItemId })).toMatchObject({
+      ok: true,
+      data: { kind: "busy" },
+    });
+  });
+
+  it("does not find another organisation's record", async () => {
+    const inboxItemId = await storedInboxItem();
+    const other = await seedOrg(db(), `job-commands-other-${++slug}`);
+
+    const res = await execute(
+      "link_source_credit",
+      { inboxItemId },
       await contextForJob(other, QUEUE.INTEGRATION_SYNC, db()),
     );
     expect(res.ok).toBe(false);

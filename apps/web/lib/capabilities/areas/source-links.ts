@@ -1,7 +1,7 @@
 /** What a sync writes between a stored record and documents that exist. */
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { documents, inboxItems } from "@opentab/db/schema";
+import { documents, INBOX_ITEM_SOURCE, inboxItems } from "@opentab/db/schema";
 import { KINDS, PeriodClosedError } from "@/lib/books";
 import {
   answerSentCopy,
@@ -72,6 +72,8 @@ export const confirmSentDocument = defineCapability({
     const unchanged = { kind: "unchanged" as const };
     try {
       const row = await lockedRecord(ctx, inboxItemId);
+      // Only what we transmitted can be a copy of our own document.
+      if (row.source !== INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED) return unchanged;
       const kind = await answerSentCopy(ctx.db, orgId, row, documentId);
       if (kind === "unchanged") return unchanged;
       const target = { inboxItemId, documentId };
@@ -131,6 +133,7 @@ export const linkSourceCredit = defineCapability({
           kind: documents.kind,
           status: documents.status,
           payableTotal: documents.payableTotal,
+          issuer: documents.issuer,
         })
         .from(documents)
         .where(
@@ -139,6 +142,8 @@ export const linkSourceCredit = defineCapability({
       const kind = credit?.kind;
       if (
         !credit ||
+        // Our own credit note was linked when it was made.
+        credit.issuer === "opentab" ||
         credit.status === "void" ||
         (kind !== "credit_note" && kind !== "supplier_credit")
       ) {

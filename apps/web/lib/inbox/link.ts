@@ -80,6 +80,7 @@ export async function linkSentRecord(
       documentId,
       status: INBOX_ITEM_STATUS.MATCHED,
       linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
+      toBeSettled: false,
       buildFailure: null,
       updatedAt: new Date(),
     })

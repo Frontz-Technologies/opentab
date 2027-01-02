@@ -500,6 +500,26 @@ describe("F2 and F4 one step links stored credit notes", () => {
     expect(await linkAudit()).toEqual([]);
   });
 
+  it("one credit that fails does not stop the others, a busy turn does", async () => {
+    await dispatchInvoice(ctx(), creditOf(93, 91));
+    await dispatchInvoice(ctx(), creditOf(94, 92));
+    await dispatchInvoice(ctx(), sale(91));
+    await dispatchInvoice(ctx(), sale(92));
+
+    const fails = vi.fn(async () => {
+      throw new Error("broken record");
+    });
+    const port = records(orgId);
+    await linkStoredCredits(orgId, { ...port, linkCredit: fails });
+    expect(fails).toHaveBeenCalledTimes(2);
+
+    const busy = vi.fn(async () => ({ kind: "busy" as const }));
+    expect(await linkStoredCredits(orgId, { ...port, linkCredit: busy })).toBe(
+      false,
+    );
+    expect(busy).toHaveBeenCalledTimes(1);
+  });
+
   it("another organisation with the same MARK is not linked", async () => {
     const other = await seedOrg(db(), `sale-review-other-${++slug}`);
     const foreign = await seedSaleDocument(db(), other);
