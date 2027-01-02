@@ -317,7 +317,7 @@ export async function runMydataSync(
     partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
-  await linkWaitingCredits(orgId);
+  await linkWaitingCredits(orgId, opts.records);
   // A gap in the first chain is not hidden by a clean second one.
   const status =
     partial && result.status === "completed" ? "partial" : result.status;

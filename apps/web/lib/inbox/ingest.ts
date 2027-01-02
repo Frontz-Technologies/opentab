@@ -140,6 +140,11 @@ export interface IngestOptions {
    * in what the expense lacks.
    */
   afterLink?: AfterLink;
+  /**
+   * Answers an own sent document from this record, in the booking's write.
+   * True when the record is our own copy: it is linked, never drafted.
+   */
+  answerSent?: (db: Db) => Promise<boolean>;
   /** Stored on the row: match and link as usual, but never draft. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason. */

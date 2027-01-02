@@ -317,6 +317,7 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
   records: books
     ? records(orgId)
     : {
+        ...records(orgId),
         book: async () => ({ kind: "unchanged" }),
         correct: async () => ({ kind: "unchanged" }),
       },

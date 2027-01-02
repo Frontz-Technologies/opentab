@@ -144,7 +144,7 @@ const CATEGORY_SEED_CALLERS = [
 const QUEUES: Record<string, QueueUse> = {
   DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
   INTEGRATION_SYNC: {
-    pending: "cancellations and credit links have no command",
+    pending: "cancellations have no command",
   },
   PROCESS_SOURCE_RECORD: { command: "lib/worker/source-records.ts" },
   CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
@@ -179,6 +179,19 @@ const KEPT: Record<string, string[]> = {
   "lib/accountant-package/share-i18n.ts": ["computed import()"],
   // The fixed categories of a country, safe to repeat.
   "lib/expenses/category-seed.ts": ["insert expenseCategories"],
+  // The record of a send attempt; the person's send is the audited command.
+  "lib/country/preflight-failure.ts": ["insert countryIntegrationSubmissions"],
+  "lib/country/retry-check.ts": [
+    "update countryIntegrationSubmissions",
+    "insert countryIntegrationSubmissions",
+  ],
+  "lib/country/submit-outcome.ts": ["update countryIntegrationSubmissions"],
+  // A person's cancel of a sent document, run by its send job.
+  "lib/country/cancel-document.ts": ["update countryIntegrationSubmissions"],
+  // A person's answer to an unclear send, run by a command.
+  "lib/country/resolve-submission.ts": ["update countryIntegrationSubmissions"],
+  // Our own sent copy read back, run by confirm_sent_document and book_source_record.
+  [`${MYDATA}/confirm-sent-copy.ts`]: ["update countryIntegrationSubmissions"],
 };
 
 /** Writes to the books without a job command of their own. Only shrinks. */
@@ -191,11 +204,6 @@ const BOOKING: Record<string, string[]> = {
     "insert documentFlags",
     "update documentFlags",
   ],
-  [`${MYDATA}/confirm-sent-copy.ts`]: [
-    "update inboxItems",
-    "insert documentFlags",
-  ],
-  [`${MYDATA}/credit-links.ts`]: ["linkCredit", "parentsOfReferences"],
   [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
   [`${MYDATA}/record-dispatch.ts`]: [
     "ingestSourceRecord",
@@ -214,6 +222,7 @@ const BOOKING: Record<string, string[]> = {
   "lib/mailbox/run.ts": ["claimUnsettledSources", "releaseUnsettledTries"],
   "lib/worker/process-source-record.ts": [
     "completeSourceRecord",
+    // Sets aside a mailed file that is no invoice; nothing is booked.
     "ignoreStagedSource",
     "releaseUnsettledTries",
     "saveIncompleteReading",

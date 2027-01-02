@@ -30,9 +30,13 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
-export const linkWaitingCredits = async (orgId: string) => {
-  await linkStoredCredits(orgId);
-  await confirmSentAttempts(orgId);
+export const linkWaitingCredits = async (
+  orgId: string,
+  records: SourceRecords,
+) => {
+  // A busy turn ends the step: the next run does it again.
+  if (!(await linkStoredCredits(orgId, records))) return;
+  if (!(await confirmSentAttempts(orgId, records))) return;
   await retryWaitingCancels(orgId);
 };
 

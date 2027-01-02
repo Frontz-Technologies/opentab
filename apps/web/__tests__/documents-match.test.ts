@@ -31,7 +31,7 @@ vi.mock("@/lib/db", () => ({
 import { normalizeTaxId, reconcileDocument } from "@/lib/inbox";
 import { ingestSourceRecord } from "./helpers/ingest";
 import { identityOfRow } from "@/lib/inbox/identity";
-import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { findSubmittedSale } from "@/lib/inbox/match";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("normalizeDocumentNumber", () => {
@@ -350,16 +350,14 @@ describe("stored rows against the books", () => {
     });
 
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, "400001234567890"),
+      await findSubmittedSale(dbHolder.current, orgId, "400001234567890"),
     ).toBe(invoice.id);
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, "400009999999999"),
+      await findSubmittedSale(dbHolder.current, orgId, "400009999999999"),
     ).toBeNull();
+    expect(await findSubmittedSale(dbHolder.current, orgId, null)).toBeNull();
     expect(
-      await findSubmittedInvoice(dbHolder.current, orgId, null),
-    ).toBeNull();
-    expect(
-      await findSubmittedInvoice(
+      await findSubmittedSale(
         dbHolder.current,
         crypto.randomUUID(),
         "400001234567890",

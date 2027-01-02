@@ -59,7 +59,7 @@ export { rescanHistory } from "./inbound/start-date";
 export { getSyncStatus, isSyncRunning } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
 export { fillMissingVat } from "./inbound/fill-vat";
-export { mydataReader } from "./inbound/record-dispatch";
+export { flagCancelled, mydataReader } from "./inbound/record-dispatch";
 export { prepareReceivedFromRow } from "./inbound/received-builder";
 export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
 

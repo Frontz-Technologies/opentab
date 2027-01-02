@@ -80,6 +80,19 @@ export type BookOutcome =
   | { kind: "busy" }
   | { kind: "refused"; code: string };
 
+export type SentOutcome = {
+  kind:
+    | "confirmed"
+    | "settled_cancelled"
+    | "differs"
+    | "cancelled"
+    | "unchanged"
+    | "busy";
+};
+
+export type CreditOutcome =
+  { kind: "linked" | "unchanged" | "busy" } | { kind: "refused"; code: string };
+
 /** The books as a sync writes them, bound to one organisation. */
 export interface SourceRecords {
   /** Books a stored record; throws when the booking failed unexpectedly. */
@@ -90,4 +103,8 @@ export interface SourceRecords {
     record: object,
     manualOnly?: boolean,
   ): Promise<BookOutcome>;
+  /** Writes what a stored record says of our sent document. */
+  confirmSent(inboxItemId: string, documentId: string): Promise<SentOutcome>;
+  /** Links a stored credit to the documents it names. */
+  linkCredit(inboxItemId: string): Promise<CreditOutcome>;
 }
