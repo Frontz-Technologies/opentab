@@ -353,7 +353,7 @@ function amountsAgree(
 
 /**
  * True when the quote shows payment of `total` and settles what `demand` asks.
- * With no total such a quote is shown and pays nothing.
+ * With no total only the words are checked, and it pays nothing.
  */
 export function quoteShowsPayment(
   quote: string,

@@ -72,8 +72,8 @@ const refuseMerge = (why: string): never => {
 };
 
 /**
- * The kept bill takes VAT or withholding lines only the newer one states. Else
- * the merge is refused: voiding the newer bill would lose them.
+ * The kept bill takes VAT or withholding that only the newer one states. If it
+ * may not, or the totals differ, the merge is refused: voiding would lose them.
  */
 async function keepStated(
   tx: Tx,
