@@ -50,12 +50,12 @@ import { sourceBillPlan } from "./source-bill";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
-type ExpenseTarget = { type: "expense"; id: string };
+type PurchaseTarget = { type: "purchase"; id: string };
 
-const firstExpense = (targets: Target[]): ExpenseTarget | null => {
-  const found = targets.find((t) => t.type === "expense");
-  if (found?.type !== "expense") return null;
-  return { type: "expense", id: found.id };
+const firstPurchase = (targets: Target[]): PurchaseTarget | null => {
+  const found = targets.find((t) => t.type === "purchase");
+  if (found?.type !== "purchase") return null;
+  return { type: "purchase", id: found.id };
 };
 
 /**
@@ -64,12 +64,12 @@ const firstExpense = (targets: Target[]): ExpenseTarget | null => {
  */
 export function reviewFlagOf(decision: Review): {
   kind: "possible_duplicate" | "amount_mismatch";
-  target: ExpenseTarget;
+  target: PurchaseTarget;
   differences: Difference[];
   reason: ReviewReason;
   candidates: FlagCandidate[];
 } | null {
-  const target = firstExpense(decision.candidates);
+  const target = firstPurchase(decision.candidates);
   if (!target) return null;
   const differs =
     decision.reason === "values_differ" || decision.reason === "source_differs";
@@ -85,8 +85,8 @@ export function reviewFlagOf(decision: Review): {
 }
 
 /** The bill a decision points at, if any; a review record only names it. */
-const candidateTarget = (decision: Decision): ExpenseTarget | null =>
-  firstExpense(
+const candidateTarget = (decision: Decision): PurchaseTarget | null =>
+  firstPurchase(
     decision.kind === "link"
       ? [decision.target]
       : decision.kind === "review"
@@ -227,10 +227,10 @@ function outcomeOf(
   result: WriteResult,
 ): IngestOutcome | Review | null {
   if (result.kind === "created" && !result.replayed) {
-    return { kind: "created", inboxItemId: row.id, expenseId: result.id };
+    return { kind: "created", inboxItemId: row.id, documentId: result.id };
   }
   if (result.kind === "linked" || result.kind === "created") {
-    return { kind: "linked", inboxItemId: row.id, expenseId: result.id };
+    return { kind: "linked", inboxItemId: row.id, documentId: result.id };
   }
   return result.kind === "review" ? result.decision : null;
 }

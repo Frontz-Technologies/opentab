@@ -507,7 +507,7 @@ export async function seedDocuments(email: string): Promise<void> {
           differences: [],
           candidates: [
             {
-              type: "expense",
+              type: "purchase",
               id: severalA,
               differences: [
                 { field: "amount", ours: "100.00", theirs: "105.00" },
@@ -515,7 +515,7 @@ export async function seedDocuments(email: string): Promise<void> {
               ],
             },
             {
-              type: "expense",
+              type: "purchase",
               id: severalB,
               differences: [
                 { field: "amount", ours: "110.00", theirs: "105.00" },

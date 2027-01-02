@@ -25,7 +25,7 @@ const output = z.object({
       items: z.array(
         z.object({
           id: z.uuid(),
-          type: z.enum(["expense", "source"]),
+          type: z.enum(["purchase", "source"]),
           number: z.string().nullable(),
           day: z.string().nullable(),
           amount: z.string().nullable(),

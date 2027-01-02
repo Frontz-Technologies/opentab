@@ -137,7 +137,7 @@ function blockedBy(
 async function loadByIds(db: Db, orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
-  const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
+  const candidateIds = (type: "purchase" | "invoice" | "credit_note") =>
     rows.flatMap((r) =>
       (r.flagDetail?.candidates ?? [])
         .filter((c) => c.type === type)
@@ -156,7 +156,7 @@ async function loadByIds(db: Db, orgId: string, rows: ExceptionRow[]) {
     unique([
       ...ids((r) => r.expenseId),
       ...ids((r) => r.relatedDocumentId),
-      ...candidateIds("expense"),
+      ...candidateIds("purchase"),
       ...ids((r) => r.invoiceId),
       ...ids((r) => r.creditNoteId),
       ...candidateIds("invoice"),
@@ -288,7 +288,7 @@ function labelCandidates(
 ): CandidateLabel[] {
   return (row.flagDetail?.candidates ?? []).flatMap((c) => {
     const found = (
-      c.type === "expense"
+      c.type === "purchase"
         ? byId.byExpense
         : c.type === "invoice"
           ? byId.byInvoice

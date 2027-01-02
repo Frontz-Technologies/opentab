@@ -90,7 +90,7 @@ export function ExpenseMatchPanel({
     hasFile &&
     match.kind === "same" &&
     match.items.length === 1 &&
-    only.type === "expense";
+    only.type === "purchase";
   const panel = useRef<HTMLDivElement>(null);
   // The panel appears below the Save button, often off screen: bring it into
   // view and move focus to it so keyboard and screen reader users reach it.

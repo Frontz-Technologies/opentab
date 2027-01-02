@@ -26,14 +26,14 @@ export async function raiseTypedSuggestion(
     except: documentId,
   });
   if (decision.kind !== "new" || !decision.suggestion) return;
-  const { expenseId } = decision.suggestion;
+  const { documentId: older } = decision.suggestion;
   await db.transaction((tx) =>
     raiseSuggestion(
       tx,
       orgId,
       { rowId: null, amount: identity.amount ?? "0" },
       documentId,
-      expenseId,
+      older,
     ),
   );
 }

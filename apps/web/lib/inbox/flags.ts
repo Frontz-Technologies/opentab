@@ -48,9 +48,9 @@ export type FlagAction = (typeof FLAG_ACTIONS)[number];
 export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
-  | { kind: "created"; expenseId: string }
+  | { kind: "created"; documentId: string }
   /** "Not a duplicate" found an expense that already holds these values. */
-  | { kind: "linked"; expenseId: string }
+  | { kind: "linked"; documentId: string }
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from the dialog's. */
   | { kind: "changed" }
@@ -105,16 +105,16 @@ async function resolveNotDuplicate(
   }
   const drafted = await createBillFromRecord(db, orgId, flag.inboxItemId, {
     closeFlagId: flag.id,
-    rejectedExpenseId: flag.expenseId,
+    rejectedDocumentId: flag.expenseId,
     afterLink,
     plan,
   });
   if (drafted.kind === "changed") return drafted;
   if (drafted.kind === "created") {
-    return { kind: "created", expenseId: drafted.expenseId };
+    return { kind: "created", documentId: drafted.documentId };
   }
   if (drafted.kind === "exists") {
-    return { kind: "linked", expenseId: drafted.expenseId };
+    return { kind: "linked", documentId: drafted.documentId };
   }
   return drafted.kind === "unsupported"
     ? { kind: "unsupported", reason: drafted.reason }
@@ -442,8 +442,8 @@ async function subjectOf(
     : [];
   // "Same document" voids the card's own bill: the related one stays.
   const documentId =
-    "expenseId" in result
-      ? result.expenseId
+    "documentId" in result
+      ? result.documentId
       : action === "same_document"
         ? card.relatedDocumentId
         : action === "different"

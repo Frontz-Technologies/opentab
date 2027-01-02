@@ -41,7 +41,7 @@ export interface WriteRequest {
   amount?: string | null;
   key: string;
   /** The older expense a new draft may be: its card is raised in the booking's transaction. */
-  suggestion?: { expenseId: string };
+  suggestion?: { documentId: string };
 }
 
 export type WriteResult =
@@ -95,7 +95,7 @@ async function targetExists(
   orgId: string,
   target: Target,
 ): Promise<boolean> {
-  if (target.type === "expense") {
+  if (target.type === "purchase") {
     return (await liveBillIds(db, orgId, [target.id])).has(target.id);
   }
   if (target.type === "source") {
@@ -181,10 +181,10 @@ export async function writeRow(
   const { key, method, plan, suggestion, afterLink } = req;
   const identity = identityOfRow(row);
   const target = req.choice.kind === "link" ? req.choice.target : null;
-  const expenseId = target?.type === "expense" ? target.id : undefined;
+  const documentId = target?.type === "purchase" ? target.id : undefined;
 
   // A link to an expense is a person's choice, not a retry.
-  if (!expenseId) {
+  if (!documentId) {
     const id = await billReplay(db, orgId, key, row.id);
     if (id) return { kind: "created", id, replayed: true };
   }
@@ -205,7 +205,7 @@ export async function writeRow(
               orgId,
               { rowId: row.id, amount: row.amount ?? "0" },
               expense.id,
-              suggestion.expenseId,
+              suggestion.documentId,
             );
           },
         }
@@ -213,7 +213,7 @@ export async function writeRow(
     return insertKeyedDraft(tx, orgId, row, withCard, key, method, {
       ...req.claim,
       afterLink,
-      suggestionOf: suggestion?.expenseId,
+      suggestionOf: suggestion?.documentId,
       onReuse: () => {
         reused = true;
       },
@@ -229,7 +229,7 @@ export async function writeRow(
   };
 
   const written = await writeInTx(db, async (tx) => {
-    if (expenseId) return link(tx, expenseId);
+    if (documentId) return link(tx, documentId);
     // Before any document or row lock, and undone with a refused booking.
     const named = plan && (await withSupplier(tx, orgId, plan));
     return target?.type === "source"
@@ -244,15 +244,15 @@ export async function writeRow(
       : insert(tx, named);
   });
   if (typeof written === "string") {
-    const kind = expenseId || reused ? "linked" : "created";
+    const kind = documentId || reused ? "linked" : "created";
     return { kind, id: written };
   }
   if (written === null || written.failed === "lost") return { kind: "changed" };
 
-  const id = written.expenseId ?? expenseId;
+  const id = written.documentId ?? documentId;
   const booked = id ? await bookedOf(db, orgId, id) : null;
   const candidates: Target[] =
-    id && booked ? [{ type: "expense", id }] : target ? [target] : [];
+    id && booked ? [{ type: "purchase", id }] : target ? [target] : [];
   return {
     kind: "review",
     decision: {

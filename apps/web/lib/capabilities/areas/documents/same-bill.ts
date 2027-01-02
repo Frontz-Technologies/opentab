@@ -54,9 +54,9 @@ function bookedIds(decision: Decision): string[] {
       : decision.kind === "review"
         ? decision.candidates
         : decision.suggestion
-          ? [{ type: "expense" as const, id: decision.suggestion.expenseId }]
+          ? [{ type: "purchase" as const, id: decision.suggestion.documentId }]
           : [];
-  return targets.flatMap((t) => (t.type === "expense" ? [t.id] : []));
+  return targets.flatMap((t) => (t.type === "purchase" ? [t.id] : []));
 }
 
 /** Only for this warning: the shared matcher does not decide on a name. */

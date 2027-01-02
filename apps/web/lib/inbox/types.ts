@@ -209,7 +209,7 @@ export type FlagDetail = {
   /** `several`: how many documents fit; `candidates` keeps only the first. */
   candidateCount?: number;
   candidates?: {
-    type: "expense" | "invoice" | "credit_note";
+    type: "purchase" | "invoice" | "credit_note";
     id: string;
     differences: Difference[];
   }[];

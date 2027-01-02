@@ -83,7 +83,7 @@ export interface CreateFromSourceOptions {
   /** The open flag the person settles; closed in the write's transaction. */
   closeFlagId?: string;
   /** The expense on that flag; "Not a duplicate" never links back to it. */
-  rejectedExpenseId?: string | null;
+  rejectedDocumentId?: string | null;
   afterLink?: AfterLink;
   /** Made by `planBillFromRecord` before the write; a new bill needs it. */
   plan?: RecordPlan | null;
@@ -92,9 +92,9 @@ export interface CreateFromSourceOptions {
 export type CreateFromSourceResult =
   /** The record changed since its plan was made: nothing was written. */
   | { kind: "changed" }
-  | { kind: "created"; expenseId: string }
+  | { kind: "created"; documentId: string }
   // The same document already was an expense: the record is linked to it.
-  | { kind: "exists"; expenseId: string }
+  | { kind: "exists"; documentId: string }
   | { kind: "not_found" }
   | { kind: "unsupported"; reason: NotDraftableReason };
 
@@ -111,7 +111,7 @@ const USER_IGNORED_REASON = "user_ignored";
  * `duplicate_found` or `amount_mismatch`.
  *
  * With `closeFlagId` ("Not a duplicate") the choice goes through
- * `chooseForNotDuplicate`: never a link back to `rejectedExpenseId`.
+ * `chooseForNotDuplicate`: never a link back to `rejectedDocumentId`.
  *
  * Runs in the caller's transaction and the organisation's turn, and reads the
  * row inside it. The claim only succeeds while the row is still unmatched (an
@@ -206,7 +206,7 @@ interface Draft {
   saved: string | null;
   shown: string;
   /** The older expense a new draft may be (a card is raised with the draft). */
-  suggestion?: { expenseId: string };
+  suggestion?: { documentId: string };
   afterLink?: AfterLink;
 }
 
@@ -293,7 +293,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
     return {
       choice: chooseForNotDuplicate(
         decision,
-        options.rejectedExpenseId ?? null,
+        options.rejectedDocumentId ?? null,
       ),
     };
   }
@@ -312,7 +312,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
 async function hold(
   d: Draft,
   kind: DocumentFlagKind,
-  target: { type: "expense"; id: string },
+  target: { type: "purchase"; id: string },
   why: {
     reason: ReviewReason;
     differences?: Difference[];
@@ -391,8 +391,8 @@ async function writeChoice(
   if (result.kind === "created" && result.replayed)
     return { kind: "not_found" };
   return result.kind === "created"
-    ? { kind: "created", expenseId: result.id }
-    : { kind: "exists", expenseId: result.id };
+    ? { kind: "created", documentId: result.id }
+    : { kind: "exists", documentId: result.id };
 }
 
 /** Stored, so the inbox row offers "Name the supplier". */

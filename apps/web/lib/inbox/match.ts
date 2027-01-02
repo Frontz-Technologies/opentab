@@ -7,7 +7,7 @@ import {
 import type { Db } from "@opentab/db";
 
 export type MatchTarget =
-  | { type: "expense"; id: string }
+  | { type: "purchase"; id: string }
   | { type: "invoice"; id: string }
   | { type: "credit_note"; id: string };
 

@@ -65,8 +65,7 @@ async function linkSubmitted(
     }),
   );
   if (linked !== "linked") return null;
-  const target = kind === "invoice" ? { invoiceId: id } : { creditNoteId: id };
-  return { kind: "linked", inboxItemId: row.id, ...target };
+  return { kind: "linked", inboxItemId: row.id, documentId: id };
 }
 
 /** Null when nothing is decided and the row stays to be settled. */
@@ -170,12 +169,7 @@ export async function priceCorrection(
 
 /** The bill or sale an outcome names. */
 export function documentOf(out: object): string | undefined {
-  const ids = out as {
-    expenseId?: string;
-    invoiceId?: string;
-    creditNoteId?: string;
-  };
-  return ids.expenseId ?? ids.invoiceId ?? ids.creditNoteId;
+  return (out as { documentId?: string }).documentId;
 }
 
 /** What the write made of a row; `unchanged` is one that is not to be settled. */

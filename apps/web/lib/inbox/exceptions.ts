@@ -66,7 +66,7 @@ const isCandidate = (
 ): c is NonNullable<FlagDetail["candidates"]>[number] => {
   const { type, id, differences } = (c ?? {}) as Record<string, unknown>;
   return (
-    (type === "expense" || type === "invoice" || type === "credit_note") &&
+    (type === "purchase" || type === "invoice" || type === "credit_note") &&
     typeof id === "string" &&
     Array.isArray(differences)
   );

@@ -99,7 +99,7 @@ async function loadBooked(
   if (same.length === 0) return [];
   const type =
     id.direction === INBOX_ITEM_DIRECTION.PURCHASE
-      ? "expense"
+      ? "purchase"
       : id.docType === "credit_note"
         ? "credit_note"
         : "invoice";
@@ -137,12 +137,12 @@ async function loadBooked(
 async function documentTargets(
   db: Db,
   orgId: string,
-  type: "expense" | "invoice" | "credit_note",
+  type: "purchase" | "invoice" | "credit_note",
   rows: InboxItemRow[],
 ): Promise<Map<string, boolean>> {
   const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
   const kind =
-    type === "expense"
+    type === "purchase"
       ? inArray(documents.kind, [...PURCHASE_KINDS])
       : eq(documents.kind, type);
   const found = await db
@@ -159,7 +159,7 @@ async function documentTargets(
   // A void bill is gone, as a deleted expense was; a void sale is cancelled.
   return new Map(
     found
-      .filter((d) => type !== "expense" || d.status !== "void")
+      .filter((d) => type !== "purchase" || d.status !== "void")
       .map((d) => [d.id, d.status === "void"]),
   );
 }
@@ -234,7 +234,7 @@ export async function reconcileDocument(
     ...bills
       .filter((b) => b.id !== options.except)
       .map((b) => ({
-        target: { type: "expense" as const, id: b.id },
+        target: { type: "purchase" as const, id: b.id },
         identity: identityOfBill(b, countryCode),
       })),
     ...waiting,
